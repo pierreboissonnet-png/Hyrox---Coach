@@ -30,7 +30,7 @@ export function ShortcutGuide({ url, token }) {
   const S = [
     { t: 'Avant de commencer', c: <>
       <p style={{ marginTop: 0 }}>Vous allez créer jusqu’à 3 raccourcis dans l’app <b>Raccourcis</b> (préinstallée sur l’iPhone), puis les lancer automatiquement. Comptez 10 minutes pour le premier, 5 pour les suivants.</p>
-      <Box n="1"><b>Ouvrez cette page sur l’iPhone</b> (Safari › {location.host} › Moi › Réglages › Synchro Santé) : les boutons bleus <C t="token" label="comme celui-ci" /> copient le texte exact, à coller ensuite dans Raccourcis. Créez votre <b>jeton</b> en haut de la page depuis l’iPhone (un jeton créé ailleurs n’est plus affiché).</Box>
+      <Box n="1"><b>Ouvrez cette page sur l’iPhone</b> (Safari › {location.host} › votre avatar › Synchro Santé) : les boutons bleus <C t="token" label="comme celui-ci" /> copient le texte exact, à coller ensuite dans Raccourcis. Créez votre <b>jeton</b> en haut de la page depuis l’iPhone (un jeton créé ailleurs n’est plus affiché).</Box>
       <Box n="2">Ouvrez l’app <b>Raccourcis</b> › onglet <b>Raccourcis</b> › bouton <b>+</b> en haut à droite. Touchez le titre en haut pour le renommer.</Box>
       <Box n="3"><b>Réglage indispensable</b> : app <b>Réglages</b> de l’iPhone › <b>Raccourcis</b> › <b>Avancé</b> › activez <b>Autoriser le partage de grandes quantités de données</b>. Sans lui, l’iPhone bloque l’envoi (« cette action tente de partager … éléments Santé, ce qui n’est pas autorisé »).</Box>
       <Box n="4">Ordre conseillé : <b>Hyrox Sommeil</b> (le plus utile), puis <b>Hyrox Mesures</b> (FC au repos, poids…), puis <b>Hyrox FC</b> (cardio des séances).</Box>
@@ -47,7 +47,7 @@ export function ShortcutGuide({ url, token }) {
       <Box n="1">Dans le raccourci, touchez ▶ en bas à droite. Autorisez l’accès à Santé si l’iPhone le demande.</Box>
       <Box n="2">Le résultat s’affiche en bas : vous devez lire <b>"ok": true</b> et <b>nights</b> ≥ 1. Ici, la ligne de votre jeton indique « dernier envoi » (rechargez la page).</Box>
       <Box n="3">Automatisation : app Raccourcis › onglet <b>Automatisation</b> › <b>+</b> › <b>Heure de la journée</b> › <b>9:00</b>, Quotidien › choisissez <b>Exécuter immédiatement</b> › Suivant › choisissez <b>Hyrox Sommeil</b>.</Box>
-      <Tip><b>Erreur 401</b> : jeton mal collé (pas d’espace avant ou après). <b>Erreur 403</b> : activez « Données de santé » dans Moi › Réglages. <b>Erreur 404 / introuvable</b> : la fonction « health-sync » n’est pas encore créée dans Supabase. <b>nights : 0</b> : pas de nuit enregistrée dans Santé ces dernières 24 h (montre ou mode Sommeil).</Tip>
+      <Tip><b>Erreur 401</b> : jeton mal collé (pas d’espace avant ou après). <b>Erreur 403</b> : activez « Données de santé » dans votre avatar (en haut à droite) › Réglages. <b>Erreur 404 / introuvable</b> : la fonction « health-sync » n’est pas encore créée dans Supabase. <b>nights : 0</b> : pas de nuit enregistrée dans Santé ces dernières 24 h (montre ou mode Sommeil).</Tip>
     </> },
     { t: 'Raccourci « Hyrox Mesures »', c: <>
       <p style={{ marginTop: 0 }}>FC au repos, variabilité cardiaque, poids, pas… Le plus rapide : <b>dupliquer Hyrox Sommeil</b>, puis ajouter une recherche par mesure.</p>

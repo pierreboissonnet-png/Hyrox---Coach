@@ -35,11 +35,11 @@ export function RaceDetail({ id }) {
   const [edit, setEdit] = useState(false)
   const r = races.find(x => x.id === id)
   const lv = useLoad(() => api.journal.list('level'), [])
-  if (!r) return <Page back="#/courses" title="Course"><Empty icon="flag">Course introuvable.</Empty></Page>
+  if (!r) return <Page back="#/plan/courses" title="Course"><Empty icon="flag">Course introuvable.</Empty></Page>
   const team = r.team_id ? teams.find(t => t.id === r.team_id) : null
   const main = mainRace(races), isMain = main && main.id === r.id, future = r.race_date >= todayISO()
   const d = r.result_seconds && r.goal_seconds ? r.result_seconds - r.goal_seconds : null
-  return <Page back="#/courses" title={r.name} subtitle={`${frDate(r.race_date)}${r.city ? ' · ' + r.city : ''} · ${RACE_TYPE(r)}`}
+  return <Page back="#/plan/courses" title={r.name} subtitle={`${frDate(r.race_date)}${r.city ? ' · ' + r.city : ''} · ${RACE_TYPE(r)}`}
     actions={<button className="btn small glass" onClick={() => setEdit(true)}>Modifier</button>}>
     <div className="stats">
       <Stat k={future ? 'Jour J' : 'Date'} v={future ? 'J−' + daysUntil(r.race_date) : frDate(r.race_date)} d={PRIORITY[r.priority || 'B']} />
@@ -51,7 +51,7 @@ export function RaceDetail({ id }) {
       {team && <Row icon="team" color="#ff9f0a" title={team.name} sub="Voir l’équipe : coéquipiers, plan de course, séances" href={'#/equipe/' + team.id} />}
       {team && <Row icon="cal" color="#ff9f0a" title="Plan de course du duo" sub="Répartition des relais et objectifs par atelier" href={'#/equipe/' + team.id + '/plan'} />}
       {r.format === 'duo' && !team && <Row icon="team" color="#8e8e93" title="Associer une équipe" sub="Pour suivre la courbe du duo" onClick={() => setEdit(true)} />}
-      {isMain && <Row icon="cal" color="#5e5ce6" title="Programme jusqu’à cette course" sub="Objectif principal : pilote l’entraînement" href="#/moi/programme" />}
+      {isMain && <Row icon="cal" color="#5e5ce6" title="Programme jusqu’à cette course" sub="Objectif principal : pilote l’entraînement" href="#/plan" />}
       <Row icon="flag" color="#ff375f" title="Modifier la course" sub="Date, objectif, résultat, priorité, notes" onClick={() => setEdit(true)} />
     </List>
     {r.notes && <><h2 className="sec">Notes</h2><div className="glass card"><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{r.notes}</p></div></>}
@@ -76,7 +76,7 @@ function RaceSheet({ race, onClose }) {
     if (race.id) row.id = race.id; else row.user_id = user.id
     try { await api.races.save(row); await reload(['races']); toast('Course enregistrée'); onClose() } catch (e) { setErr(e.message) }
   }
-  async function del() { if (!confirm('Supprimer cette course ?')) return; await api.races.remove(race.id); await reload(['races']); onClose(); if (location.hash.startsWith('#/course/')) location.hash = '#/courses' }
+  async function del() { if (!confirm('Supprimer cette course ?')) return; await api.races.remove(race.id); await reload(['races']); onClose(); if (location.hash.startsWith('#/course/')) location.hash = '#/plan/courses' }
   return <Sheet title={race.id ? 'Course' : 'Nouvelle course'} onClose={onClose} actions={<button className="btn plain" onClick={save}>OK</button>}>
     <Seg value={f.format} onChange={set('format')} options={[['solo', 'Solo'], ['duo', 'Duo']]} />
     <Seg value={f.division} onChange={set('division')} options={[['open', 'Open'], ['pro', 'Pro']]} />

@@ -97,7 +97,7 @@ export function Onboarding({ profile, onDone }) {
       <div className="row"><span className="label"><span className="t">Données de santé</span><span className="s">{'J’accepte que mon poids, mon sommeil, mes prises de sang' + (f.sex === 'F' ? ', mon cycle menstruel' : '') + ' et mon bien-être soient enregistrés.'} Ils restent privés : même mon partenaire ne les voit pas.</span></span><Switch checked={f.consent_health} onChange={v => setF({ ...f, consent_health: v })} label="Données de santé" /></div>
       {COACH_MODE === 'claude' && <div className="row"><span className="label"><span className="t">Coach IA</span><span className="s">J’accepte que les temps de mes séances (et ma fréquence cardiaque) soient envoyés à Claude, l’IA d’Anthropic, pour recevoir des conseils après chaque séance.</span></span><Switch checked={f.consent_ai} onChange={v => setF({ ...f, consent_ai: v })} label="Coach IA" /></div>}
     </List>
-    <p className="foot">Modifiable à tout moment dans Moi › Réglages.</p>
+    <p className="foot">Modifiable à tout moment dans votre avatar (en haut à droite) › Réglages.</p>
     {err && <p className="err">{err}</p>}
     <button className="btn block" style={{ marginTop: 16 }} disabled={!ok} onClick={save}>Continuer</button>
   </div>

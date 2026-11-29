@@ -31,16 +31,16 @@ export const FOODS = [
   { id: 'plats_prepares', label: 'Plats préparés, fast-food', portion: '1 repas', per: 's', n: { kcal: 650, p: 25, c: 70, f: 28, fib: 4, fe: 2.5, ca: 150, b12: 1, mg: 50 } },
 ]
 export const SUPPS = [
-  { id: 'whey', label: 'Protéines en poudre', unit: 'doses de 25 g / jour', n: { kcal: 100, p: 20, c: 2, f: 1.5, ca: 120, mg: 20 } },
-  { id: 'creatine', label: 'Créatine', unit: 'prise quotidienne', n: {} },
-  { id: 'cafeine', label: 'Caféine (hors café)', unit: 'prise avant séance', n: {} },
-  { id: 'omega3', label: 'Oméga-3 (huile de poisson ou d’algue)', unit: 'gélules / jour (≈ 300 mg EPA+DHA)', n: { o3: 300 } },
-  { id: 'vitd', label: 'Vitamine D', unit: 'prise quotidienne (≈ 25 µg)', n: { vd: 25 } },
-  { id: 'fer', label: 'Fer', unit: 'prise quotidienne (≈ 14 mg)', n: { fe: 14 } },
-  { id: 'b12', label: 'Vitamine B12', unit: 'prise quotidienne (≈ 25 µg)', n: { b12: 25 } },
-  { id: 'magnesium', label: 'Magnésium', unit: 'prise quotidienne (≈ 300 mg)', n: { mg: 300 } },
-  { id: 'multi', label: 'Multivitamines', unit: 'prise quotidienne', n: { fe: 7, b12: 2.5, vd: 5, mg: 50, ca: 100 } },
-  { id: 'gels', label: 'Gels, boissons d’effort', unit: 'par jour d’entraînement', n: { kcal: 100, c: 25 } },
+  { id: 'whey', label: 'Protéines en poudre', unit: '1 = une dose de 25 g', n: { kcal: 100, p: 20, c: 2, f: 1.5, ca: 120, mg: 20 } },
+  { id: 'creatine', label: 'Créatine', unit: '1 = une prise de 3 à 5 g', n: {} },
+  { id: 'cafeine', label: 'Caféine (hors café)', unit: '1 = une prise (avant séance)', n: {} },
+  { id: 'omega3', label: 'Oméga-3 (huile de poisson ou d’algue)', unit: '1 = une gélule (≈ 300 mg EPA+DHA)', n: { o3: 300 } },
+  { id: 'vitd', label: 'Vitamine D', unit: '1 = une prise (≈ 25 µg)', n: { vd: 25 } },
+  { id: 'fer', label: 'Fer', unit: '1 = une prise (≈ 14 mg)', n: { fe: 14 } },
+  { id: 'b12', label: 'Vitamine B12', unit: '1 = une prise (≈ 25 µg)', n: { b12: 25 } },
+  { id: 'magnesium', label: 'Magnésium', unit: '1 = une prise (≈ 300 mg)', n: { mg: 300 } },
+  { id: 'multi', label: 'Multivitamines', unit: '1 = un comprimé', n: { fe: 7, b12: 2.5, vd: 5, mg: 50, ca: 100 } },
+  { id: 'gels', label: 'Gels, boissons d’effort', unit: '1 = un gel ou 500 ml, en moyenne par jour', n: { kcal: 100, c: 25 } },
 ]
 export const NUTRIENTS = [
   ['kcal', 'Énergie', 'kcal'], ['p', 'Protéines', 'g'], ['c', 'Glucides', 'g'], ['f', 'Lipides', 'g'], ['fib', 'Fibres', 'g'],

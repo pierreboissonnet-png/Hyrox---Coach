@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api } from '../lib/api.js'
-import { Page, Sec, List, Row, Field, Seg, Sheet, Empty, Icon, Stat, useToast, useLoad, TIME } from '../ui.jsx'
+import { Page, Sec, List, Row, Field, Seg, Sheet, Empty, Icon, Stat, useToast, useLoad, TIME, go } from '../ui.jsx'
+import { SessionRow } from './Sessions.jsx'
 import { LineChart, DeltaBars, COLORS } from '../charts.jsx'
-import { STATIONS, SEGS, STATION, normPlan, planRelays, fmt, fd, parseT, frDate, fmtU, tone } from '../lib/hyrox.js'
+import { STATIONS, SEGS, STATION, normPlan, planRelays, fmt, fd, parseT, frDate, fmtU, tone, daysUntil } from '../lib/hyrox.js'
 import { summary, athleteStats, isComplete, cyclePerformance } from '../lib/analyze.js'
 import { normData } from '../lib/session.js'
 import { predictDuo, estimatePartner, planFromPrediction } from '../lib/predict.js'
@@ -27,7 +28,9 @@ export function Teams() {
   const [sheet, setSheet] = useState(null)
   const act = teams.filter(t => t.members.some(m => m.user_id === profile.id && !m.left_at))
   const old = teams.filter(t => !act.includes(t))
-  return <Page title="Équipe" subtitle="Un duo = deux partenaires, avec son plan, ses objectifs et ses séances.">
+  // Un seul duo actif : l'onglet Duo l'ouvre directement
+  if (act.length === 1 && !new URLSearchParams(location.hash.split('?')[1] || '').get('tous')) return <TeamDetail id={act[0].id} root />
+  return <Page title="Duo" subtitle="Un duo = deux partenaires, avec son plan, ses objectifs et ses séances.">
     <div className="row-gap" style={{ marginBottom: 8 }}>
       <button className="btn" style={{ flex: 1 }} onClick={() => setSheet('create')}><Icon name="plus" size={18} />Créer un duo</button>
       <button className="btn glass" style={{ flex: 1 }} onClick={() => setSheet('join')}>Rejoindre</button>
@@ -66,7 +69,7 @@ function TeamSheet({ mode, onClose }) {
   </Sheet>
 }
 
-export function TeamDetail({ id }) {
+export function TeamDetail({ id, root }) {
   const { teams, sessions, races, profile, reload } = useApp(), toast = useToast()
   const t = teams.find(x => x.id === id)
   const plans = plansOf(teams)
@@ -86,33 +89,42 @@ export function TeamDetail({ id }) {
     const text = `Rejoins mon duo « ${t.name} » sur Hyrox Coach avec le code ${t.invite_code} : ${location.origin}`
     try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Invitation copiée') } } catch {}
   }
-  return <Page back="#/equipe" title={t.name} subtitle={`${t.division === 'pro' ? 'Pro' : 'Open'} · ${t.category}${active ? '' : ' · ancien duo'}`}>
+  const q = new URLSearchParams(location.hash.split('?')[1] || ''), tab = q.get('t') || 'progres'
+  const setTab = v => go('#/equipe/' + t.id + (v === 'progres' ? '' : '?t=' + v), true)
+  const nextRace = upcoming(teamRaces)[0]
+  return <Page back={root ? null : '#/equipe'} title={t.name} subtitle={`${t.division === 'pro' ? 'Pro' : 'Open'} · ${t.category}${active ? '' : ' · ancien duo'}`}
+    actions={root ? <a className="btn glass small" href="#/equipe?tous=1">Mes duos</a> : null}>
+    <div className="stats three" style={{ marginTop: 0 }}>
+      <Stat k="Objectif" v={nextRace && nextRace.goal_seconds ? fmt(nextRace.goal_seconds) : fmt(objTotal)} d={nextRace && nextRace.goal_seconds ? 'course' : 'plan'} />
+      <Stat k="Meilleur" v={best ? fmt(best.sum.all.t) : '—'} d={best ? frDate(best.s.session_date) : ts.length + ' séances'} />
+      <Stat k="Course" v={nextRace ? 'J−' + daysUntil(nextRace.race_date) : '—'} d={nextRace ? nextRace.name : 'à programmer'} />
+    </div>
+    <div className="sticky-tabs" style={{ marginBottom: 10 }}><Seg value={tab} onChange={setTab} options={[['progres', 'Progrès'], ['plan', 'Plan de course'], ['seances', 'Séances (' + ts.length + ')']]} /></div>
+    {tab === 'plan' && <>
+      <PlanEditor id={t.id} embedded />
+      <h2 className="sec">Courses du duo</h2>
+      <List>
+        {teamRaces.map(r => <Row key={r.id} icon="flag" color="#ff9f0a" title={r.name} sub={frDate(r.race_date) + ' · ' + RACE_TYPE(r)} value={r.goal_seconds ? fmt(r.goal_seconds) : ''} href={'#/course/' + r.id} />)}
+        {active && <Row icon="plus" color="#ff9f0a" title="Programmer un Hyrox avec ce duo" onClick={() => { try { localStorage.setItem('hx-race-prefill', JSON.stringify({ format: 'duo', team_id: t.id, division: t.division, category: t.category })) } catch {} location.hash = '#/plan/courses' }} />}
+      </List>
+    </>}
+    {tab === 'seances' && (ts.length ? <List>{[...ts].sort((x, y) => y.session_date.localeCompare(x.session_date)).map(s => <SessionRow key={s.id} s={s} />)}</List> : <div className="glass card"><Empty icon="timer">Aucune séance du duo pour l’instant.</Empty></div>)}
+    {tab === 'progres' && <>
     <List>
       {t.members.map(m => <Row key={m.user_id} icon="user" color={slotsOf(t).A === m.user_id ? COLORS.A : COLORS.B} title={m.profile.display_name + (m.user_id === profile.id ? ' (moi)' : '')} sub={[m.profile.sex === 'F' ? 'Femme' : m.profile.sex === 'M' ? 'Homme' : '', m.profile.weight_kg ? m.profile.weight_kg + ' kg' : '', m.left_at ? 'a quitté le duo' : ''].filter(Boolean).join(' · ')} />)}
       {t.members.length < 2 && <Row icon="plus" color="#8e8e93" title={'Code d’invitation : ' + t.invite_code} sub="À transmettre à votre partenaire" onClick={share} />}
     </List>
 
-    <h2 className="sec">Statistiques du duo</h2>
-    <div className="stats">
-      <Stat k="Séances" v={ts.length} d={complete.length + ' complètes'} />
-      <Stat k="Meilleur temps" v={best ? fmt(best.sum.all.t) : '—'} d={best ? frDate(best.s.session_date) : ''} />
-      <Stat k="Objectif du plan" v={fmt(objTotal)} d={best ? fd(best.sum.all.t - objTotal) : ''} tone={best ? tone(best.sum.all.t - objTotal) : ''} />
-    </div>
+    <h2 className="sec">Progression du duo</h2>
     <TeamTrend t={t} objTotal={objTotal} />
     {lastSum && <div className="glass card"><div className="small muted" style={{ marginBottom: 6 }}>Ateliers vs objectif · {lastSum.s.name}</div><DeltaBars rows={lastSum.sum.stations.map(x => ({ label: x.label, d: x.d }))} /></div>}
 
     <Predictions team={t} />
 
-    <h2 className="sec">Plan et objectifs</h2>
-    <List>
-      <Row icon="chart" color="#5e5ce6" title="Objectifs et stratégie de relais" sub={`Total visé ${fmt(objTotal)} · course ${plan.runKm} km`} href={'#/equipe/' + t.id + '/plan'} />
-      <Row icon="timer" color="#0a84ff" title="Séances du duo" value={ts.length} href={'#/seances?team=' + t.id} />
-      {active && <Row icon="plus" color="#ff9f0a" title="Programmer un Hyrox avec ce duo" onClick={() => { try { localStorage.setItem('hx-race-prefill', JSON.stringify({ format: 'duo', team_id: t.id, division: t.division, category: t.category })) } catch {} location.hash = '#/courses' }} />}
-      {teamRaces.map(r => <Row key={r.id} icon="flag" color="#ff9f0a" title={r.name} sub={frDate(r.race_date) + ' · ' + RACE_TYPE(r)} value={r.goal_seconds ? fmt(r.goal_seconds) : ''} href="#/courses" />)}
-    </List>
     {active && <><div className="row-gap" style={{ marginTop: 16 }}>
       <button className="btn glass small" onClick={share}><Icon name="copy" size={16} />Inviter ({t.invite_code})</button>
       <span className="spacer" /><button className="btn plain small" style={{ color: 'var(--bad)' }} onClick={leave}>Quitter le duo</button></div></>}
+    </>}
   </Page>
 }
 
@@ -247,7 +259,7 @@ function TeamTrend({ t, objTotal }) {
       {!w.me && !w.shared && <span className="small muted">{w.name} n’a pas encore partagé son niveau : ses objectifs et sa courbe apparaîtront ici s’il ou elle l’active dans « Mon niveau ».</span>}
     </div>)}</List>
     {meHidden && <div className="glass card" style={{ marginTop: 14 }}><p className="small muted" style={{ margin: '0 0 12px' }}>Votre bilan « Mon niveau » n’est pas partagé : il n’entre pas dans les courbes du duo, pour que vous voyiez tous les deux exactement la même courbe. Partagez-le pour qu’elle en tienne compte.</p>
-      <a className="btn tinted small block" href="#/moi/niveau">Partager mon niveau avec {partnerHidden ? 'mon duo' : T.who.find(w => !w.me)?.name || 'mon duo'}</a></div>}
+      <a className="btn tinted small block" href="#/progres/niveau">Partager mon niveau avec {partnerHidden ? 'mon duo' : T.who.find(w => !w.me)?.name || 'mon duo'}</a></div>}
     {T.stepV != null && T.nowD && <>
       <h2 className="sec">Prochain objectif du duo</h2>
       <div className="glass card">
@@ -369,7 +381,7 @@ function StationRelays({ x, plan, setSt, setObj, names, paces, weeks }) {
   </div>
 }
 
-export function PlanEditor({ id }) {
+export function PlanEditor({ id, embedded }) {
   const { teams, reload, sessions, races } = useApp(), toast = useToast()
   const t = teams.find(x => x.id === id)
   const [plan, setPlan] = useState(() => normPlan(t && t.plan))
@@ -392,8 +404,9 @@ export function PlanEditor({ id }) {
   const stTot = STATIONS.reduce((a, x) => a + (plan.obj[x.id] || 0), 0)
   const allA = stTot ? STATIONS.reduce((a, x) => a + (shareA(x.id) ?? 0.5) * (plan.obj[x.id] || 0), 0) / stTot : null
   const pct = v => Math.round(v * 100) + ' %'
-  async function save() { await api.teams.update(t.id, { plan: { ...t.plan, ...plan } }); await reload(['teams']); toast('Plan enregistré'); location.hash = '#/equipe/' + t.id }
-  return <Page back={'#/equipe/' + t.id} title="Plan du duo" subtitle={'Total visé ' + fmt(total)} actions={<button className="btn small" onClick={save}>Enregistrer</button>}>
+  async function save() { await api.teams.update(t.id, { plan: { ...t.plan, ...plan } }); await reload(['teams']); toast('Plan enregistré'); if (!embedded) location.hash = '#/equipe/' + t.id }
+  const body = <>
+    {embedded && <div className="row-gap" style={{ marginBottom: 4 }}><b>Total visé {fmt(total)}</b><span className="spacer" /><button className="btn small" onClick={save}>Enregistrer</button></div>}
     <h2 className="sec">Courses et Rox</h2>
     <List>
       <Field label="Distance par course (entraînement)" sub="km"><input type="number" step="0.05" defaultValue={plan.runKm} onBlur={e => setPlan(p => ({ ...p, runKm: +e.target.value || 1 }))} /></Field>
@@ -416,5 +429,7 @@ export function PlanEditor({ id }) {
     </div>
     <p className="foot">Deux relais consécutifs du même athlète comptent pour un seul. Le plan sert au pointage (qui part) et au calcul des objectifs de chaque relais.</p>
     <button className="btn block" style={{ marginTop: 14 }} onClick={save}>Enregistrer le plan</button>
-  </Page>
+  </>
+  if (embedded) return body
+  return <Page back={'#/equipe/' + t.id} title="Plan du duo" subtitle={'Total visé ' + fmt(total)} actions={<button className="btn small" onClick={save}>Enregistrer</button>}>{body}</Page>
 }

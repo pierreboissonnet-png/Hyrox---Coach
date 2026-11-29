@@ -25,18 +25,8 @@ export function Sessions() {
   const planned = mine.filter(s => isPlanned(s) && s.session_date >= todayISO()).sort((a, b) => a.session_date.localeCompare(b.session_date))
   const list = mine.filter(s => !planned.includes(s)).filter(s => team === 'all' || (team === 'solo' ? !s.team_id : s.team_id === team))
   const opts = [['all', 'Toutes'], ...teams.map(t => [t.id, t.name]), ['solo', 'Solo']]
-  const row = (s, k) => {
-    if (isQuick(s)) { const c = customSummary(s), st = c.steps[0] || {}, dn = (st.done || {}); return <Row key={s.id} icon="heart" color="#ff9f0a" title={s.name}
-      sub={`${frDate(s.session_date)} · ${s.data.auto ? 'montre' : 'activité'} · ${Math.round(c.total / 60)} min${dn.meters ? ' · ' + String(Math.round(dn.meters / 100) / 10).replace('.', ',') + ' km' : ''}${dn.rpe ? ' · effort ' + dn.rpe + '/10' : ''}`} href={'#/seance/' + s.id + '/temps'} /> }
-    if (isCustom(s)) { const c = customSummary(s), pl = isPlanned(s); return <Row key={s.id} icon={pl ? 'cal' : 'bolt'} color={k ? '#30d158' : pl ? '#8e8e93' : '#bf5af2'} title={k ? 'Pointage · ' + (athleteNames(s) || s.name) : s.name}
-      sub={`${frDate(s.session_date)} · ${pl ? (s.session_date < todayISO() ? 'prévue, non réalisée' : 'prévue') : 'personnalisée'} · ${[...new Set(c.steps.map(exLabel))].slice(0, 3).join(', ')}${c.complete || pl ? '' : ` · ${c.done}/${c.n}`}`}
-      value={c.achievement != null ? Math.round(c.achievement * 100) + ' %' : ''} href={'#/seance/' + s.id + (k ? '/chrono' : '')} /> }
-    const sum = summary(s, s.plan || plans[s.team_id]), done = sum.d.cp.filter(v => v != null).length
-    return <Row key={s.id} icon={k ? 'timer' : s.kind === 'course' ? 'flag' : 'timer'} color={k ? '#30d158' : s.kind === 'course' ? '#ff9f0a' : s.kind === 'simulation' ? '#5e5ce6' : '#0a84ff'} title={k ? 'Pointage · ' + (athleteNames(s) || s.name) : s.name}
-      sub={`${frDate(s.session_date)} · ${KIND[s.kind]}${s.team_id ? ' · duo' : ' · solo'}${sum.complete ? '' : ` · ${done}/${SEGS.length}`}${!k && s.timekeeper && s.timekeeper !== profile.id ? ' · pointée par ' + ((s.names && s.names.keeper) || 'un tiers') : ''}`}
-      value={sum.all.n ? fmt(sum.all.t) : ''} href={'#/seance/' + s.id + (k ? '/chrono' : '')} />
-  }
-  return <Page title="Séances" actions={<><button className="icon-btn glass" onClick={() => setTrain(true)} aria-label="Nouvelle séance"><Icon name="plus" /></button></>}>
+  const row = (s, k) => <SessionRow key={s.id} s={s} k={k} />
+  return <Page title="Séances">
     <div className="row-gap" style={{ marginBottom: 10, flexWrap: 'nowrap' }}><button className="btn" style={{ flex: 1 }} onClick={() => setTrain(true)}><Icon name="plus" size={18} />Nouvelle séance</button><a className="btn glass" href="#/comparer"><Icon name="compare" size={18} />Comparer</a></div>
     {planned.length > 0 && <Sec title="Prévues"><List>{planned.map(s => <Row key={s.id} icon="cal" color="#5e5ce6" title={s.name} sub={`${s.session_date === todayISO() ? 'Aujourd’hui' : frDate(s.session_date)} · ${[...new Set(customSummary(s).steps.map(exLabel))].slice(0, 3).join(', ')}`} value={s.session_date === todayISO() ? 'Lancer' : ''} href={'#/seance/' + s.id + '/chrono'} />)}</List></Sec>}
     {keep.length > 0 && <Sec title="Séances que je pointe"><List>{keep.map(s => row(s, true))}</List></Sec>}
@@ -47,6 +37,20 @@ export function Sessions() {
     {train && <TrainSheet onClose={() => setTrain(false)} />}
   </Page>
 }
+
+/** Ligne d'une séance dans une liste (historique, duo) ; k = séance que je pointe */
+export function SessionRow({ s, k }) {
+  const { teams, profile } = useApp(), plans = plansOf(teams)
+    if (isQuick(s)) { const c = customSummary(s), st = c.steps[0] || {}, dn = (st.done || {}); return <Row key={s.id} icon="heart" color="#ff9f0a" title={s.name}
+      sub={`${frDate(s.session_date)} · ${s.data.auto ? 'montre' : 'activité'} · ${Math.round(c.total / 60)} min${dn.meters ? ' · ' + String(Math.round(dn.meters / 100) / 10).replace('.', ',') + ' km' : ''}${dn.rpe ? ' · effort ' + dn.rpe + '/10' : ''}`} href={'#/seance/' + s.id + '/temps'} /> }
+    if (isCustom(s)) { const c = customSummary(s), pl = isPlanned(s); return <Row key={s.id} icon={pl ? 'cal' : 'bolt'} color={k ? '#30d158' : pl ? '#8e8e93' : '#bf5af2'} title={k ? 'Pointage · ' + (athleteNames(s) || s.name) : s.name}
+      sub={`${frDate(s.session_date)} · ${pl ? (s.session_date < todayISO() ? 'prévue, non réalisée' : 'prévue') : 'personnalisée'} · ${[...new Set(c.steps.map(exLabel))].slice(0, 3).join(', ')}${c.complete || pl ? '' : ` · ${c.done}/${c.n}`}`}
+      value={c.achievement != null ? Math.round(c.achievement * 100) + ' %' : ''} href={'#/seance/' + s.id + (k ? '/chrono' : '')} /> }
+    const sum = summary(s, s.plan || plans[s.team_id]), done = sum.d.cp.filter(v => v != null).length
+    return <Row key={s.id} icon={k ? 'timer' : s.kind === 'course' ? 'flag' : 'timer'} color={k ? '#30d158' : s.kind === 'course' ? '#ff9f0a' : s.kind === 'simulation' ? '#5e5ce6' : '#0a84ff'} title={k ? 'Pointage · ' + (athleteNames(s) || s.name) : s.name}
+      sub={`${frDate(s.session_date)} · ${KIND[s.kind]}${s.team_id ? ' · duo' : ' · solo'}${sum.complete ? '' : ` · ${done}/${SEGS.length}`}${!k && s.timekeeper && s.timekeeper !== profile.id ? ' · pointée par ' + ((s.names && s.names.keeper) || 'un tiers') : ''}`}
+      value={sum.all.n ? fmt(sum.all.t) : ''} href={'#/seance/' + s.id + (k ? '/chrono' : '')} />
+  }
 
 /** Devenir pointeur d'une séance avec le code donné par l'athlète */
 export function ClaimSheet({ onClose }) {
@@ -75,7 +79,7 @@ export function KeeperPicker({ value, onChange, exclude = [] }) {
   return <List>
     <Row title="Moi / les athlètes" sub="Vous pointez vous-même, ou votre partenaire de duo" chev={false} onClick={() => onChange(null)} value={value == null ? '✓' : ''} />
     {people.map(p => <Row key={p.id} icon="user" color="#30d158" title={p.display_name} sub={p.why} chev={false} onClick={() => onChange(p.id)} value={value === p.id ? '✓' : ''} />)}
-    <div className="row"><span className="label"><span className="t">Quelqu’un d’autre</span><span className="s">Après la création, donnez-lui le code de pointage affiché sur l’écran Chrono : il le saisit dans Séances › Pointer un athlète.</span></span></div>
+    <div className="row"><span className="label"><span className="t">Quelqu’un d’autre</span><span className="s">Après la création, donnez-lui le code de pointage affiché sur l’écran Chrono : il le saisit dans bouton + › Pointer un athlète.</span></span></div>
   </List>
 }
 
@@ -115,7 +119,7 @@ export function NewSession() {
       await reload(['sessions']); toast(past ? 'Hyrox enregistré' : f.keeper ? `${keeperName} peut enregistrer vos temps` : 'Séance créée'); window.__hxReplace = true; location.replace('#/seance/' + s.id + (past ? '/stats' : '/chrono'))
     } catch (e) { setErr(e.message) }
   }
-  return <Page back="#/seances" title={after ? 'Hyrox déjà fait' : 'Nouvelle séance'}>
+  return <Page back="#/plan/historique" title={after ? 'Hyrox déjà fait' : 'Nouvelle séance'}>
     <List><Row icon="bolt" color="#bf5af2" title="Plutôt une séance personnalisée ?" sub="Renfo, circuits, EMOM, course, ateliers… avec vos objectifs" href="#/seance/specifique" /></List>
     <h2 className="sec">Chrono</h2>
     <Seg value={mode} onChange={v => { setMode(v); if (v === 'after' && f.kind === 'entrainement') setF({ ...f, kind: 'simulation' }) }} options={[['live', 'En direct'], ['after', 'Déjà fait : saisir les temps']]} />
@@ -204,7 +208,7 @@ export function Compare() {
   const ea = mode === 'perso' && A ? exStats(A) : null, eb = mode === 'perso' && B ? exStats(B) : null
   const exs = ea && eb ? [...new Set([...ea.keys(), ...eb.keys()])] : []
   const opt = s => <option key={s.id} value={s.id}>{frDate(s.session_date)} · {s.name}</option>
-  return <Page back="#/seances" title="Comparer" subtitle="Deux séances côte à côte">
+  return <Page back="#/plan/historique" title="Comparer" subtitle="Deux séances côte à côte">
     <Seg value={mode} onChange={setMode} options={[['hyrox', 'Hyrox / simulations'], ['perso', 'Séances perso']]} />
     {done.length < 2 ? <div className="glass card"><Empty icon="compare">Il faut au moins deux {mode === 'hyrox' ? 'séances Hyrox avec des temps' : 'séances perso réalisées'} pour comparer.</Empty></div> : <>
     <List>

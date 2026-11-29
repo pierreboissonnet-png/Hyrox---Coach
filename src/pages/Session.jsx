@@ -21,7 +21,6 @@ import { HRZoom } from './HRZoom.jsx'
 import { EffortCard } from './Effort.jsx'
 import { logError } from '../lib/bugs.js'
 
-const TABS = [['chrono', 'Chrono'], ['temps', 'Temps'], ['cardio', 'Cardio'], ['stats', 'Stats'], ['coach', 'Coach']]
 
 const LAST = new Map()
 export default function SessionPage({ id, tab: tab0 }) {
@@ -49,7 +48,7 @@ export default function SessionPage({ id, tab: tab0 }) {
   const [editing, setEditing] = useState(null)
   const team = s && teams.find(t => t.id === s.team_id)
   const plan = useMemo(() => normPlan((s && s.plan) || (team && team.plan)), [team, s && s.plan])
-  if (!s) return <Page back="#/seances" title="Séance">{missing ? <div className="glass card"><Empty icon="timer">Séance introuvable : elle a peut-être été supprimée.</Empty><a className="btn glass block" href="#/seances">Voir mes séances</a></div> : <p className="muted">Chargement…</p>}</Page>
+  if (!s) return <Page back="#/plan/historique" title="Séance">{missing ? <div className="glass card"><Empty icon="timer">Séance introuvable : elle a peut-être été supprimée.</Empty><a className="btn glass block" href="#/plan/historique">Voir mes séances</a></div> : <p className="muted">Chargement…</p>}</Page>
   const d = normData(s.data)
   const duo = hasB(s)
   const who = w => { const uid = s.athletes[w]; if (uid === profile.id) return profile.display_name; const p = profileOf(uid, teams, profile); return (p && p.display_name) || (s.names && s.names[w]) || 'Athlète ' + w }
@@ -76,27 +75,35 @@ export default function SessionPage({ id, tab: tab0 }) {
   const custom = isCustom(s)
   // Séance terminée : on ouvre l'analyse plutôt que le chrono
   const finished = custom ? customSummary(s).complete : d && d.cp && d.cp[d.cp.length - 1] != null
-  const tab = tab0 || (finished ? (keeperOnly ? 'temps' : 'stats') : 'chrono')
-  const T = custom ? [['chrono', 'Chrono'], ['temps', 'Réalisé'], ['cardio', 'Cardio'], ['stats', 'Analyse'], ['coach', 'Coach']] : TABS
-  const tabs = keeperOnly ? T.filter(([k]) => k === 'chrono' || k === 'temps') : T
+  const tab1 = tab0 || (finished ? (keeperOnly ? 'temps' : 'stats') : 'chrono')
+  const tab = keeperOnly && tab1 !== 'chrono' && tab1 !== 'temps' ? 'temps' : tab1
+  // 3 onglets : Séance (chrono ou réalisé), Analyse (stats et cardio), Coach
+  const top = tab === 'chrono' || tab === 'temps' ? 'seance' : tab === 'cardio' ? 'stats' : tab
   const go = t => { window.__hxReplace = true; location.replace('#/seance/' + id + '/' + t) }
+  const goTop = t => go(t === 'seance' ? (finished ? 'temps' : 'chrono') : t)
+  const MAIN = [['seance', 'Séance'], ['stats', 'Analyse'], ['coach', 'Coach']]
+  const SUB = [['chrono', 'Chrono'], ['temps', custom ? 'Réalisé' : 'Temps']]
 
   const canEdit = !keeperOnly && (s.owner === profile.id || isAthlete(s, profile.id))
   const editBtn = canEdit && <button className="btn glass small" onClick={() => isQuick(s) ? setEditing('quick') : isPlanned(s) ? (location.hash = '#/seance/specifique?edit=' + s.id) : setEditing('info')}><Icon name="gear" size={14} />Modifier</button>
   const plannedS = custom && isPlanned(s)
-  return <Page back="#/seances" title={tab === 'chrono' && !plannedS ? null : s.name} actions={editBtn} subtitle={tab === 'chrono' && !plannedS ? null : `${frDate(s.session_date)} · ${KIND[s.kind]}${team ? ' · ' + team.name : duo ? ' · duo' : ' · solo'}`}>
+  return <Page back="#/plan/historique" title={tab === 'chrono' && !plannedS ? null : s.name} actions={editBtn} subtitle={tab === 'chrono' && !plannedS ? null : `${frDate(s.session_date)} · ${KIND[s.kind]}${team ? ' · ' + team.name : duo ? ' · duo' : ' · solo'}`}>
     {editing === 'quick' && <QuickSheet session={s} onClose={ok => { setEditing(null); if (ok) api.sessions.get(s.id).then(x => x && setS(x)) }} />}
     {editing === 'info' && <InfoSheet s={s} onClose={ok => { setEditing(null); if (ok) api.sessions.get(s.id).then(x => x && setS(x)) }} />}
-    <Seg value={tab} onChange={go} options={tabs} />
+    {!keeperOnly && <Seg value={top} onChange={goTop} options={MAIN} />}
+    {top === 'seance' && <div className="seg" style={{ maxWidth: 260 }} role="group">{SUB.map(([k, l]) => <button key={k} aria-pressed={tab === k} style={{ minHeight: 30, fontSize: 13 }} onClick={() => go(k)}>{l}</button>)}</div>}
     {tab === 'chrono' && custom && isPlanned(s) && canEdit && <PlannedCard s={s} />}
     {tab === 'chrono' && <KeeperBar {...ctx} setS={setS} />}
     {tab === 'chrono' && (custom ? <CustomChrono {...ctx} /> : <Chrono {...ctx} />)}
     {tab === 'chrono' && custom && <CustomCoachTrigger s={s} who={who} />}
     {tab === 'temps' && (custom ? <CustomResults {...ctx} /> : <Times {...ctx} />)}
-    {tab === 'cardio' && <Cardio {...ctx} />}
-    {tab === 'stats' && (custom ? <CustomStats {...ctx} /> : <Stats {...ctx} />)}
-    {tab === 'stats' && !isQuick(s) && <a className="btn glass block" style={{ marginTop: 14 }} href={'#/comparer?a=' + s.id}><Icon name="compare" size={18} />Comparer avec une autre séance</a>}
-    {tab === 'coach' && <Coach {...ctx} />}
+    {top === 'stats' && !keeperOnly && <>
+      {custom ? <CustomStats {...ctx} /> : <Stats {...ctx} />}
+      <h2 className="sec" id="cardio-detail">Cardio détaillé et import</h2>
+      <Cardio {...ctx} />
+      {!isQuick(s) && <a className="btn glass block" style={{ marginTop: 14 }} href={'#/comparer?a=' + s.id}><Icon name="compare" size={18} />Comparer avec une autre séance</a>}
+    </>}
+    {tab === 'coach' && !keeperOnly && <Coach {...ctx} />}
   </Page>
 }
 
@@ -113,7 +120,7 @@ function KeeperBar({ s, keeperOnly, who, duo, setS }) {
     try { const row = await api.sessions.setKeeper(s.id, uid); setS(cur => ({ ...cur, timekeeper: row.timekeeper })); reload(['sessions']); toast(uid ? 'Pointage confié' : 'Vous pointez vous-même'); setOpen(false) } catch (e) { toast(e.message) }
   }
   async function share() {
-    const text = `Peux-tu enregistrer mes temps sur Hyrox Coach ? Séances › Pointer un athlète › code ${s.keeper_code} : ${location.origin}`
+    const text = `Peux-tu enregistrer mes temps sur Hyrox Coach ? bouton + › Pointer un athlète › code ${s.keeper_code} : ${location.origin}`
     try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Invitation copiée') } } catch {}
   }
   return <>
@@ -270,7 +277,7 @@ function Times({ s, d, plan, duo, who, commit, patch, keeperOnly }) {
     commit(nd)
   }
   function setRun(id, key, v) { const nd = JSON.parse(JSON.stringify(d)); nd.runs[id] = { ...(nd.runs[id] || {}), [key]: v === '' ? null : +String(v).replace(',', '.') }; commit(nd) }
-  async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; await api.sessions.remove(s.id); await reload(['sessions']); location.hash = '#/seances' }
+  async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; await api.sessions.remove(s.id); await reload(['sessions']); location.hash = '#/plan/historique' }
   let cum = 0
   return <>
     <div className="row-gap" style={{ marginBottom: 8 }}><span className="spacer" /><button className="btn glass small" onClick={() => setEdit(!edit)}>{edit ? 'Terminer' : 'Modifier'}</button></div>
@@ -375,7 +382,7 @@ function Cardio({ s, d, duo, who }) {
       {s.athletes[w] === profile.id && profile.consent_health && <button className="btn tinted small" onClick={() => fromHealth(w)}><Icon name="heart" size={15} />Depuis Santé</button>}
       {s.athletes[w] && <label className="btn tinted small">{busy && busy.startsWith(w) ? busy.slice(2) : r ? 'Remplacer' : 'Importer'}<input type="file" hidden accept=".zip,.xml,.fit,.tcx,.gpx,.csv,.txt" onChange={e => e.target.files[0] && upload(w, e.target.files[0])} /></label>}</div>
     </div> })}</List>
-    <p className="foot">Avec la synchro Santé (Moi › Réglages), le cardio de l’Apple Watch arrive tout seul après l’entraînement. Sinon : import d’un fichier, lu dans votre navigateur.</p>
+    <p className="foot">Avec la synchro Santé (votre avatar (en haut à droite) › Réglages), le cardio de l’Apple Watch arrive tout seul après l’entraînement. Sinon : import d’un fichier, lu dans votre navigateur.</p>
     {ser.length > 0 && <>
       <div className="glass card" style={{ marginTop: 12 }}>
         <button type="button" onClick={() => setZoom(true)} aria-label="Agrandir le graphique cardio" style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><LineChart series={ser} bands={bands} height={200} /></button>
@@ -502,7 +509,7 @@ function Stats({ s, d, plan, duo, who }) {
   const [askBusy, setAskBusy] = useState(null), toast = useToast()
   if (!sum.all.n) return <div className="glass card"><Empty icon="chart">Les statistiques apparaissent après le premier pointage.</Empty></div>
   async function askStation(x) {
-    if (!coachAllowed(profile)) return toast('Activez le coach IA dans Moi › Réglages')
+    if (!coachAllowed(profile)) return toast('Activez le coach IA dans votre avatar (en haut à droite) › Réglages')
     setAskBusy(x.id)
     try { await askCoach(s, d, plan, who, profile, { scope: 'station', station: x.label }); location.hash = '#/seance/' + s.id + '/coach' } catch (e) { toast(e.message) } finally { setAskBusy(null) }
   }
@@ -614,7 +621,7 @@ function Coach({ s, d, plan, who }) {
   }
   return <>
     {COACH_MODE === 'local' && <p className="note" style={{ marginTop: 0 }}>Coach intégré (gratuit) : l’analyse est rédigée par l’application, sans service payant ni envoi de données. Pour un avis plus fin, « Copier pour Claude » prépare la séance à coller dans votre app Claude.</p>}
-    {!coachAllowed(profile) ? <div className="glass card"><h3>Coach IA désactivé</h3><p className="muted small">Activez « Coach IA » dans Moi › Réglages pour recevoir l’analyse de Claude à la fin de chaque séance.</p><a className="btn small" href="#/moi/reglages">Réglages</a></div>
+    {!coachAllowed(profile) ? <div className="glass card"><h3>Coach IA désactivé</h3><p className="muted small">Activez « Coach IA » dans votre avatar (en haut à droite) › Réglages pour recevoir l’analyse de Claude à la fin de chaque séance.</p><a className="btn small" href="#/moi/reglages">Réglages</a></div>
       : <button className="btn block" onClick={ask} disabled={busy || (!isCustom(s) && !d.cp.some(v => v != null))}><Icon name="spark" size={18} />{busy ? 'Analyse en cours…' : list.data && list.data.length ? 'Relancer l’analyse' : 'Analyser la séance'}</button>}
     <DeepRequest s={s} d={d} plan={plan} who={who} hasFirst={!!(list.data && list.data.some(c => !c.request_id))} onDone={list.reload} />
     <button className="btn glass block small" style={{ marginTop: 8 }} onClick={copyForClaude}><Icon name="copy" size={16} />Copier pour Claude</button>
@@ -633,7 +640,7 @@ function PlannedCard({ s }) {
   const c = customSummary(s), future = s.session_date > todayISO()
   async function del() {
     if (!confirm('Supprimer la séance prévue « ' + s.name + ' » ?')) return
-    try { await api.sessions.remove(s.id); await reload(['sessions']); toast('Séance prévue supprimée'); location.hash = '#/seances' } catch (e) { toast('Suppression impossible : ' + e.message) }
+    try { await api.sessions.remove(s.id); await reload(['sessions']); toast('Séance prévue supprimée'); location.hash = '#/plan/historique' } catch (e) { toast('Suppression impossible : ' + e.message) }
   }
   return <div className="glass card">
     <div className="row-gap"><span className="badge accent">{future ? 'Prévue le ' + frDate(s.session_date) : 'Prévue aujourd’hui'}</span><span className="spacer" /><span className="small muted">{c.n} étape(s)</span></div>

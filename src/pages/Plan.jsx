@@ -80,7 +80,7 @@ function GapList({ gaps, empty }) {
   const G = gaps.filter(g => g.kind !== 'test').slice(0, 4), test = gaps.find(g => g.kind === 'test')
   return <>
     {G.length ? G.map((g, i) => <div className="tip" key={g.id}><span className={'dot ' + (i === 0 ? 'bad' : 'warn')} /><span className="small"><b>{g.label}</b> : {g.why}.</span></div>) : <div className="small muted">{empty}</div>}
-    {test && <div className="tip"><span className="dot" /><span className="small muted">{test.why} Ou renseignez vos temps connus dans <a className="link" href="#/moi/niveau">Mon niveau</a>.</span></div>}
+    {test && <div className="tip"><span className="dot" /><span className="small muted">{test.why} Ou renseignez vos temps connus dans <a className="link" href="#/progres/niveau">Mon niveau</a>.</span></div>}
   </>
 }
 
@@ -140,7 +140,7 @@ export function Program() {
       <h3 style={{ marginTop: 0 }}>Votre plan jusqu’à la course</h3>
       <p className="small muted">Un plan semaine par semaine {race ? `jusqu’au ${frDate(race.race_date)}` : 'sur 8 semaines'} : phases (fondation, développement, spécifique, affûtage), semaines allégées, séances ciblées sur vos lacunes{an.duo ? ` et celles de ${an.duo.partner}` : ''}. Il suit les séances que vous validez et se recalcule si vous prenez du retard ou de l’avance.</p>
       <h4>Vos lacunes</h4><GapList gaps={an.gaps} empty="Pas encore assez de données : le plan alterne tous les ateliers." />
-      <a className="btn glass block small" style={{ margin: '8px 0' }} href="#/moi/niveau"><Icon name="chart" size={16} />{P.level ? 'Mettre à jour mon bilan de niveau' : 'Faire mon bilan de niveau (recommandé)'}</a>
+      <a className="btn glass block small" style={{ margin: '8px 0' }} href="#/progres/niveau"><Icon name="chart" size={16} />{P.level ? 'Mettre à jour mon bilan de niveau' : 'Faire mon bilan de niveau (recommandé)'}</a>
       {an.duo && <><h4>{an.duo.partner}</h4><GapList gaps={an.duo.gaps} empty={an.duo.hasData ? 'Aucune lacune nette.' : 'Pas encore de séance commune.'} /></>}
       <h4>Votre semaine</h4>
       {tplRow}
@@ -197,7 +197,7 @@ export function Program() {
   }
   function launch(d) {
     try { localStorage.setItem('hx-prefill', JSON.stringify({ blocks: d.blocks, title: d.title, date: d.date })) } catch {}
-    location.hash = '#/seance/specifique?date=' + d.date + '&plan=' + d.date + '&back=' + encodeURIComponent('#/moi/programme')
+    location.hash = '#/seance/specifique?date=' + d.date + '&plan=' + d.date + '&back=' + encodeURIComponent('#/plan')
   }
   const actions = (d, pl, big) => pl ? <a className={'btn ' + (big ? '' : 'small')} href={'#/seance/' + pl.id + '/chrono'}><Icon name="play" size={big ? 18 : 14} />Lancer « {pl.name} »</a>
     : d.key === 'simu' ? <a className={'btn tinted ' + (big ? '' : 'small')} href="#/seance/nouvelle"><Icon name="play" size={big ? 18 : 14} />Simulation au format Hyrox</a>
@@ -230,7 +230,7 @@ export function Program() {
     </div>
 
     <div className="row-gap" style={{ gap: 6 }}>
-      <a className="btn glass small" style={{ flex: 1 }} href="#/moi/suivi"><Icon name="chart" size={14} />Suivi</a>
+      <a className="btn glass small" style={{ flex: 1 }} href="#/progres"><Icon name="chart" size={14} />Suivi</a>
       <a className="btn glass small" style={{ flex: 1 }} href="#/moi/sante?t=forme"><Icon name="spark" size={14} />Forme</a>
       <a className="btn glass small" style={{ flex: 1 }} href="#/moi/sante?t=douleurs"><Icon name="heart" size={14} />Douleur</a>
       <a className="btn glass small" style={{ flex: 1 }} href="#/seance/specifique?lib=1&back=%23%2Fmoi%2Fprogramme"><Icon name="bolt" size={14} />Séances</a>
@@ -288,7 +288,7 @@ export function Program() {
 
     <h2 className="sec">Lacunes travaillées</h2>
     <div className="glass card"><GapList gaps={an.gaps} empty="Pas de lacune nette : le plan alterne les ateliers." />
-      <a className="link small" href="#/moi/niveau">{P.level ? 'Mon bilan de niveau (' + frDate(P.level.day) + ') →' : 'Faire mon bilan de niveau →'}</a>
+      <a className="link small" href="#/progres/niveau">{P.level ? 'Mon bilan de niveau (' + frDate(P.level.day) + ') →' : 'Faire mon bilan de niveau →'}</a>
       {plan.gapsAt && gapLabels(plan.gapsAt.map(l => ({ label: l }))).join() !== gapLabels(an.gaps).join() && <div className="small muted" style={{ marginTop: 6 }}>Vos lacunes ont évolué depuis la création du plan. <button className="btn plain small" disabled={busy} onClick={() => adjust('refresh')}>Mettre à jour le plan</button></div>}
     </div>
     {an.duo && <>

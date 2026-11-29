@@ -1,6 +1,6 @@
 // Signalements de bugs (même principe que l'appli Quiz CI BSPP) :
 // capture de l'écran au moment du clic, contexte technique, erreurs JavaScript et dernières actions.
-export const APP_VERSION = '1.19.0'
+export const APP_VERSION = '1.20.0'
 const errs = [], trail = []
 const push = (arr, max, item) => { arr.push(item); if (arr.length > max) arr.shift() }
 const hhmmss = () => new Date().toLocaleTimeString('fr-FR')
@@ -24,10 +24,10 @@ export function installCapture() {
 export const track = (k, v) => push(trail, 30, { t: hhmmss(), k, v: String(v).slice(0, 80) })
 export const logError = (msg, extra = {}) => push(errs, 20, { t: hhmmss(), type: 'app', msg: String(msg).slice(0, 300), ...extra })
 
-const SCREENS = { '': 'Accueil', courses: 'Courses', equipe: 'Équipe', seances: 'Séances', seance: 'Séance', comparer: 'Comparer', moi: 'Moi' }
+const SCREENS = { '': 'Aujourd’hui', plan: 'Plan', progres: 'Progrès', equipe: 'Duo', seance: 'Séance', comparer: 'Comparer', course: 'Course', moi: 'Compte' }
 export function screenName() {
   const [a, b, c] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/')
-  return [SCREENS[a || ''] || a, a === 'seance' && b === 'nouvelle' ? 'nouvelle' : a === 'moi' ? b : a === 'seance' ? (c || 'chrono') : a === 'equipe' && c ? c : ''].filter(Boolean).join(' › ')
+  return [SCREENS[a || ''] || a, a === 'seance' && b === 'nouvelle' ? 'nouvelle' : ['moi', 'plan', 'progres'].includes(a) ? b : a === 'seance' ? (c || 'chrono') : a === 'equipe' && c ? c : ''].filter(Boolean).join(' › ')
 }
 /** Contexte joint au signalement (aucune donnée de santé) */
 export function bugCtx(extra = {}) {

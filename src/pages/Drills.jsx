@@ -47,7 +47,7 @@ export function DrillsPage() {
     <Sec title="Par priorité" foot="Priorité calculée d’après votre bilan « Mon niveau », vos temps par rapport aux repères, la perte sous fatigue (2e tour) et votre ressenti. Mettez à jour « Mon niveau » pour affiner.">
       <List>{L.map(({ st, D, p }) => <Row key={st} icon={st === 'run' ? 'flag' : 'bolt'} color={COL(p)} title={DRILLS[st].label}
         sub={p > 0 ? 'À travailler : ' + D.filter(f => f.score > 0).slice(0, 2).map(f => f.label.toLowerCase()).join(', ') + ' · ' + D[0].why[0] : 'Pas de point faible repéré : maintien, ou choisissez un axe'}
-        value={p >= 1.2 ? 'haute' : p >= 0.6 ? 'moyenne' : p > 0 ? 'faible' : ''} href={'#/moi/ateliers/' + st} />)}</List>
+        value={p >= 1.2 ? 'haute' : p >= 0.6 ? 'moyenne' : p > 0 ? 'faible' : ''} href={'#/progres/ateliers/' + st} />)}</List>
     </Sec>
   </Page>
 }
@@ -57,8 +57,8 @@ export function DrillPage({ st }) {
   const D = DRILLS[st]
   const diag = useMemo(() => ready && D ? diagnose(st, sig[st]) : [], [ready, sig])
   const [pick, setPick] = useState(null)
-  if (!D) return <Page back="#/moi/ateliers" title="Fiche atelier"><Empty>Atelier inconnu.</Empty></Page>
-  if (!ready) return <Page back="#/moi/ateliers" title={D.label}><p className="muted">Chargement…</p></Page>
+  if (!D) return <Page back="#/progres/ateliers" title="Fiche atelier"><Empty>Atelier inconnu.</Empty></Page>
+  if (!ready) return <Page back="#/progres/ateliers" title={D.label}><p className="muted">Chargement…</p></Page>
   const auto = diag.filter(f => f.score > 0).slice(0, diag[1] && diag[1].score >= diag[0].score * 0.7 ? 2 : 1).map(f => f.id)
   const sel = pick || (auto.length ? auto : [D.factors[0].id])
   const ctx = drillCtx(st, { profile, e1rm: P.ins.e1rm, pace: P.an.pace })
@@ -67,16 +67,16 @@ export function DrillPage({ st }) {
   const min = Math.round(steps.reduce((a, x) => a + (x.target.time || (x.target.meters ? x.target.meters * ({ run: 0.33, ski: 0.25, row: 0.25, bike: 0.12, farm: 0.6, burp: 2.5, push: 3, pull: 4, lunge: 2.5, sledrow: 3 }[x.ex] || 1) : (x.target.reps || 10) * 3)) + (x.rest || 0), 0) / 60)
   const res = drillResults(sessions, profile.id, st)
   const test = D.test(ctx)
-  const go = (blocks, title, extra) => { try { localStorage.setItem('hx-prefill', JSON.stringify({ blocks, title, extra })) } catch {} location.hash = '#/seance/specifique?back=' + encodeURIComponent('#/moi/ateliers/' + st) }
+  const go = (blocks, title, extra) => { try { localStorage.setItem('hx-prefill', JSON.stringify({ blocks, title, extra })) } catch {} location.hash = '#/seance/specifique?back=' + encodeURIComponent('#/progres/ateliers/' + st) }
   const toggle = id => { const cur = sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]; setPick(cur.length ? cur : [id]) }
   const s0 = sig[st] || {}
-  return <Page back="#/moi/ateliers" title={D.label} subtitle={'Format de course : ' + D.unit + (ctx.L ? ' · charge ' + ctx.L + ' kg' + (st === 'farm' ? ' par main' : '') : '')}>
+  return <Page back="#/progres/ateliers" title={D.label} subtitle={'Format de course : ' + D.unit + (ctx.L ? ' · charge ' + ctx.L + ' kg' + (st === 'farm' ? ' par main' : '') : '')}>
     <Sec title="Ce qui vous limite">
       <div className="glass card">
         {diag.filter(f => f.score > 0).length ? diag.filter(f => f.score > 0).map(f => <div key={f.id} className="tip"><span className="dot" style={{ background: COL(f.score) }} /><span className="small"><b>{f.label}</b> : {f.why.join(' ; ')}</span></div>)
           : <p className="small muted" style={{ margin: 0 }}>Rien de saillant dans vos données. Indiquez votre ressenti sur cet atelier dans « Mon niveau » ou choisissez un axe ci-dessous.</p>}
         {s0.drop != null && s0.drop < 0.08 && <div className="tiny muted" style={{ marginTop: 4 }}>Sous fatigue, vous tenez bien ({s0.drop >= 0 ? '+' : ''}{Math.round(s0.drop * 100)} % au 2e tour).</div>}
-        <a className="btn plain small" style={{ padding: '4px 0', marginTop: 4 }} href="#/moi/niveau">Mettre à jour mon ressenti (Mon niveau)</a>
+        <a className="btn plain small" style={{ padding: '4px 0', marginTop: 4 }} href="#/progres/niveau">Mettre à jour mon ressenti (Mon niveau)</a>
       </div>
     </Sec>
     <Sec title="Axe à travailler">

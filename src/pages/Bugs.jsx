@@ -146,6 +146,7 @@ export function AnalysesPage() {
   const all = list.data || [], L = all.filter(r => f === 'all' || (f === 'open' ? ['new', 'doing'].includes(r.status) : r.status === f))
   async function copy() { try { await navigator.clipboard.writeText(requestsToMarkdown(L)); toast('Copié : collez-le dans Claude') } catch { download(new Blob([requestsToMarkdown(L)], { type: 'text/markdown' }), 'analyses-a-faire.md') } }
   return <Page back="#/moi" title="Analyses demandées" subtitle={admin.data ? '2e temps du coach : les demandes d’analyse approfondie, à traiter avec Claude.' : 'Vos demandes d’analyse approfondie.'}>
+    <a className="btn block" style={{ marginBottom: 12 }} href="#/moi/analyse"><Icon name="spark" size={18} />Demander une analyse globale à Claude</a>
     <Seg value={f} onChange={setF} options={[['open', `À traiter (${all.filter(r => ['new', 'doing'].includes(r.status)).length})`], ['done', 'Traitées'], ['all', 'Toutes']]} />
     {admin.data && L.length > 0 && <><button className="btn glass block" onClick={copy}><Icon name="copy" size={18} />Copier pour Claude ({L.length})</button>
       <p className="foot">Collez dans Claude (claude.ai ou Cowork), puis déposez chaque réponse ci-dessous. Avec la clé d’accès (fonction « coach-api »), Claude peut aussi lire les demandes et déposer ses réponses lui-même.</p></>}

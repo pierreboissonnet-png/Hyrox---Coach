@@ -22,18 +22,13 @@ import { ShortcutGuide } from './SyncGuide.jsx'
 export function Me() {
   const { profile, races } = useApp()
   const next = upcoming(races)[0]
-  return <Page title="Moi" subtitle={`${profile.display_name} · ${profile.sex === 'F' ? 'Femme' : profile.sex === 'M' ? 'Homme' : 'Autre'} · ${new Date().getFullYear() - profile.birth_year} ans · ${profile.weight_kg} kg`}>
+  return <Page back="#/" title="Mon compte" subtitle={`${profile.display_name} · ${profile.sex === 'F' ? 'Femme' : profile.sex === 'M' ? 'Homme' : 'Autre'} · ${new Date().getFullYear() - profile.birth_year} ans · ${profile.weight_kg} kg`}>
     <a className="search-box glass" href="#/recherche"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg><span className="muted">Rechercher un menu ou une fonction…</span></a>
-    <Sec title="Entraînement">
+    <Sec title="Entraînement" foot="Le plan, l’historique et les courses sont dans l’onglet Plan ; le suivi, le niveau, les fiches atelier et les analyses dans l’onglet Progrès.">
       <List>
-        <Row icon="chart" color="#30d158" title="Suivi de l’entraînement" sub="Volume, km, séances faites ou sautées, progression, forme" href="#/moi/suivi" />
-        <Row icon="bolt" color="#ff375f" title="Fiches atelier" sub="Votre point faible sur chaque station et la course, exercices ciblés, test" href="#/moi/ateliers" />
-        <Row icon="cal" color="#5e5ce6" title="Programme jusqu’à la course" sub={next ? next.name + ' · J−' + daysUntil(next.race_date) : 'Sans course planifiée'} href="#/moi/programme" />
-        <Row icon="chart" color="#ff375f" title="Mon niveau" sub="Bilan : temps de course, ateliers, force. Sert de base au plan" href="#/moi/niveau" />
-        <Row icon="spark" color="#5e5ce6" title="Analyse globale par Claude" sub="Toute votre préparation passée au crible, avec vos questions" href="#/moi/analyse" />
         <Row icon="bolt" color="#bf5af2" title="Bibliothèque de séances" sub="Séances types et mes modèles, à lancer ou planifier" href="#/seance/specifique?lib=1" />
-        <Row icon="timer" color="#0a84ff" title="Mes séances" sub="Historique, séances prévues, activités" href="#/seances" />
         <Row icon="leaf" color="#64d2ff" title="Étirements et mobilité" sub="Routines minutées, banque par zone" href="#/moi/etirements" />
+        <Row icon="spark" color="#5e5ce6" title="Analyse globale par Claude" sub="Toute votre préparation passée au crible" href="#/moi/analyse" />
       </List>
     </Sec>
     <Sec title="Santé et forme">
@@ -54,7 +49,6 @@ export function Me() {
         <Row icon="user" color="#8e8e93" title="Profil et zones cardio" href="#/moi/profil" />
         <Row icon="gear" color="#8e8e93" title="Réglages" sub="Apparence, accords, coach IA" href="#/moi/reglages" />
         <Row icon="upload" color="#0a84ff" title="Importer Chrono Hyrox Duo" sub="Sauvegarde de l’artefact ou de l’app iPhone" href="#/moi/import" />
-        <Row icon="spark" color="#5e5ce6" title="Analyses approfondies" sub="2e temps du coach : demandes à Claude et réponses" href="#/moi/analyses" />
         <Row icon="bug" color="#ff453a" title="Signalements" sub="Signaler un problème, suivre les corrections" href="#/moi/bugs" />
       </List>
     </Sec>
@@ -118,12 +112,15 @@ export function Nutrition() {
     </>}
   </Page>
 }
-function Stepper({ value, onChange, step = 1 }) {
+const NO_MEAT = { vegetalien: ['viande', 'volaille', 'charcuterie', 'poisson_gras', 'poisson', 'oeufs', 'laitiers', 'fromage'], vegetarien: ['viande', 'volaille', 'charcuterie', 'poisson_gras', 'poisson'], pescetarien: ['viande', 'volaille', 'charcuterie'] }
+const foodsFor = type => FOODS.filter(f => !(NO_MEAT[type] || []).includes(f.id))
+function Stepper({ value, onChange, step = 1, unit }) {
   const v = +value || 0
   return <span className="row-gap" style={{ gap: 4, flexShrink: 0 }}>
     <button className="icon-btn glass" style={{ width: 32, height: 32 }} aria-label="Moins" onClick={() => onChange(Math.max(0, +(v - step).toFixed(1)))}>−</button>
     <b className="num" style={{ minWidth: 28, textAlign: 'center' }}>{String(v).replace('.', ',')}</b>
     <button className="icon-btn glass" style={{ width: 32, height: 32 }} aria-label="Plus" onClick={() => onChange(+(v + step).toFixed(1))}>+</button>
+    {unit && <span className="tiny muted" style={{ width: 40 }}>{unit}</span>}
   </span>
 }
 const REC_STYLE = { remplacer: ['Remplacer', 'warn'], ajouter: ['Ajouter', 'accent'], 'complément': ['Complément', ''], ok: ['Bien', 'good'] }
@@ -164,11 +161,15 @@ function DietCoach({ T }) {
     <h2 className="sec">Régime actuel</h2>
     <Seg value={diet.type} onChange={v => set({ type: v })} options={DIETS} />
     <h2 className="sec">Ce que vous mangez en moyenne</h2>
-    <List>{FOODS.filter(f => !(diet.type === 'vegetalien' && ['viande', 'volaille', 'charcuterie', 'poisson_gras', 'poisson', 'oeufs', 'laitiers', 'fromage'].includes(f.id)) && !(['vegetarien'].includes(diet.type) && ['viande', 'volaille', 'charcuterie', 'poisson_gras', 'poisson'].includes(f.id)) && !(diet.type === 'pescetarien' && ['viande', 'volaille', 'charcuterie'].includes(f.id))).map(f =>
-      <div className="row" key={f.id} style={f.sub ? { paddingLeft: 32 } : null}><span className="label"><span className="t">{f.label}</span><span className="s">{f.portion} · portions par {f.per === 'j' ? 'jour' : 'semaine'}</span></span>
-        <Stepper value={diet.q[f.id]} onChange={v => setQ(f.id, v)} step={f.per === 'j' ? 0.5 : 1} /></div>)}</List>
-    <h2 className="sec">Compléments pris</h2>
-    <List>{SUPPS.map(x => <div className="row" key={x.id}><span className="label"><span className="t">{x.label}</span><span className="s">{x.unit}</span></span><Stepper value={diet.s[x.id]} onChange={v => setS(x.id, v)} /></div>)}</List>
+    <p className="foot" style={{ marginTop: -4, marginBottom: 8 }}>Comptez des <b>portions</b> (la taille d’une portion est indiquée sous chaque aliment). Ce qu’on mange presque tous les jours se compte <b>par jour</b>, le reste <b>par semaine</b> : l’app ramène tout à une moyenne par jour.</p>
+    {[['j', 'Chaque jour · portions par jour'], ['s', 'Chaque semaine · portions par semaine']].map(([per, title]) => <React.Fragment key={per}>
+      <h2 className="sec" style={{ fontSize: 13 }}>{title}</h2>
+      <List>{foodsFor(diet.type).filter(f => f.per === per).map(f =>
+        <div className="row" key={f.id} style={f.sub ? { paddingLeft: 32 } : null}><span className="label"><span className="t" style={{ whiteSpace: 'normal' }}>{f.label}</span><span className="s">1 portion = {f.portion}</span></span>
+          <Stepper value={diet.q[f.id]} onChange={v => setQ(f.id, v)} step={per === 'j' ? 0.5 : 1} unit={per === 'j' ? '/ jour' : '/ sem.'} /></div>)}</List>
+    </React.Fragment>)}
+    <h2 className="sec">Compléments pris · par jour</h2>
+    <List>{SUPPS.map(x => <div className="row" key={x.id}><span className="label"><span className="t" style={{ whiteSpace: 'normal' }}>{x.label}</span><span className="s">{x.unit}</span></span><Stepper value={diet.s[x.id]} onChange={v => setS(x.id, v)} unit="/ jour" /></div>)}</List>
     <button className="btn block" style={{ marginTop: 14 }} onClick={save}>Enregistrer et analyser</button>
   </>
   if (!saved || edit) return <>{!saved && <p className="note">Décrivez votre alimentation habituelle par grandes familles : l’app estime vos apports, les compare à vos besoins de sportif(ve) et propose quoi ajouter ou remplacer.</p>}{editor}</>
@@ -212,7 +213,7 @@ export function Health() {
   </Page>
 }
 /** Synchro Santé (iPhone) arrêtée : l'automatisation Raccourcis ne tourne plus → on le dit clairement */
-function SyncStale() {
+export function SyncStale() {
   const tk = useLoad(() => api.health.tokens(), [])
   const L = (tk.data || []).filter(t => t.last_used), last = L.map(t => t.last_used).sort().pop()
   if (!last) return null
@@ -449,7 +450,7 @@ function Wellbeing() {
     <List>{Object.entries(L).map(([k, [l, names]]) => <div className="row stack" key={k}><div className="row-gap"><span>{l}</span><span className="spacer" /><b>{names[v[k]]}</b><span className="num small muted">{v[k]}/5</span></div>
       <input type="range" min="0" max="5" step="1" value={v[k]} onChange={e => { setTouched(true); setV({ ...v, [k]: +e.target.value }) }} aria-label={l} aria-valuetext={names[v[k]]} /><div className="row-gap tiny faint"><span>0 · {names[0].toLowerCase()}</span><span className="spacer" /><span>5 · {names[5].toLowerCase()}</span></div></div>)}</List>
     <button className="btn block" style={{ marginTop: 12 }} onClick={save}>{todayRow ? 'Mettre à jour la forme du jour' : 'Enregistrer la forme du jour'}</button>
-    {todayRow && <a className="btn glass block" style={{ marginTop: 8 }} href="#/moi/programme"><Icon name="cal" size={16} />Voir le programme du jour</a>}
+    {todayRow && <a className="btn glass block" style={{ marginTop: 8 }} href="#/plan"><Icon name="cal" size={16} />Voir le programme du jour</a>}
     <p className="foot">Effet sur le programme : une fatigue ou des courbatures à 4–5 (ou un sommeil à 0–1) transforment seulement la séance intense d’aujourd’hui ou de demain en endurance facile ; à 3 (ou sommeil à 2), le volume baisse d’environ 20 %. La semaine entière n’est allégée que si la moyenne des 5 derniers jours (au moins 3 saisies) reste haute.</p>
     <JournalList items={j.data} render={e => { const w = wellNorm(e); return `Fatigue ${lbl('fatigue', w.fatigue)} · sommeil ${lbl('sleep', w.sleep)} · courbatures ${lbl('soreness', w.soreness)} · moral ${lbl('mood', w.mood)}` }} onDel={j.reload} />
   </>
@@ -556,7 +557,7 @@ export function Import() {
       if (res.zones[meSlot] && res.zones[meSlot].hr_zones) await api.profiles.update(user.id, res.zones[meSlot])
       await reload(); setBusy(''); toast(`${n} séance(s) et ${nh} relevé(s) cardio importés${dup ? ` (${dup} déjà présente(s))` : ''}`)
       if (pending) setErr(`${pending} relevé(s) cardio de ${oName} sont gardés dans les séances : ils lui seront attribués automatiquement quand il rejoindra le duo avec le code d’invitation.`)
-      else location.hash = '#/seances'
+      else location.hash = '#/plan/historique'
     } catch (e) { setErr(e.message); setBusy('') }
   }
   return <Page back="#/moi" title="Importer" subtitle="Sauvegarde « Chrono Hyrox Duo » (.json) ou export de l’app iPhone.">

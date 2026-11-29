@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useCallback, createContext, useContext, Component } from 'react'
 import { api, configured, isDemo } from './lib/api.js'
-import { Icon, ToastHost, trackNav } from './ui.jsx'
+import { Icon, ToastHost, trackNav, HubCtx, AccountCtx, Sheet, List, Row } from './ui.jsx'
+import { TrainSheet } from './pages/Train.jsx'
+import { useTodayPlan } from './pages/Plan.jsx'
 import { AuthPage, Onboarding, SetupPage, NewPassword } from './pages/Auth.jsx'
 import Home from './pages/Home.jsx'
 import Races, { RaceDetail } from './pages/Races.jsx'
@@ -32,9 +34,17 @@ export function applySettings(s) {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#07080d' : '#e9eef9')
 }
 
+// Anciennes adresses (liens enregistrés, écrans pas encore mis à jour) → nouvelle navigation
+const ALIAS = [[/^#\/seances(?=$|\?)/, '#/plan/historique'], [/^#\/courses(?=$|\?)/, '#/plan/courses'], [/^#\/moi\/programme/, '#/plan'], [/^#\/moi\/suivi/, '#/progres'],
+  [/^#\/moi\/niveau/, '#/progres/niveau'], [/^#\/moi\/ateliers/, '#/progres/ateliers'], [/^#\/moi\/analyses/, '#/progres/analyses'], [/^#\/equipe\/([^/?]+)\/plan(?=$|\?)/, '#/equipe/$1?t=plan']]
+export function canon(h) { for (const [re, to] of ALIAS) if (re.test(h)) return h.replace(re, to); return h }
 function useHash() {
-  const [h, set] = useState(location.hash || '#/')
-  useEffect(() => { trackNav(location.hash || '#/'); const f = () => { const h = location.hash || '#/'; trackNav(h); set(h); window.scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  const [h, set] = useState(() => canon(location.hash || '#/'))
+  useEffect(() => {
+    const f = () => { const raw = location.hash || '#/', h = canon(raw); if (h !== raw) { location.replace(h); return } trackNav(h); set(h); window.scrollTo(0, 0) }
+    const raw = location.hash || '#/'; if (canon(raw) !== raw) location.replace(canon(raw)); else trackNav(raw)
+    addEventListener('hashchange', f); return () => removeEventListener('hashchange', f)
+  }, [])
   return h
 }
 
@@ -52,7 +62,40 @@ class Boundary extends Component {
   }
 }
 
-const TABS = [['#/', 'home', 'Accueil'], ['#/courses', 'flag', 'Courses'], ['#/equipe', 'team', 'Équipe'], ['#/seances', 'timer', 'Séances'], ['#/moi', 'user', 'Moi']]
+// Barre du bas : 4 onglets et le bouton « + » au centre ; le compte est dans l'avatar de l'en-tête
+const TABS = [['#/', 'home', 'Aujourd’hui', ['']], ['#/plan', 'cal', 'Plan', ['plan', 'seance', 'comparer', 'course']], null, ['#/progres', 'chart', 'Progrès', ['progres']], ['#/equipe', 'team', 'Duo', ['equipe']]]
+const HUBS = {
+  plan: { title: 'Plan', tabs: [['#/plan', 'Semaine'], ['#/plan/historique', 'Historique'], ['#/plan/courses', 'Courses']] },
+  progres: { title: 'Progrès', tabs: [['#/progres', 'Suivi'], ['#/progres/niveau', 'Niveau'], ['#/progres/ateliers', 'Ateliers'], ['#/progres/analyses', 'Analyses']] },
+}
+/** « + » : séance du jour, nouvelle séance, activité déjà faite, pointer */
+function PlusSheet({ onClose }) { const tp = useTodayPlan(); return <TrainSheet tp={tp} onClose={onClose} /> }
+/** Feuille « Mon compte » ouverte par l'avatar */
+function AccountSheet({ onClose }) {
+  const { profile } = useApp()
+  const age = profile.birth_year ? new Date().getFullYear() - profile.birth_year : null
+  return <Sheet title="Mon compte" onClose={onClose}>
+    <div className="row-gap" style={{ margin: '0 4px 12px', flexWrap: 'nowrap' }}><span className="avatar-btn" style={{ width: 48, height: 48, display: 'grid', placeItems: 'center', fontSize: 19 }}>{(profile.display_name || '?').slice(0, 1).toUpperCase()}</span>
+      <span><b>{profile.display_name}</b><div className="small muted">{[profile.sex === 'F' ? 'Femme' : profile.sex === 'M' ? 'Homme' : 'Autre', age && age + ' ans', profile.weight_kg && profile.weight_kg + ' kg'].filter(Boolean).join(' · ')}</div></span></div>
+    <div onClick={e => { if (e.target.closest('a')) onClose() }}>
+      <List>
+        <Row icon="heart" color="#ff375f" title="Santé" sub={'Forme, douleurs, sommeil, poids, prises de sang' + (profile.sex === 'F' ? ', cycle' : '')} href="#/moi/sante" />
+        <Row icon="leaf" color="#30d158" title="Nutrition" sub="Mon alimentation, besoins du jour, jour de course" href="#/moi/nutrition" />
+        <Row icon="pill" color="#ff9f0a" title="Compléments" href="#/moi/complements" />
+        <Row icon="leaf" color="#64d2ff" title="Étirements et mobilité" href="#/moi/etirements" />
+      </List>
+      <div style={{ height: 12 }} />
+      <List>
+        <Row icon="user" color="#8e8e93" title="Profil et zones cardio" href="#/moi/profil" />
+        <Row icon="heart" color="#0a84ff" title="Synchro Santé (iPhone)" href="#/moi/sync" />
+        <Row icon="upload" color="#0a84ff" title="Importer" sub="Chrono Hyrox Duo, cardio" href="#/moi/import" />
+        <Row icon="gear" color="#8e8e93" title="Réglages" sub="Apparence, accords, coach IA" href="#/moi/reglages" />
+        <Row icon="bug" color="#ff453a" title="Signalements" sub="Suivre les corrections" href="#/moi/bugs" />
+        <Row icon="chev" color="#8e8e93" title="Tout le menu" href="#/moi" />
+      </List>
+    </div>
+  </Sheet>
+}
 
 export default function App() {
   const hash = useHash()
@@ -60,7 +103,8 @@ export default function App() {
   const [user, setUser] = useState(undefined)
   const [profile, setProfile] = useState(null)
   const [data, setData] = useState({ teams: [], races: [], sessions: [], loaded: false })
-  const [bug, setBug] = useState(null)
+  const [bug, setBug] = useState(null), [sheet, setSheet] = useState(null)
+  useEffect(() => setSheet(null), [hash])
   const busyBug = React.useRef(false)
   const openBug = useCallback(async () => {
     if (busyBug.current) return; busyBug.current = true
@@ -119,28 +163,38 @@ export default function App() {
   const [a, b, c] = parts
   let page
   if (!a) page = <Home />
-  else if (a === 'courses') page = <Races />
+  else if (a === 'plan' && !b) page = <Program />
+  else if (a === 'plan' && b === 'historique') page = <Sessions />
+  else if (a === 'plan' && b === 'courses') page = <Races />
+  else if (a === 'progres' && !b) page = <SuiviPage />
+  else if (a === 'progres' && b === 'niveau') page = <LevelPage />
+  else if (a === 'progres' && b === 'ateliers' && c) page = <DrillPage st={c} />
+  else if (a === 'progres' && b === 'ateliers') page = <DrillsPage />
+  else if (a === 'progres' && b === 'analyses') page = <AnalysesPage />
   else if (a === 'course' && b) page = <RaceDetail id={b} />
   else if (a === 'recherche') page = <SearchPage />
   else if (a === 'equipe' && !b) page = <Teams />
   else if (a === 'equipe' && c === 'plan') page = <PlanEditor id={b} />
   else if (a === 'equipe') page = <TeamDetail id={b} />
-  else if (a === 'seances') page = <Sessions />
   else if (a === 'seance' && b === 'nouvelle') page = <NewSession />
   else if (a === 'seance' && b === 'specifique') page = <NewCustom />
   else if (a === 'seance') page = <SessionPage id={b} tab={c} />
   else if (a === 'comparer') page = <Compare />
   else if (a === 'moi' && !b) page = <Me />
-  else if (a === 'moi' && b === 'ateliers' && c) page = <DrillPage st={c} />
   else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage /> }[b] || <Me />
   else page = <Home />
-  const tab = '#/' + ({ seance: 'seances', comparer: 'seances', course: 'courses' }[a] || a || '')
+  const hubCur = '#/' + [a, b].filter(Boolean).join('/')
+  const hub = HUBS[a] && !c && HUBS[a].tabs.some(([h]) => h === hubCur) ? { ...HUBS[a], cur: hubCur } : null
+  const acc = { initial: (profile.display_name || '?').slice(0, 1).toUpperCase(), open: () => setSheet('account') }
 
   return <Ctx.Provider value={ctx}><ToastHost>
-    <Boundary key={hash} onReport={openBug}>{page}</Boundary>
+    <AccountCtx.Provider value={acc}><HubCtx.Provider value={hub}><Boundary key={hash} onReport={openBug}>{page}</Boundary></HubCtx.Provider></AccountCtx.Provider>
     <nav className="tabbar glass" aria-label="Navigation">
-      {TABS.map(([h, i, l]) => <a key={h} href={h} aria-current={(h === '#/' ? tab === '#/' : tab.startsWith(h)) ? 'page' : undefined}><Icon name={i} />{l}</a>)}
+      {TABS.map((T, k) => { if (!T) return <button key="plus" className="plus-btn" onClick={() => setSheet('plus')} aria-label="Nouvelle séance"><Icon name="plus" stroke={2.6} /></button>
+        const [h, i, l, roots] = T; return <a key={h} href={h} aria-current={roots.includes(a || '') ? 'page' : undefined}><Icon name={i} />{l}</a> })}
     </nav>
+    {sheet === 'plus' && <PlusSheet onClose={() => setSheet(null)} />}
+    {sheet === 'account' && <AccountSheet onClose={() => setSheet(null)} />}
     {bug && <BugSheet {...bug} onClose={() => setBug(null)} />}
   </ToastHost></Ctx.Provider>
 }

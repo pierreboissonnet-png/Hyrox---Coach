@@ -71,7 +71,7 @@ export function SuiviPage() {
     </Sec>}
 
     {plan && <Sec title={'Séances du plan non faites' + (skip.length ? ' (' + skip.length + ')' : '')} foot="Pour mémoire, sans culpabiliser : rien n’est à rattraper, le plan se recalcule chaque semaine sur votre rythme réel. Une séance faite autrement (cours, activité) se valide dans le programme.">
-      {skip.length ? <List>{skip.slice(0, 12).map(d => <Row key={d.date + (d.slot || 1)} icon="cal" color="#8e8e93" title={d.title} sub={d.day + ' ' + frDate(d.date) + (d.min ? ' · ' + d.min + ' min' : '') + (() => { const E = [...new Set((d.blocks || []).flatMap(b => b.type === 'group' ? (b.items || []).map(i => i.ex) : [b.ex]).filter(x => x && x !== 'run'))].slice(0, 3); return E.length ? ' · ' + E.map(exName).join(', ') : '' })()} href="#/moi/programme" />)}
+      {skip.length ? <List>{skip.slice(0, 12).map(d => <Row key={d.date + (d.slot || 1)} icon="cal" color="#8e8e93" title={d.title} sub={d.day + ' ' + frDate(d.date) + (d.min ? ' · ' + d.min + ' min' : '') + (() => { const E = [...new Set((d.blocks || []).flatMap(b => b.type === 'group' ? (b.items || []).map(i => i.ex) : [b.ex]).filter(x => x && x !== 'run'))].slice(0, 3); return E.length ? ' · ' + E.map(exName).join(', ') : '' })()} href="#/plan" />)}
         {skip.length > 12 && <div className="row"><span className="small muted">… et {skip.length - 12} autres</span></div>}</List>
         : <div className="glass card small">Aucune séance du plan sautée sur la période. Bravo !</div>}
     </Sec>}
@@ -104,7 +104,7 @@ export function SuiviPage() {
             <div className="row-gap small"><b>{l}</b><span className="spacer" /><span className="num muted">{fm(f(W[W.length - 1]) ?? f([...W].reverse().find(w => f(w) != null)))}</span></div>
             <LineChart height={96} series={[{ color: c, width: 2, dots: true, pts: W.map((w, i) => [i, f(w)]) }]} xFmt={xl} yFmt={fm} />
           </div>)}
-      </div> : <div className="glass card small muted">Saisissez votre forme du jour (Moi › Forme du jour) ou synchronisez votre montre pour voir ces courbes.</div>}
+      </div> : <div className="glass card small muted">Saisissez votre forme du jour (Aujourd’hui › Forme du jour) ou synchronisez votre montre pour voir ces courbes.</div>}
       <EffortWeeks weeks={W} />
     </Sec>}
   </Page>

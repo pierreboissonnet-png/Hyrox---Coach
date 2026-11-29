@@ -17,10 +17,10 @@ export function TrainSheet({ onClose, tp }) {
   const plannedToday = sessions.filter(s => isPlanned(s) && s.session_date === todayISO() && !isKeeperOnly(s, profile.id, teams))
   if (quick) return <QuickSheet onClose={onClose} />
   if (claim) return <ClaimSheet onClose={onClose} />
-  return <Sheet title="S’entraîner" onClose={onClose}>
+  return <Sheet title="Nouvelle séance" onClose={onClose}>
     {(plannedToday.length > 0 || (tp && tp.d.key !== 'repos' && !tp.done)) && <><h2 className="sec" style={{ marginTop: 0 }}>Aujourd’hui</h2><List>
       {plannedToday.map(s => <Row key={s.id} icon="play" color="#30d158" title={'Lancer « ' + s.name + ' »'} sub="Séance prévue aujourd’hui" href={'#/seance/' + s.id + '/chrono'} />)}
-      {tp && tp.d.key !== 'repos' && !tp.done && !plannedToday.length && <Row icon="cal" color="#5e5ce6" title={tp.d.title} sub="Séance du plan : préparer et lancer" href="#/moi/programme" />}
+      {tp && tp.d.key !== 'repos' && !tp.done && !plannedToday.length && <Row icon="cal" color="#5e5ce6" title={tp.d.title} sub="Séance du plan : préparer et lancer" href="#/plan" />}
     </List></>}
     <h2 className="sec">Nouvelle séance</h2>
     <List>

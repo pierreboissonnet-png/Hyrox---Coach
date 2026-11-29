@@ -218,18 +218,18 @@ export function NewCustom() {
         await api.sessions.save({ id: editing.id, team_id: team ? team.id : null, session_date: f.date, name: f.title.trim() || editing.name, athletes: team ? slotsOf(team) : { A: user.id, B: null },
           names: { A: names.A, B: team ? names.B : null }, data: { ...emptyCustom(bl, f.title.trim()), ...(editing.data.planDay ? { planDay: editing.data.planDay } : {}) } })
         await reload(['sessions'])
-        if (mode === 'plan') { toast('Séance modifiée'); go('#/seances', true) } else go('#/seance/' + editing.id + (mode === 'live' ? '/chrono' : '/temps'), true)
+        if (mode === 'plan') { toast('Séance modifiée'); go('#/plan/historique', true) } else go('#/seance/' + editing.id + (mode === 'live' ? '/chrono' : '/temps'), true)
         return
       }
       const s = await api.sessions.save({ owner: user.id, team_id: team ? team.id : null, kind: 'entrainement', session_date: f.date,
         name: f.title.trim() || 'Séance du ' + frDate(f.date).slice(0, 5), athletes: team ? slotsOf(team) : { A: user.id, B: null },
         names: { A: names.A, B: team ? names.B : null }, timekeeper: f.keeper, plan: null, data: { ...emptyCustom(bl, f.title.trim()), ...((pre && pre.extra) || {}), ...(q.get('plan') ? { planDay: q.get('plan') } : {}) } })
       await reload(['sessions'])
-      if (mode === 'plan') { toast('Séance planifiée le ' + frDate(f.date)); go(q.get('back') || '#/seances', true) }
+      if (mode === 'plan') { toast('Séance planifiée le ' + frDate(f.date)); go(q.get('back') || '#/plan/historique', true) }
       else go('#/seance/' + s.id + (mode === 'live' ? '/chrono' : '/temps'), true)
     } catch (e) { setErr(e.message) }
   }
-  return <Page back={q.get('back') || '#/seances'} title={editing ? 'Modifier la séance' : 'Séance personnalisée'} subtitle={editing ? 'Séance prévue le ' + frDate(editing.session_date) + ' : changez les exercices, la date ou le titre.' : 'Renfo, course, ateliers, circuits… avec vos objectifs. Planifiez-la ou lancez-la tout de suite.'}>
+  return <Page back={q.get('back') || '#/plan/historique'} title={editing ? 'Modifier la séance' : 'Séance personnalisée'} subtitle={editing ? 'Séance prévue le ' + frDate(editing.session_date) + ' : changez les exercices, la date ou le titre.' : 'Renfo, course, ateliers, circuits… avec vos objectifs. Planifiez-la ou lancez-la tout de suite.'}>
     <button className="btn tinted block" onClick={() => setLib(true)}><Icon name="cal" size={18} />Bibliothèque : séances types et mes modèles</button>
     <h2 className="sec">Séance</h2>
     <Seg value={f.format} onChange={v => setF({ ...f, format: v })} options={[['solo', 'Solo'], ['duo', 'Duo']]} />
@@ -358,7 +358,7 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
         </>}
       </> : <div className="center"><div className="cur">Séance terminée</div><div className="cur-sub">Durée totale {fmt(customSummary(s).total)}</div>
         <a className="btn" href={'#/seance/' + s.id + (keeperOnly ? '/temps' : '/stats')}>{keeperOnly ? 'Voir les résultats' : 'Voir l’analyse'}</a>
-        {!keeperOnly && <div className="row-gap" style={{ marginTop: 8, justifyContent: 'center' }}><a className="btn glass small" href="#/moi/programme"><Icon name="cal" size={14} />Programme</a><a className="btn glass small" href="#/moi/etirements"><Icon name="leaf" size={14} />Étirements</a><a className="btn glass small" href="#/moi/sante?t=forme"><Icon name="spark" size={14} />Forme</a></div>}</div>}
+        {!keeperOnly && <div className="row-gap" style={{ marginTop: 8, justifyContent: 'center' }}><a className="btn glass small" href="#/plan"><Icon name="cal" size={14} />Programme</a><a className="btn glass small" href="#/moi/etirements"><Icon name="leaf" size={14} />Étirements</a><a className="btn glass small" href="#/moi/sante?t=forme"><Icon name="spark" size={14} />Forme</a></div>}</div>}
     </div>
     {pendingDone >= 0 && <div className="glass card"><div className="small" style={{ marginBottom: 6 }}><b>{stepLabel(steps[pendingDone])}</b> en {fmt(doneOf(steps[pendingDone]).time)} : qu’avez-vous réalisé ?</div>
       <DoneForm key={pendingDone} st={steps[pendingDone]} compact slot={chronoSlot} partner={chronoSlot ? { slot: chronoSlot === 'A' ? 'B' : 'A', name: who(chronoSlot === 'A' ? 'B' : 'A') } : null} onSave={v => { const x = cl(); x.steps[pendingDone].done = v; commit(x) }} /></div>}
@@ -450,7 +450,7 @@ export function CustomResults({ s, commit, patch, keeperOnly, who }) {
     x.steps.push({ s: null, e: null, done: null, rest: 0, w: 'A', note: '', name: nm || '', g, set: 1, of: 1, ex, target: {}, tempo: '' })
     commit(x); setAdding(false); setOpen(x.steps.length - 1)
   }
-  async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; await api.sessions.remove(s.id); await reload(['sessions']); location.hash = '#/seances' }
+  async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; await api.sessions.remove(s.id); await reload(['sessions']); location.hash = '#/plan/historique' }
   return <>
     <div className="stats"><Stat k="Étapes réalisées" v={`${sum.done}/${sum.n}`} /><Stat k="Objectifs atteints" v={pct(sum.achievement)} tone={sum.achievement >= 1 ? 'good' : 'bad'} /><Stat k="Temps de travail" v={fmt(sum.work)} d={sum.rest ? 'récup ' + fmt(sum.rest) : ''} /></div>
     {mySlot && <div className="glass card" style={{ marginBottom: 10 }}>

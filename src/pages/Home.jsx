@@ -11,7 +11,9 @@ import { buildProgram, wellNorm } from '../lib/program.js'
 import { trainingLoad } from '../lib/load.js'
 import { targets, DAY_TYPES } from '../lib/nutrition.js'
 import { gaps as dietGaps } from '../lib/diet.js'
-import { NutriGauges } from './Me.jsx'
+import { NutriGauges, SyncStale } from './Me.jsx'
+import { sessionRPE } from '../lib/load.js'
+import { useToast } from '../ui.jsx'
 import { plansOf, upcoming, RACE_TYPE, KIND, activeTeams, partnerOf, isKeeperOnly, athleteNames, mainRace, teamName } from './common.js'
 import { normData } from '../lib/session.js'
 import { isCustom, customSummary, exLabel, isPlanned, isQuick } from '../lib/custom.js'
@@ -55,19 +57,21 @@ export default function Home() {
   const hour = new Date().getHours()
   const sl = useLoad(() => profile.consent_health ? api.journal.list('sleep') : [], [])
   const sst = sleepStats(sl.data || []), lastNight = (sl.data || [])[0]
+  // À traiter : ressenti pas encore noté sur une séance des 7 derniers jours
+  const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)
+  const toRate = sessions.filter(s => s.session_date >= since && s.session_date <= todayISO() && !isPlanned(s) && Object.values(s.athletes || {}).includes(profile.id)
+    && (isCustom(s) ? customSummary(s).done > 0 : normData(s.data).cp.some(v => v != null)) && sessionRPE(s, profile.id) == null).slice(0, 3)
 
   const demoBar = api.demo ? <div className="note" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ flex: 1 }}><b>Mode démo</b> : données fictives, gardées dans ce navigateur.</span><button className="btn small" onClick={() => setDemo(false)}>Quitter</button></div> : null
-  return <Page title={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')}>
-    {demoBar}
-    {next ? <a href="#/courses" className="glass card" style={{ display: 'flex', alignItems: 'center', gap: 14, color: 'inherit', marginTop: 0 }}>
+  const nextCard = next ? <a href={'#/course/' + next.id} className="glass card" style={{ display: 'flex', alignItems: 'center', gap: 14, color: 'inherit' }}>
       <div style={{ textAlign: 'center', minWidth: 64 }}><div className="num" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>{days === 0 ? 'J' : days}</div><div className="tiny muted">{days === 0 ? 'Jour J' : days > 1 ? 'jours' : 'jour'}</div></div>
-      <div style={{ flex: 1, minWidth: 0 }}><div className="tiny" style={{ color: 'var(--accent)', fontWeight: 700, letterSpacing: '.04em' }}>PROCHAINE COURSE</div>
-        <div style={{ fontWeight: 600, fontSize: 17 }}>{next.name}</div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 17 }}>{next.name}</div>
         <div className="muted small">{frDate(next.race_date)}{next.city ? ' · ' + next.city : ''}{next.goal_seconds ? ' · objectif ' + fmt(next.goal_seconds) : ''}</div></div>
       <Icon name="chev" size={16} className="chev" />
-    </a> : <a href="#/courses" className="glass card" style={{ display: 'block', color: 'inherit', marginTop: 0 }}><b>Aucune course prévue</b><div className="small muted">Ajoutez votre prochain Hyrox pour construire le plan →</div></a>}
-
-    <div className="glass card" style={{ borderLeft: '4px solid var(--accent)' }}>
+    </a> : <a href="#/plan/courses" className="glass card" style={{ display: 'block', color: 'inherit' }}><b>Aucune course prévue</b><div className="small muted">Ajoutez votre prochain Hyrox pour construire le plan →</div></a>
+  return <Page title="Aujourd’hui" subtitle={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')}>
+    {demoBar}
+    <div className="glass card" style={{ borderLeft: '4px solid var(--accent)', marginTop: 0 }}>
       <div className="tiny" style={{ color: 'var(--accent)', fontWeight: 700, letterSpacing: '.04em' }}>AUJOURD’HUI{tp ? ' · ' + tp.phase.label.toUpperCase() : ''}</div>
       {plannedToday.length > 0 ? <>
         <div style={{ fontWeight: 700, fontSize: 19, margin: '2px 0' }}>{plannedToday[0].name}</div><div className="small muted">Séance prévue aujourd’hui</div>
@@ -77,25 +81,27 @@ export default function Home() {
         <div className="small muted">{tp.done && tp.d.key !== 'repos' ? '✓ Séance validée. Pensez à la récupération.' : tp.d.detail}</div>
         <div className="row-gap" style={{ marginTop: 10 }}>
           {tp.d.key === 'repos' || tp.done ? <a className="btn" style={{ flex: 2 }} href="#/moi/etirements"><Icon name="leaf" size={18} />Étirements</a>
-            : <a className="btn" style={{ flex: 2 }} href="#/moi/programme"><Icon name="play" size={18} />Préparer la séance</a>}
+            : <a className="btn" style={{ flex: 2 }} href="#/plan"><Icon name="play" size={18} />Préparer la séance</a>}
           <button className="btn glass" style={{ flex: 1 }} onClick={() => setTrain(true)}>Autre</button></div>
       </> : <>
         <div style={{ fontWeight: 700, fontSize: 19, margin: '2px 0' }}>{today.d.title}</div><div className="small muted">{today.d.detail}</div>
-        <div className="row-gap" style={{ marginTop: 10 }}><a className="btn" style={{ flex: 2 }} href="#/moi/programme"><Icon name="cal" size={18} />Créer mon plan</a><button className="btn glass" style={{ flex: 1 }} onClick={() => setTrain(true)}>S’entraîner</button></div>
+        <div className="row-gap" style={{ marginTop: 10 }}><a className="btn" style={{ flex: 2 }} href="#/plan"><Icon name="cal" size={18} />Créer mon plan</a><button className="btn glass" style={{ flex: 1 }} onClick={() => setTrain(true)}>S’entraîner</button></div>
       </>}
     </div>
 
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, margin: '4px 0 6px' }}>
-      {[['spark', 'Forme', '#30d158', '#/moi/sante?t=forme'], ['plus', 'Activité', '#ff9f0a', null], ['leaf', 'Étirer', '#64d2ff', '#/moi/etirements'], ['heart', 'Nutrition', '#ff375f', '#/moi/nutrition']].map(([ic, l, c, h]) => {
-        const inner = <><span style={{ width: 36, height: 36, borderRadius: 11, background: c, color: '#fff', display: 'grid', placeItems: 'center' }}><Icon name={ic} size={19} /></span><span className="tiny" style={{ fontWeight: 600 }}>{l}</span></>
-        const st = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, padding: '10px 4px', borderRadius: 16, color: 'inherit', border: 0, font: 'inherit' }
-        return h ? <a key={l} className="glass" style={st} href={h}>{inner}</a> : <button key={l} className="glass" style={st} onClick={() => setQuick(true)}>{inner}</button>
-      })}
-    </div>
+    {profile.consent_health && <FormeQuick wb={wb} />}
+    {(toRate.length > 0 || toKeep.length > 0) && <h2 className="sec">À traiter</h2>}
+    {(toRate.length > 0 || toKeep.length > 0) && <List>
+      {toKeep.map(s => <Row key={s.id} icon="timer" color="#30d158" title={'Pointer ' + (athleteNames(s) || s.name)} sub={s.name} href={'#/seance/' + s.id + '/chrono'} />)}
+      {toRate.map(s => <Row key={s.id} icon="spark" color="#ff9f0a" title="Noter mon ressenti" sub={s.name + ' · ' + frDate(s.session_date)} href={'#/seance/' + s.id + '/temps'} />)}
+    </List>}
+    {profile.consent_health && <SyncStale />}
+    <h2 className="sec">Prochaine course</h2>
+    {nextCard}
     {train && <TrainSheet tp={tp} onClose={() => setTrain(false)} />}
     {quick && <QuickSheet onClose={() => setQuick(false)} />}
-    {toKeep.length > 0 && <Sec title="À pointer"><List>{toKeep.map(s => <Row key={s.id} icon="timer" color="#30d158" title={'Pointer ' + (athleteNames(s) || s.name)} sub={s.name} href={'#/seance/' + s.id + '/chrono'} />)}</List></Sec>}
-    {tp && <a href="#/moi/programme" className="glass card" style={{ display: 'block', color: 'inherit' }}>
+    {tp && <h2 className="sec">Ma semaine</h2>}
+    {tp && <a href="#/plan" className="glass card" style={{ display: 'block', color: 'inherit', marginTop: 0 }}>
       <div className="row-gap"><b>Ma progression</b><span className="spacer" />{tp.prog && <span className={'badge ' + (tp.prog.status === 'behind' ? 'accent' : tp.prog.status === 'ahead' ? 'good' : '')}>{tp.prog.status === 'behind' ? 'Rythme à ajuster' : tp.prog.status === 'ahead' ? 'En avance' : tp.prog.status === 'race' ? 'À recalculer' : 'Dans les temps'}</span>}<Icon name="chev" size={14} className="chev" /></div>
       {tp.prog && <><div className="small muted" style={{ marginTop: 4 }}>Semaine {tp.wi + 1}/{tp.W} · {tp.phase.label}{tp.raceName ? ' · ' + tp.raceName : ''}</div>
         <div style={{ height: 8, borderRadius: 99, background: 'var(--fill)', margin: '8px 0 4px', position: 'relative', overflow: 'hidden' }}>
@@ -111,7 +117,6 @@ export default function Home() {
           <div title={d.title} style={{ height: 30, borderRadius: 8, marginTop: 3, background: bg, border: !rest && !done && !past ? '1.5px solid var(--accent)' : isT ? '1.5px solid var(--accent)' : '0', display: 'grid', placeItems: 'center', color: done ? '#fff' : 'var(--ink-3)', fontSize: 12, fontWeight: 700 }}>{done ? (rest0 ? '+' : extra > 0 ? '✓+' : '✓') : rest ? '' : past ? '×' : (d.zone || '').replace('Z3–Z4', 'Z3')}</div></div> })}</div>
       <div className="small muted" style={{ marginTop: 8 }}>{focus ? <>Focus : <b>{focus.label}</b> · </> : null}charge 7 j : {tl.ratio != null && tl.chronic > 30 ? tl.ratio.toFixed(1).replace('.', ',') + ' × votre moyenne' : Math.round(tl.acute) + ' pts'}</div>
     </a>}
-    <a className="btn glass block small" style={{ margin: '8px 0 4px' }} href="#/moi/suivi"><Icon name="chart" size={16} />Suivi de l’entraînement : volume, km, séances sautées, progression</a>
 
     {profile.consent_health && <><h2 className="sec">Récupération</h2><a href="#/moi/sante?t=forme" style={{ color: 'inherit' }}><div className="stats three">
       <Stat k="Nuit" v={lastNight && lastNight.day >= new Date(Date.now() - 864e5).toISOString().slice(0, 10) ? fmtH(lastNight.data.asleep) : '—'} d={sst ? 'moy. ' + fmtH(sst.avg) : 'à noter'} tone={sst && sst.avg < 420 ? 'bad' : ''} />
@@ -119,23 +124,9 @@ export default function Home() {
       <Stat k="Forme" v={formeToday ? formeToday : '—'} d={formeToday ? 'aujourd’hui' : 'à renseigner'} tone={formeTone} />
     </div></a></>}
 
-    {main && <><h2 className="sec">Objectif {main.name}</h2><a href="#/courses" style={{ display: 'block', color: 'inherit' }}>
-      <div className="stats">
-        <Stat k="Objectif" v={main.goal_seconds ? fmt(main.goal_seconds) : '—'} d={'J−' + mainDays + ' · ' + RACE_TYPE(main)} />
-        <Stat k={lastSim ? (lastSim.kind === 'simulation' ? 'Dernière simulation' : 'Dernier Hyrox complet') : 'Référence'} v={lastSim ? fmt(lastSimSum.all.t) : '—'} d={lastSim ? (main.goal_seconds ? fd(lastSimSum.all.t - main.goal_seconds) + ' vs objectif' : frDate(lastSim.session_date)) : 'faites une simulation'} tone={lastSim && main.goal_seconds ? tone(lastSimSum.all.t - main.goal_seconds) : ''} />
-      </div></a></>}
-
     <h2 className="sec">Nutrition du jour · {nut.kcal} kcal, {nut.prot} g de protéines</h2>
     {dietG ? <a href="#/moi/nutrition" style={{ color: 'inherit', display: 'block' }}><NutriGauges G={dietG} day={dayId} limit={6} /></a>
       : <a href="#/moi/nutrition" className="glass card" style={{ display: 'block', color: 'inherit' }}><b>Vos apports face à vos besoins</b><div className="small muted">Décrivez votre alimentation habituelle (2 min) pour voir ici les jauges énergie, protéines, glucides, fer… avec le besoin du jour ({dayLabel.replace('journée ', '')}). →</div></a>}
-
-    {ups.length > 1 && <Sec title="Mes prochains Hyrox">
-      <List>{ups.slice(1, 6).map(r => <Row key={r.id} icon="flag" color={r.priority === 'A' ? '#ff375f' : r.format === 'duo' ? '#ff9f0a' : '#0a84ff'} title={r.name} sub={`${frDate(r.race_date)} · ${RACE_TYPE(r)}${r.team_id ? ' · ' + (teamName(teams, r.team_id) || '') : ''}${main && r.id === main.id ? ' · objectif principal' : ''}`} value={'J−' + daysUntil(r.race_date)} href="#/courses" />)}</List>
-    </Sec>}
-
-    {myTeams.length > 0 && <Sec title={myTeams.length > 1 ? 'Mes duos' : 'Mon duo'}>
-      <List>{myTeams.map(team => <Row key={team.id} icon="team" color="#30d158" title={team.name} sub={partnerOf(team, profile.id) ? 'Avec ' + partnerOf(team, profile.id).profile.display_name : 'En attente du partenaire · code ' + team.invite_code} href={'#/equipe/' + team.id} />)}</List>
-    </Sec>}
 
     {lastCustom && <Sec title="Dernière séance personnalisée"><List>{(() => { const c = customSummary(lastCustom); return <Row icon="bolt" color="#bf5af2" title={lastCustom.name} sub={`${frDate(lastCustom.session_date)} · ${c.done}/${c.n} étapes · ${[...new Set(c.steps.map(exLabel))].slice(0, 3).join(', ')}`} value={c.achievement != null ? Math.round(c.achievement * 100) + ' %' : ''} href={'#/seance/' + lastCustom.id + '/stats'} /> })()}</List></Sec>}
     <Sec title="Dernier Hyrox ou simulation">
@@ -152,4 +143,25 @@ export default function Home() {
       </>}
     </Sec>
   </Page>
+}
+
+/** Forme du jour en un geste (le détail sommeil / courbatures reste dans Santé) */
+const FORME = [[5, 'Épuisé'], [4, 'Fatigué'], [3, 'Moyen'], [1, 'Bien'], [0, 'En forme']]
+function FormeQuick({ wb }) {
+  const toast = useToast()
+  const row = (wb.data || []).find(e => e.day === todayISO()), w = row ? wellNorm(row) : null
+  const cur = w && w.fatigue != null ? FORME.reduce((p, q) => Math.abs(q[0] - w.fatigue) < Math.abs(p[0] - w.fatigue) ? q : p)[0] : null
+  async function pick(f) {
+    try {
+      const base = row ? { ...row.data } : { sleep: 3, soreness: 1, mood: 3 }
+      const data = { ...base, fatigue: f, v: 2 }
+      if (row) await api.journal.update(row.id, { data }); else await api.journal.add({ kind: 'wellbeing', day: todayISO(), data })
+      wb.reload(); toast('Forme du jour enregistrée')
+    } catch (e) { toast('Enregistrement impossible : ' + e.message) }
+  }
+  return <div className="glass card">
+    <div className="row-gap"><b>Forme du jour</b><span className="spacer" /><a className="small link" href="#/moi/sante?t=forme">Détail</a></div>
+    <div className="forme-pick" role="group" aria-label="Forme du jour">{FORME.map(([f, l]) => <button key={f} aria-pressed={cur === f} onClick={() => pick(f)}>{l}</button>)}</div>
+    <div className="tiny muted" style={{ marginTop: 6 }}>{cur == null ? 'Un geste suffit : le programme s’adapte (sommeil et courbatures dans le détail).' : cur >= 4 ? 'Séance intense allégée aujourd’hui.' : cur === 3 ? 'Volume réduit d’environ 20 % si la séance est intense.' : 'Programme normal.'}</div>
+  </div>
 }

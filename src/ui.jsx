@@ -52,20 +52,29 @@ export function trackNav(hash) {
 /** Changer d'écran ; replace = sans créer d'étape dans l'historique (onglets, après une création…) */
 export function go(hash, replace) { if (replace) { window.__hxReplace = true; location.replace(hash) } else location.hash = hash }
 function goBack(e, fallback) { const st = navStack(); if (st.length >= 2) { e.preventDefault(); history.back() } else if (!fallback) e.preventDefault() }
+/** Écran racine d'un onglet à sous-parties (Plan, Progrès) : { title, tabs: [[href, libellé]], cur } */
+export const HubCtx = createContext(null)
+/** Avatar de l'en-tête : { initial, open } (ouvre la feuille « Mon compte ») */
+export const AccountCtx = createContext(null)
 export function Nav({ back, title, actions }) {
+  const acc = useContext(AccountCtx)
   // En-tête figé : dès que le grand titre sort de l'écran, la barre prend un fond et affiche le titre en petit (comme sur iPhone)
   const [stuck, setStuck] = useState(false)
   useEffect(() => { const f = () => setStuck(scrollY > 56); f(); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f) }, [])
   return <div className={'nav' + (stuck ? ' stuck' : '')}>
     {back && <a className="back glass" href={back} onClick={e => goBack(e, back)}><Icon name="back" size={20} stroke={2.2} />Retour</a>}
     {title && <span className="nav-title" aria-hidden={!stuck}>{title}</span>}
-    <div className="actions">{actions}<a className="icon-btn glass" href="#/recherche" aria-label="Rechercher un menu ou une fonction" title="Rechercher"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg></a><button className="icon-btn glass bugbtn" data-bug onClick={() => dispatchEvent(new Event('hx-bug'))} aria-label="Signaler un problème" title="Signaler un problème"><Icon name="bug" size={20} /></button></div>
+    <div className="actions">{actions}<a className="icon-btn glass" href="#/recherche" aria-label="Rechercher un menu ou une fonction" title="Rechercher"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg></a><button className="icon-btn glass bugbtn" data-bug onClick={() => dispatchEvent(new Event('hx-bug'))} aria-label="Signaler un problème" title="Signaler un problème"><Icon name="bug" size={20} /></button>{acc && <button className="avatar-btn" onClick={acc.open} aria-label="Mon compte" title="Mon compte">{acc.initial}</button>}</div>
   </div>
 }
-export function Page({ title, subtitle, back, actions, children }) {
+export function Page({ title: title0, subtitle, back: back0, actions, children }) {
+  // Dans un onglet à sous-parties : titre de l'onglet, pas de « Retour », et la barre des sous-parties
+  const hub = useContext(HubCtx)
+  const title = hub ? hub.title : title0, back = hub ? null : back0
   return <div className="page">
     <Nav back={back} actions={actions} title={typeof title === 'string' ? title : null} />
     {title && <h1 className="large-title">{title}</h1>}
+    {hub && <div className="sticky-tabs hub-tabs"><div className="seg" role="tablist">{hub.tabs.map(([h, l]) => <a key={h} href={h} role="tab" aria-pressed={h === hub.cur} aria-selected={h === hub.cur} onClick={e => { e.preventDefault(); if (h !== hub.cur) go(h, true) }}>{l}</a>)}</div></div>}
     {subtitle && <p className="subtitle">{subtitle}</p>}
     {children}
   </div>
