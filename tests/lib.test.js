@@ -238,3 +238,12 @@ test('relais ergo : mètres ↔ durée', async () => {
   const c = ergUpdate({ w: 'B', q: 250, dur: null, pace: null }, { pace: 125 }); assert.equal(c.dur, 63)
   assert.equal(withDur([{ w: 'A', q: 500 }], { A: 120 })[0].dur, 120)
 })
+
+test('bips de relais : mi-relais, 5 dernières secondes, changement', async () => {
+  const { relayCues } = await import('../src/lib/beep.js')
+  const all = T => { const out = []; for (let e = 0.2; e <= T + 0.5; e += 0.2) out.push(...relayCues(Math.round((e - 0.2) * 10) / 10, Math.round(e * 10) / 10, T)); return out }
+  assert.deepEqual(all(30), ['mid', 'tick', 'tick', 'tick', 'tick', 'tick', 'change'])
+  assert.deepEqual(all(8), ['tick', 'tick', 'tick', 'tick', 'tick', 'change'])
+  assert.deepEqual(all(12).filter(x => x === 'mid'), [])
+  assert.deepEqual(relayCues(0, 5, 0), [])
+})

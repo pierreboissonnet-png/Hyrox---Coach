@@ -3,10 +3,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { hasB } from '../lib/session.js'
 import { api } from '../lib/api.js'
+import { RelayBeeper, BeepToggle, beepsOn } from './Beeps.jsx'
+import { unlockAudio } from '../lib/beep.js'
 import { Page, List, Row, Field, Seg, Empty, Icon, Stat, Sheet, useToast, useLoad, parseNum, TIME, maskT, go, Chips } from '../ui.jsx'
 import { createPortal } from 'react-dom'
 import { LineChart, Bars, COLORS } from '../charts.jsx'
-import { fmt, fd, parseT, frDate, todayISO, tone, STATION, normPlan, planRelays } from '../lib/hyrox.js'
+import { fmt, fd, parseT, frDate, todayISO, tone, STATION, normPlan, planRelays, relayObjective } from '../lib/hyrox.js'
 import { EXERCISES, EX, CATS, METRICS, STRENGTH, FORMATS, newBlock, newGroup, isGroup, expand, defaultTarget, emptyCustom, doneOf, achievement, paceOf, e1rm, customSummary, customEnd, progression, kcalFromHR, kcalFromMET, fmtTarget, exLabel, stepLabel, relayUnit, stepTotal, genRelays, timeRelays, rpeOf, withRpe, shareOf } from '../lib/custom.js'
 import { LIBRARY, LIB_CATS, LIB } from '../lib/library.js'
 import { activeZones, hits, altFor, adaptBlocks, ZONE } from '../lib/pain.js'
@@ -307,7 +309,7 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
   const restLeft = st && st.s == null && prev && prev.e != null ? (prev.window ? prev.window - (t - prev.s) / 1000 : prev.rest ? prev.rest - (t - prev.e) / 1000 : null) : null
   const nm = w => w === 'AB' ? 'Les deux' : who(w)
   // Atelier Hyrox en duo : rappel des relais prévus dans le plan de course de l'équipe
-  const { teams, profile } = useApp(), team = s.team_id ? teams.find(x => x.id === s.team_id) : null
+  const { teams, profile, settings } = useApp(), team = s.team_id ? teams.find(x => x.id === s.team_id) : null
   const chronoSlot = s.athletes && s.athletes.B ? (s.athletes.A === profile.id ? 'A' : s.athletes.B === profile.id ? 'B' : null) : null
   const relaysOf = ex => team && STATION[ex] ? planRelays(normPlan(team.plan), ex) : []
   // Relais pointés pendant un exercice fait à deux (comme sur une séance Hyrox)
@@ -321,18 +323,18 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
     const key = cur + ':' + (st.s == null ? 's' : 'e')
     if (lock.current === key) return
     if (st.s != null && st.e == null && st.auto && st.target.time && (t - st.s) / 1000 >= st.target.time) {
-      lock.current = key; buzz(); const x = cl(); x.steps[cur].e = st.s + st.target.time * 1000; commit(x)
+      lock.current = key; if (!beepsOn(settings)) buzz(); const x = cl(); x.steps[cur].e = st.s + st.target.time * 1000; commit(x)
     } else if (st.s == null && st.autoStart && prev && prev.e != null && restLeft != null && restLeft <= 0) {
-      lock.current = key; buzz(); const x = cl(); x.steps[cur].s = prev.window ? prev.s + prev.window * 1000 : prev.e + (prev.rest || 0) * 1000; commit(x)
+      lock.current = key; if (!beepsOn(settings)) buzz(); const x = cl(); x.steps[cur].s = prev.window ? prev.s + prev.window * 1000 : prev.e + (prev.rest || 0) * 1000; commit(x)
     }
   }, [now])
   if (!started) return <div className="glass card center">
     <div className="clock num">0:00</div>
     <p className="muted">{steps.length} étape(s) : {[...new Set(steps.map(exLabel))].join(', ')}</p>
-    <button className="btn green block" style={{ minHeight: 70, fontSize: 20 }} onClick={() => commit({ ...cl(), startedAt: Date.now() })}><Icon name="play" />Départ</button>
+    <button className="btn green block" style={{ minHeight: 70, fontSize: 20 }} onClick={() => { unlockAudio(); commit({ ...cl(), startedAt: Date.now() }) }}><Icon name="play" />Départ</button>
   </div>
   return <>
-    <div className="glass card">
+    <div className="glass card" onPointerDownCapture={unlockAudio}>
       <div className="clock num">{fmt(finished ? customSummary(s).total : t / 1000)}</div>
       <div className="progress"><i style={{ width: ((cur < 0 ? steps.length : cur) / steps.length * 100) + '%' }} /></div>
       {st ? <>
@@ -342,14 +344,17 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
         {relaysOf(st.ex).length > 1 && <div className="small center" style={{ margin: '4px 0' }}>Relais prévus : {relaysOf(st.ex).map((r, k) => <span key={k}>{k ? ' · ' : ''}<b>{who(r.w)}</b> {r.label}</span>)}</div>}
         {steps[cur + 1] && <div className="tiny muted center">Ensuite : {stepLabel(steps[cur + 1])}</div>}
         {st.s == null ? <>
+          {restLeft != null && (prev.window || prev.rest) > 0 && (() => { const restT = prev.window ? prev.window - (prev.e - prev.s) / 1000 : prev.rest; return <RelayBeeper k={'rest' + cur} e={restT - restLeft} T={restT} mid={false} /> })()}
           {restLeft != null && <div className={'center num ' + (restLeft > 0 ? '' : 'good')} style={{ fontSize: 30, fontWeight: 700, marginBottom: 8 }}>{restLeft > 0 ? 'Récup ' + fmt(restLeft) : 'C’est reparti !'}</div>}
           {relayable(st) ? <div className="pad">{(() => { const f = firstW(st); return [f, f === 'A' ? 'B' : 'A'].map((w, k) => <button key={w} className={'btn ' + (w === 'B' ? 'who-b' : 'who-a')} onClick={() => { const x = cl(), t0 = rel(); x.steps[cur].s = t0; x.steps[cur].relays = [{ w, s: t0, e: null }]; commit(x) }}>Départ {who(w)}<small>{k === 0 && relaysOf(st.ex).length ? 'premier relais (plan)' : exLabel(st)}</small></button>) })()}
             <button className="btn green full small" style={{ minHeight: 44 }} onClick={() => { const x = cl(); x.steps[cur].s = rel(); commit(x) }}>Démarrer sans pointer les relais</button></div>
           : <div className="pad"><button className="btn green full" onClick={() => { const x = cl(); x.steps[cur].s = rel(); commit(x) }}><Icon name="play" />Démarrer<small>{exLabel(st)}</small></button></div>}
         </> : <>
           <div className="center num" style={{ fontSize: 34, fontWeight: 700 }}>{st.auto && st.target.time ? <>{fmt(Math.max(0, st.target.time - (t - st.s) / 1000))}<span className="muted small"> restant</span></> : <>{fmt((t - st.s) / 1000, true)}{st.target.time ? <span className="muted small"> / {fmt(st.target.time)}</span> : ''}</>}</div>
+          {st.auto && st.target.time > 0 && <RelayBeeper k={'auto' + cur} e={(t - st.s) / 1000} T={st.target.time} />}
           {st.window && <div className="center small muted">Minute en cours : {fmt(Math.max(0, st.window - (t - st.s) / 1000))} avant la suivante</div>}
           {openRel(st) && (() => { const o2 = openRel(st), n = st.relays.length, nx = relaysOf(st.ex)[n], ow = o2.w === 'A' ? 'B' : 'A'; return <>
+            {team && STATION[st.ex] && <RelayBeeper k={cur + ':' + n} e={(t - o2.s) / 1000} T={relayObjective(normPlan(team.plan), st.ex, n - 1, o2.w)} />}
             <div className="center small" style={{ marginTop: 4 }}>Relais {n} : <b>{who(o2.w)}</b> depuis <span className="num">{fmt((t - o2.s) / 1000)}</span>{relaysOf(st.ex)[n - 1] ? <span className="muted"> · prévu {relaysOf(st.ex)[n - 1].label}</span> : ''}</div>
             <div className="pad" style={{ marginTop: 8 }}><button className={'btn ' + (ow === 'B' ? 'who-b' : 'who-a')} onClick={() => { const x = cl(), t1 = rel(), rs = x.steps[cur].relays; rs[rs.length - 1].e = t1; rs.push({ w: ow, s: t1, e: null }); commit(x) }}>Relais → {who(ow)}<small>{nx ? (nx.w === ow ? 'prévu ' + nx.label : 'hors plan') : relaysOf(st.ex).length ? 'au-delà du plan' : ''}</small></button>
               <button className="btn red" onClick={() => { const x = cl(), t1 = rel(), rs = x.steps[cur].relays; rs[rs.length - 1].e = t1; x.steps[cur].e = t1; commit(x) }}>Terminé<small>fin du dernier relais</small></button></div>
@@ -362,7 +367,7 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
     </div>
     {pendingDone >= 0 && <div className="glass card"><div className="small" style={{ marginBottom: 6 }}><b>{stepLabel(steps[pendingDone])}</b> en {fmt(doneOf(steps[pendingDone]).time)} : qu’avez-vous réalisé ?</div>
       <DoneForm key={pendingDone} st={steps[pendingDone]} compact slot={chronoSlot} partner={chronoSlot ? { slot: chronoSlot === 'A' ? 'B' : 'A', name: who(chronoSlot === 'A' ? 'B' : 'A') } : null} onSave={v => { const x = cl(); x.steps[pendingDone].done = v; commit(x) }} /></div>}
-    <div className="row-gap"><button className="btn glass small" disabled={!canUndo} onClick={undo}><Icon name="undo" size={16} />Annuler</button><span className="spacer" />
+    <div className="row-gap"><button className="btn glass small" disabled={!canUndo} onClick={undo}><Icon name="undo" size={16} />Annuler</button>{started && !finished && <BeepToggle />}<span className="spacer" />
       {st && <button className="btn plain small" onClick={() => { const x = cl(); const k = cur; if (x.steps[k].s == null) x.steps[k].s = rel(); x.steps[k].e = x.steps[k].s; x.steps[k].done = { skipped: true }; commit(x) }}>Passer l’étape</button>}
       <span className="small muted">Étape {Math.min(steps.length, cur < 0 ? steps.length : cur + 1)}/{steps.length}</span></div>
     <List>{steps.map((x, i) => { const dn = doneOf(x), a = achievement(x); return <Row key={i} title={stepLabel(x)} sub={'Objectif ' + fmtTarget(x.target)} value={x.e != null ? <span className={a == null ? '' : a >= 1 ? 'good' : a < 0.9 ? 'bad' : 'even'}>{fmt(dn.time)}{a != null ? ' · ' + pct(a) : ''}</span> : i === cur ? '…' : ''} /> })}</List>

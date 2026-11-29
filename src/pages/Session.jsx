@@ -18,6 +18,8 @@ import { readHRFile, series, zonesOf, ZONE_NAMES, seriesFromSamples } from '../l
 import { KIND, plansOf, profileOf, nameOf, isKeeperOnly, isAthlete, athleteNames } from './common.js'
 import { KeeperPicker } from './Sessions.jsx'
 import { HRZoom } from './HRZoom.jsx'
+import { RelayBeeper, BeepToggle } from './Beeps.jsx'
+import { unlockAudio } from '../lib/beep.js'
 import { EffortCard } from './Effort.jsx'
 import { logError } from '../lib/bugs.js'
 
@@ -161,7 +163,7 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
   if (!started) return <div className="glass card center">
     <div className="clock num">0:00</div>
     <p className="muted">{SEGS.length} segments : 8 courses de {kmStr(d.runKm)}, les Rox et les 8 ateliers{duo ? ' en relais' : ''}.</p>
-    <button className="btn green block" style={{ minHeight: 70, fontSize: 20 }} onClick={() => commit({ ...actions.start(d, Date.now()), cp: d.cp })}><Icon name="play" />Départ</button>
+    <button className="btn green block" style={{ minHeight: 70, fontSize: 20 }} onClick={() => { unlockAudio(); commit({ ...actions.start(d, Date.now()), cp: d.cp }) }}><Icon name="play" />Départ</button>
   </div>
   if (done) { const tot = d.cp[N - 1] / 1000, o = objCum(plan, N - 1); return <div className="glass card center">
     <div className="small muted">Temps final</div><div className="clock num">{fmt(tot)}</div>
@@ -207,10 +209,12 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
       <div className="cur">{g.label}{g.sub ? ' · ' + g.sub : ''}</div>
       <div className="cur-sub num">{fmt(segT, true)} / {fmt(objSeg)}{open ? ` · ${nm(open.w)} : ${fmt(relT)}${ro ? ' / ' + fmt(ro) : ''}${open.a != null ? ' (' + fmtU(open.a, plan.strat[st.id].u) + '→' + fmtU(open.b, plan.strat[st.id].u) + ')' : ''}` : ''}</div>
       {st && duo && pr.length > 0 && <div className="row-gap" style={{ justifyContent: 'center', marginBottom: 10 }}>{pr.map((r, k) => <span key={k} className={'badge ' + (k < rels.length ? '' : k === rels.length ? 'accent' : '')} style={{ opacity: k < rels.length - (open ? 1 : 0) ? .5 : 1 }}><span className={r.w === 'A' ? 'dotA' : 'dotB'} />{r.label}</span>)}</div>}
-      <div className="pad">{pad}</div>
+      <div className="pad" onPointerDownCapture={unlockAudio}>{pad}</div>
+      {open && duo && <RelayBeeper k={st.id + ':' + rels.length} e={relT} T={ro} />}
     </div>
     <div className="row-gap">
       <button className="btn glass small" disabled={!canUndo} onClick={undo}><Icon name="undo" size={16} />Annuler</button>
+      {duo && <BeepToggle />}
       <span className="spacer" />
       <span className="small muted">Segment {i + 1}/{N}</span>
     </div>
