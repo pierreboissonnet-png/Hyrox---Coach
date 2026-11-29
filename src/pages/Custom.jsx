@@ -539,19 +539,20 @@ export function CustomStats({ s, who }) {
     </tbody></table></div>
     {steps.some(x => x.relays && x.relays.length) && <>
       <h2 className="sec">Relais</h2>
-      <p className="foot" style={{ marginTop: -4 }}>Pour chaque relais : qui travaillait, combien de temps, et sa fréquence cardiaque (moyenne / max) pendant le relais{slots.some(w => !get(w)) ? ' (importez le cardio de chacun dans l’onglet Cardio)' : ''}.</p>
+      <p className="foot" style={{ marginTop: -4 }}>Touchez un exercice pour le détail de chaque relais : qui travaillait, combien de temps, et sa fréquence cardiaque (moyenne / max) pendant le relais{slots.some(w => !get(w)) ? ' (importez le cardio de chacun dans l’onglet Cardio)' : ''}.</p>
       {steps.map((x, i) => !(x.relays && x.relays.length) ? null : (() => {
         const o2 = relaySplit(x), S2 = { A: series(get('A')), B: series(get('B')) }
         const G = { display: 'grid', gridTemplateColumns: '18px minmax(0,1fr) 54px 48px 64px', gap: '0 6px', alignItems: 'center', fontSize: 13, padding: '5px 0', borderTop: '.5px solid var(--sep)' }
-        return <div className="glass card" key={i}>
-          <b className="small">{stepLabel(x)}</b>
-          <div className="small muted" style={{ margin: '2px 0 4px' }}>{['A', 'B'].filter(w => o2[w].n).map(w => <span key={w} style={{ marginRight: 10, whiteSpace: 'nowrap' }}><span className={w === 'A' ? 'dotA' : 'dotB'} />{who(w).split(' ')[0]} {o2[w].n}× {fmt(o2[w].t)}</span>)}</div>
-          <div style={{ ...G, borderTop: 0, color: 'var(--ink-2)', fontSize: 11.5 }}><span>#</span><span>Qui</span><span style={{ textAlign: 'right' }}>Qté</span><span style={{ textAlign: 'right' }}>Durée</span><span style={{ textAlign: 'right' }}>FC moy/max</span></div>
+        return <details className="glass card fold" key={i}>
+          <summary><span style={{ flex: 1, minWidth: 0 }}><b className="small">{stepLabel(x)}</b>
+            <span className="small muted" style={{ display: 'block', marginTop: 2 }}>{['A', 'B'].filter(w => o2[w].n).map(w => <span key={w} style={{ marginRight: 10, whiteSpace: 'nowrap' }}><span className={w === 'A' ? 'dotA' : 'dotB'} />{who(w).split(' ')[0]} {o2[w].n}× {fmt(o2[w].t)}</span>)}</span></span>
+            <Icon name="chev" size={16} stroke={2.4} className="chev fold-chev" /></summary>
+          <div style={{ ...G, borderTop: 0, marginTop: 6, color: 'var(--ink-2)', fontSize: 11.5 }}><span>#</span><span>Qui</span><span style={{ textAlign: 'right' }}>Qté</span><span style={{ textAlign: 'right' }}>Durée</span><span style={{ textAlign: 'right' }}>FC moy/max</span></div>
           {x.relays.map((r, k) => { const h = r.s != null && r.e != null && S2[r.w] ? hrStat(S2[r.w], r.s / 1000, r.e / 1000) : null; return <div key={k} style={G}>
             <span className="num muted">{k + 1}</span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><span className={r.w === 'A' ? 'dotA' : 'dotB'} />{who(r.w).split(' ')[0]}</span>
             <span className="num" style={{ textAlign: 'right' }}>{r.q != null ? r.q + uTxt(r.u || relayUnit(x)) : '—'}</span><span className="num" style={{ textAlign: 'right' }}>{r.s != null && r.e != null ? (r.est ? '≈' : '') + fmt((r.e - r.s) / 1000) : '—'}</span>
             <span className="num" style={{ textAlign: 'right' }}>{h ? Math.round(h.avg) + ' / ' + h.max : '—'}</span></div> })}
-        </div> })())}
+        </details> })())}
     </>}
     <EffortCard s={s} />
     <h2 className="sec">Objectifs proposés pour la prochaine fois</h2>

@@ -280,3 +280,9 @@ html:has(.backdrop), body:has(.backdrop) { overflow: hidden }
 .sticky-tabs > [role=group]:not(.seg) { border-radius: 22px; padding: 6px 8px }
 .sticky-tabs > .seg button, .sticky-tabs > .seg a { min-height: 38px }
 .sticky-tabs > .seg button[aria-pressed="true"], .sticky-tabs > .seg a[aria-pressed="true"] { background: var(--fill); color: var(--accent); box-shadow: none; font-weight: 600 }
+
+/* Blocs repliés (détail des relais) */
+details.fold > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer }
+details.fold > summary::-webkit-details-marker { display: none }
+details.fold .fold-chev { transition: transform .2s; color: var(--ink-3) }
+details.fold[open] .fold-chev { transform: rotate(90deg) }

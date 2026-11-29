@@ -322,18 +322,23 @@ function DuoTargets({ t, a, b, profA, profB, race }) {
     })
     try { await api.teams.update(t.id, { plan: { ...t.plan, strat, obj } }); await reload(['teams']); toast('Allures et objectifs des ergos recalculés') } catch (e) { toast('Impossible : ' + e.message) }
   }
+  // Courses : on court ensemble, donc à l'allure du moins rapide
+  const duoPace = (() => { const L = ['A', 'B'].filter(w => now[w] && now[w].pace > 0); if (!L.length) return null; const w = L.reduce((p, q) => now[q].pace > now[p].pace ? q : p); return { v: now[w].pace, n: N[w].split(' ')[0] } })()
+  // Part de chacun sur l'ensemble des ateliers, pondérée par leur durée prévue
+  const glob = (() => { let a = 0, tt = 0; STATIONS.forEach(x => { const q = qty(x.id), T2 = q.A + q.B, d = plan.obj[x.id] || 0; if (T2 && d) { a += q.A / T2 * d; tt += d } }); return tt ? a / tt : null })()
   const row = (label, f, cur) => <tr><td>{label}</td>{['A', 'B'].map(w => <td key={w} className="r num">{f(w)}{cur ? <div className="tiny muted">{cur(w)}</div> : null}</td>)}</tr>
   return <>
     <h2 className="sec">Cibles du duo</h2>
     <div className="glass card scroll-x">
       <table className="tbl"><thead><tr><th></th><th className="r"><span className="dotA" />{nA}</th><th className="r"><span className="dotB" />{nB}</th></tr></thead><tbody>
-        {row('Course (/km)', () => runT ? fmt(runT) : '—', w => now[w] && now[w].pace ? 'actuel ' + fmt(now[w].pace) : '')}
+        <tr><td>Course (/km)<div className="tiny muted">ensemble</div></td><td colSpan={2} className="r num">{runT ? fmt(runT) : '—'}{duoPace ? <div className="tiny muted">actuel du duo {fmt(duoPace.v)} ({duoPace.n}, le moins rapide){runT && duoPace.v > runT + 2 ? ' · ' + fmt(duoPace.v - runT) + '/km à gagner' : ''}</div> : null}</td></tr>
         {row('SkiErg (/500 m)', w => ergT('ski', w) ? fmt(ergT('ski', w)) : '—', w => 'actuel ' + fmt(paceOf(now[w], 'ski', prof[w].sex)))}
         {row('Rameur (/500 m)', w => ergT('row', w) ? fmt(ergT('row', w)) : '—', w => 'actuel ' + fmt(paceOf(now[w], 'row', prof[w].sex)))}
-        {STATIONS.map(x => { const q = qty(x.id), u = x.u.trim() === 'reps' ? ' reps' : ' m'; return <React.Fragment key={x.id}>{row(x.label, w => q[w] ? Math.round(q[w]) + u : '—')}</React.Fragment> })}
+        {STATIONS.map(x => { const q = qty(x.id), u = x.u.trim() === 'reps' ? ' reps' : ' m', T2 = q.A + q.B; return <React.Fragment key={x.id}>{row(x.label, w => q[w] ? Math.round(q[w]) + u : '—', T2 ? w => Math.round(q[w] / T2 * 100) + ' %' : null)}</React.Fragment> })}
+        {glob && <tr style={{ fontWeight: 650 }}><td>Répartition globale<div className="tiny muted" style={{ fontWeight: 400 }}>pondérée par la durée des ateliers</div></td>{['A', 'B'].map(w => <td key={w} className="r num">{Math.round((w === 'A' ? glob : 1 - glob) * 100)} %</td>)}</tr>}
       </tbody></table>
     </div>
-    <p className="foot">Course : vous courez ensemble, même allure pour les deux. Ergos : allures de vos relais du plan (ou réparties selon votre niveau actuel). Quantités : répartition du plan de course.</p>
+    <p className="foot">Course : vous courez ensemble, donc à l’allure du moins rapide du duo. Ergos : allures de vos relais du plan (ou réparties selon votre niveau actuel). Quantités : répartition du plan de course.</p>
     <div className="row-gap" style={{ marginTop: 6 }}>
       <button className="btn tinted small" onClick={recalc}>Recalculer les allures des ergos</button>
       <a className="btn glass small" href={'#/equipe/' + t.id + '/plan'}>Modifier la répartition</a>
@@ -348,7 +353,10 @@ function StationRelays({ x, plan, setSt, setObj, names, paces, weeks }) {
   const rows0 = rowsOf(st, x.id, P), rows = erg ? withDur(rows0, P) : rows0
   const put = R => setSt(x.id, stratOf(R, x.id, st))
   const unit = x.u.trim() === 'reps' ? 'reps' : 'm', tot = x.tot, done = doneQty(rows), left = Math.round((tot - done) * 10) / 10
-  const inp = { background: 'var(--glass)', borderRadius: 8, padding: '6px 8px', border: 0, width: 62, textAlign: 'right', fontSize: 15 }
+  const inp = { background: 'var(--glass)', borderRadius: 8, padding: '6px 8px', border: 0, width: 62, textAlign: 'right', fontSize: 15, flexShrink: 0, boxSizing: 'border-box' }
+  // Repère indicatif (ateliers en mètres ou en reps) : temps par 10 m ou par rep pour tenir le temps fixé de l'atelier
+  const obj = plan.obj[x.id] || 0, work = Math.max(0, obj - (st.trans || 0) * Math.max(0, rows.length - 1)), per = !erg && tot > 0 && work > 0 ? work / tot : null
+  const step = unit === 'reps' ? 1 : 10, fmtS = v => v < 60 ? (Math.round(v * 10) / 10).toString().replace('.', ',') + ' s' : fmt(Math.round(v))
   const up = (k, patch) => put(rows.map((r, j) => j !== k ? r : erg ? ergUpdate(r, patch, P[patch.w || r.w] || 130) : { ...r, ...patch }))
   const add = () => { const last = rows[rows.length - 1], w = last ? (last.w === 'A' ? 'B' : 'A') : 'A'
     if (erg) { const pace = P[w] || 130, dur = last && last.dur ? last.dur : 30; put([...rows, { w, dur: left > 0 ? Math.max(1, Math.min(dur, Math.round(left * pace / 500))) : dur, pace }].map(r => ({ ...r, q: distOf(+r.dur, +r.pace) }))) }
@@ -358,6 +366,7 @@ function StationRelays({ x, plan, setSt, setObj, names, paces, weeks }) {
   return <div className="row stack" style={{ background: 'var(--fill)' }}>
     <div className="row-gap small"><span>Objectif</span><input className="num" style={{ ...inp, width: 76 }} {...TIME} key={plan.obj[x.id]} defaultValue={fmt(plan.obj[x.id])} onBlur={e => { const v = parseT(e.target.value); if (v != null && !Number.isNaN(v)) setObj(x.id, v) }} />
       <span>Changement</span><input type="number" style={{ ...inp, width: 48 }} value={st.trans} onChange={e => setSt(x.id, { trans: +e.target.value })} /><span>s</span></div>
+    {per && <div className="small muted">Pour tenir <b>{fmt(obj)}</b>{st.trans ? ' (changements compris)' : ''} : <b>≈ {fmtS(per * step)} {unit === 'reps' ? 'par rep' : 'par 10 m'}</b>, soit la durée indiquée à droite de chaque relais.</div>}
     {erg && <div className="small muted">Chaque relais = une <b>distance</b> à une <b>allure /500 m</b> : la durée se calcule. Allures actuelles : {names.A} {fmtPace(P.A)} · {names.B} {fmtPace(P.B)}.</div>}
     {rows.map((r, k) => <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingBottom: erg ? 6 : 0, borderBottom: erg && k < rows.length - 1 ? '1px solid var(--sep, rgba(0,0,0,.06))' : 0 }}>
      <div className="row-gap small" style={{ flexWrap: 'nowrap', gap: 6 }}>
@@ -365,6 +374,7 @@ function StationRelays({ x, plan, setSt, setObj, names, paces, weeks }) {
       <div className="seg" style={{ margin: 0, width: 120, flexShrink: 0 }}>{['A', 'B'].map(w => <button key={w} aria-pressed={r.w === w} style={{ fontSize: 13, padding: '6px 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={() => up(k, erg && !r.pace ? { w, pace: P[w] } : { w })}>{(names[w] || w).split(' ')[0]}</button>)}</div>
       <input inputMode={erg ? 'numeric' : 'decimal'} style={inp} value={r.q ?? ''} onChange={e => up(k, { q: e.target.value === '' ? null : +e.target.value.replace(',', '.').replace(/[^\d.]/g, '') })} aria-label={'Quantité du relais ' + (k + 1)} /><span className="muted">{unit}</span>
       {x.id === 'burp' ? <><input inputMode="numeric" style={{ ...inp, width: 44 }} value={r.jumps ?? ''} placeholder="sauts" onChange={e => up(k, { jumps: +e.target.value.replace(/\D/g, '') || null })} aria-label="Nombre de sauts (facultatif)" /><span className="tiny muted" style={{ flex: 1 }}>{r.jumps && r.q ? '≈ ' + String(Math.round(r.q / r.jumps * 100) / 100).replace('.', ',') + ' m/saut' : ''}</span></> : <span style={{ flex: 1 }} />}
+      {per && +r.q > 0 && <span className="num tiny muted" style={{ whiteSpace: 'nowrap' }} title="Durée indicative du relais">≈ {fmt(Math.round(r.q * per))}</span>}
       <button className="btn plain small" style={{ padding: '2px 6px', color: 'var(--bad)' }} aria-label={'Supprimer le relais ' + (k + 1)} onClick={() => put(rows.filter((_, j) => j !== k))}>✕</button>
      </div>
      {erg && <div className="row-gap small" style={{ flexWrap: 'nowrap', gap: 6, paddingLeft: 22 }}>
@@ -397,6 +407,7 @@ export function PlanEditor({ id, embedded }) {
   const statsOf = u => u ? fillStats(statsAt(u, sessions, plansOf(teams), null, todayISO())) : null
   const SA = statsOf(sl.A), SB = statsOf(sl.B)
   const paces = { ski: { A: paceOf(SA, 'ski', prof(sl.A).sex), B: paceOf(SB, 'ski', prof(sl.B).sex) }, row: { A: paceOf(SA, 'row', prof(sl.A).sex), B: paceOf(SB, 'row', prof(sl.B).sex) } }
+  const slowRun = (() => { const L = [['A', SA], ['B', SB]].filter(([, S]) => S && S.pace > 0); if (!L.length) return null; const [w, S] = L.reduce((p, q) => q[1].pace > p[1].pace ? q : p); return { v: S.pace, n: (w === 'A' ? nA : nB).split(' ')[0] } })()
   const race = upcoming(races).find(r => r.team_id === t.id)
   const weeks = race ? Math.max(0, (Date.parse(race.race_date) - Date.now()) / (7 * 864e5)) : 0
   const setObj = (k, v) => { const s = parseT(v); if (!Number.isNaN(s) && s != null) setPlan(p => ({ ...p, obj: { ...p.obj, [k]: s } })) }
@@ -414,7 +425,7 @@ export function PlanEditor({ id, embedded }) {
     <h2 className="sec">Courses et Rox</h2>
     <List>
       <Field label="Distance par course (entraînement)" sub="km"><input type="number" step="0.05" defaultValue={plan.runKm} onBlur={e => setPlan(p => ({ ...p, runKm: +e.target.value || 1 }))} /></Field>
-      <Field label="Temps par course" sub="appliqué aux 8 courses"><input {...TIME} defaultValue={fmt(plan.obj.r1)} onBlur={e => setRunAll(e.target.value)} /></Field>
+      <Field label="Temps par course" sub={'appliqué aux 8 courses' + (slowRun ? ' · allure actuelle du duo ' + fmt(slowRun.v) + '/km (' + slowRun.n + ', le moins rapide)' : '')}><input {...TIME} defaultValue={fmt(plan.obj.r1)} onBlur={e => setRunAll(e.target.value)} /></Field>
       <Field label="Rox entrée (chaque)"><input {...TIME} defaultValue={fmt(plan.obj.ri1)} onBlur={e => { const s = parseT(e.target.value); if (s) setPlan(p => { const o = { ...p.obj }; for (let k = 1; k <= 8; k++) o['ri' + k] = s; return { ...p, obj: o } }) }} /></Field>
       <Field label="Rox sortie (chaque)"><input {...TIME} defaultValue={fmt(plan.obj.ro1)} onBlur={e => { const s = parseT(e.target.value); if (s) setPlan(p => { const o = { ...p.obj }; for (let k = 1; k <= 7; k++) o['ro' + k] = s; return { ...p, obj: o } }) }} /></Field>
     </List>
