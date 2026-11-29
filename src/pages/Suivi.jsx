@@ -12,6 +12,16 @@ import { EffortWeeks } from './Effort.jsx'
 import { weekly, skipped, gapWork, progressExercises, progressPoints } from '../lib/suivi.js'
 
 const exName = id => (EX[id] || {}).label || id
+/** Où travailler un point faible : fiche atelier (station, course), bibliothèque (force, moteur), test de niveau */
+const DRILL_IDS = ['ski', 'push', 'pull', 'burp', 'row', 'farm', 'lunge', 'wb', 'run']
+export function gapTarget(g) {
+  const st = g.st || g.id
+  if (DRILL_IDS.includes(st)) return { href: '#/progres/ateliers/' + st, label: 'Séances ciblées et test' }
+  if (g.id === 'force') return { href: '#/seance/specifique?lib=1&cat=renfo&back=' + encodeURIComponent('#/progres'), label: 'Séances de renforcement' }
+  if (g.id === 'engine') return { href: '#/seance/specifique?lib=1&cat=cardio&back=' + encodeURIComponent('#/progres'), label: 'Séances cardio et endurance' }
+  if (g.id === 'test') return { href: '#/seance/specifique?tpl=test-niveau&back=' + encodeURIComponent('#/progres'), label: 'Faire le test de niveau' }
+  return { href: '#/progres/ateliers', label: 'Fiches atelier' }
+}
 const n1 = v => v == null ? '—' : String(Math.round(v * 10) / 10).replace('.', ',')
 
 export function SuiviPage() {
@@ -76,12 +86,13 @@ export function SuiviPage() {
         : <div className="glass card small">Aucune séance du plan sautée sur la période. Bravo !</div>}
     </Sec>}
 
-    <Sec title="Diagnostic : vos points faibles sont-ils travaillés ?" foot="Prévu : séances du plan qui ciblent ce point. Travaillé : séances réalisées où il apparaît (ateliers, course, exercices de force).">
-      {gw.length ? <List>{gw.map(g => { const r = g.planned ? g.done / g.planned : null; return <div className="row stack" key={g.id}>
+    <Sec title="Diagnostic : vos points faibles sont-ils travaillés ?" foot="Prévu : séances du plan qui ciblent ce point. Travaillé : séances réalisées où il apparaît (ateliers, course, exercices de force). Touchez un point faible pour ses séances ciblées.">
+      {gw.length ? <List>{gw.map(g => { const r = g.planned ? g.done / g.planned : null, T = gapTarget(g); return <a className="row stack" key={g.id} href={T.href} style={{ color: 'inherit' }}>
         <div className="row-gap"><b>{g.label}</b><span className="spacer" /><span className={'badge ' + (r == null ? '' : r >= 0.8 ? 'good' : r >= 0.5 ? 'warn' : 'bad')}>travaillé {g.done}× {g.planned ? '/ prévu ' + g.planned + '×' : ''}</span></div>
         <span className="small muted">{g.why}</span>
         {g.planned > 0 && <span style={{ height: 6, background: 'var(--fill)', borderRadius: 99, position: 'relative' }}><span style={{ position: 'absolute', inset: 0, width: Math.min(100, r * 100) + '%', background: r >= 0.8 ? 'var(--good)' : r >= 0.5 ? 'var(--warn)' : 'var(--bad)', borderRadius: 99 }} /></span>}
-      </div> })}</List> : <div className="glass card small muted">Pas encore de diagnostic : remplissez « Mon niveau » ou enregistrez une simulation.</div>}
+        <span className="small chev-link">{T.label} ›</span>
+      </a> })}</List> : <div className="glass card small muted">Pas encore de diagnostic : remplissez « Mon niveau » ou enregistrez une simulation.</div>}
     </Sec>
 
     <Sec title="Progression par exercice" foot={prog && prog.better === 'up' ? 'Charge maximale par séance : plus haut = mieux.' : 'Temps et allures rapides en haut : plus la courbe monte, plus vous progressez.'}>

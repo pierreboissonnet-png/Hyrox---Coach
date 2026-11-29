@@ -158,17 +158,21 @@ function GroupEditor({ b, i, n, duo, names, zones, onChange, onMove, onDel, onDr
 }
 
 /** Bibliothèque : séances types + modèles personnels */
-function LibrarySheet({ tpls, onPick, onDelTpl, onClose }) {
-  const [cat, setCat] = useState((tpls || []).length ? 'mine' : 'renfo')
+function LibrarySheet({ tpls, onPick, onDelTpl, onClose, page, back, cat0 }) {
+  const [cat, setCat] = useState(cat0 || ((tpls || []).length ? 'mine' : 'renfo'))
   const L = cat === 'mine' ? (tpls || []).map(t => ({ id: t.id, name: t.data.name, desc: t.data.blocks.map(b => isGroup(b) ? FORMATS[b.fmt].label + ' (' + b.items.map(exLabel).join(', ') + ')' : exLabel(b)).join(' · '), blocks: t.data.blocks, mine: true })) : LIBRARY.filter(t => t.cat === cat)
-  return <Sheet title="Bibliothèque de séances" onClose={onClose}>
+  const body = <>
     <Chips value={cat} onChange={setCat} label="Catégories" options={[['mine', 'Mes modèles'], ...LIB_CATS]} />
     {L.length ? <List>{L.map(t => <div className="row" key={t.id}><span className="label"><span className="t">{t.name}</span><span className="s">{t.desc}</span></span>
       <button className="btn tinted small" onClick={() => onPick(t)}>Choisir</button>
       {t.mine && <button className="icon-btn" aria-label="Supprimer le modèle" onClick={() => onDelTpl(t.id)}><Icon name="trash" size={16} /></button>}</div>)}</List>
       : <div className="glass card"><Empty icon="bolt">Aucun modèle personnel. Composez une séance puis « Enregistrer comme modèle ».</Empty></div>}
     <p className="foot">Une séance choisie reste modifiable : exercices, charges, séries, récupérations.</p>
-  </Sheet>
+  </>
+  // Ouverte depuis un lien (« Bibliothèque ») : page entière, plutôt qu'une feuille par-dessus le formulaire
+  if (page) return <Page back={back} title="Bibliothèque" subtitle="Séances types et mes modèles : choisissez-en une, puis ajustez-la avant de la lancer ou de la planifier.">
+    {body}<button className="btn glass block" style={{ marginTop: 10 }} onClick={onClose}><Icon name="plus" size={18} />Composer une séance vide</button></Page>
+  return <Sheet title="Bibliothèque de séances" onClose={onClose}>{body}</Sheet>
 }
 
 export function NewCustom() {
@@ -184,7 +188,7 @@ export function NewCustom() {
     try { const pf = JSON.parse(localStorage.getItem('hx-prefill') || 'null'); if (pf) { localStorage.removeItem('hx-prefill'); return Array.isArray(pf) ? { blocks: pf } : pf } } catch {} const t = q.get('tpl') && LIB[q.get('tpl')]; return t ? { blocks: t.blocks, title: t.name } : null }, [])
   const [f, setF] = useState({ title: (pre && pre.title) || '', format: editing && editing.team_id ? 'duo' : 'solo', team: (editing && editing.team_id) || (mine[0] ? mine[0].id : ''), date: q.get('date') || (pre && pre.date) || todayISO(), keeper: null })
   const [blocks, setBlocks] = useState(() => (pre && pre.blocks && pre.blocks.length) ? pre.blocks : [newBlock('run'), newBlock('ski'), newBlock('wb')])
-  const [err, setErr] = useState(''), [lib, setLib] = useState(q.get('lib') === '1'), [adding, setAdding] = useState(false)
+  const [err, setErr] = useState(''), [lib, setLib] = useState(false), [libPage, setLibPage] = useState(q.get('lib') === '1'), [adding, setAdding] = useState(false)
   const team = f.format === 'duo' ? mine.find(t => t.id === f.team) : null
   const names = team ? { A: slotName(team, 'A'), B: slotName(team, 'B') } : { A: profile.display_name, B: '' }
   const upd = (i, b) => setBlocks(L => L.map((x, k) => k === i ? b : x))
@@ -231,6 +235,8 @@ export function NewCustom() {
       else go('#/seance/' + s.id + (mode === 'live' ? '/chrono' : '/temps'), true)
     } catch (e) { setErr(e.message) }
   }
+  if (libPage) return <LibrarySheet page cat0={q.get('cat')} back={q.get('back') || '#/plan/historique'} tpls={tpls.data} onClose={() => setLibPage(false)} onPick={t => { setBlocks(JSON.parse(JSON.stringify(t.blocks))); setF(x => ({ ...x, title: t.name })); setLibPage(false); scrollTo(0, 0) }}
+    onDelTpl={async id => { if (confirm('Supprimer ce modèle ?')) { await api.journal.remove(id); tpls.reload() } }} />
   return <Page back={q.get('back') || '#/plan/historique'} title={editing ? 'Modifier la séance' : 'Séance personnalisée'} subtitle={editing ? 'Séance prévue le ' + frDate(editing.session_date) + ' : changez les exercices, la date ou le titre.' : 'Renfo, course, ateliers, circuits… avec vos objectifs. Planifiez-la ou lancez-la tout de suite.'}>
     <button className="btn tinted block" onClick={() => setLib(true)}><Icon name="cal" size={18} />Bibliothèque : séances types et mes modèles</button>
     <h2 className="sec">Séance</h2>

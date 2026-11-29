@@ -6,6 +6,7 @@ import { frDate } from '../lib/hyrox.js'
 
 const E = (icon, color, title, sub, href, kw, sex) => ({ icon, color, title, sub, href, kw, sex })
 export const ENTRIES = [
+  E('grid', '#5e5ce6', 'Statistiques', 'Tableau de bord personnalisable : chiffres, %, graphiques', '#/stats', 'stats statistiques tableau de bord chiffres graphiques kpi personnaliser'),
   E('home', '#0a84ff', 'Aujourd’hui', 'Séance du jour, forme, à traiter, prochaine course', '#/', 'accueil home tableau de bord jour j compte a rebours aujourd hui'),
   E('flag', '#ff375f', 'Courses', 'Mes Hyrox à venir et passés', '#/plan/courses', 'course courses hyrox competition date objectif resultat inscription ajouter une course'),
   E('team', '#ff9f0a', 'Équipes', 'Mes duos, invitations, courbe du duo', '#/equipe', 'equipe duo coequipier partenaire inviter invitation binome'),

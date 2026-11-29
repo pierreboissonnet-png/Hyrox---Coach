@@ -7,6 +7,7 @@ import { AuthPage, Onboarding, SetupPage, NewPassword } from './pages/Auth.jsx'
 import Home from './pages/Home.jsx'
 import Races, { RaceDetail } from './pages/Races.jsx'
 import SearchPage from './pages/Search.jsx'
+import { StatsPage } from './pages/Stats.jsx'
 import { DrillsPage, DrillPage } from './pages/Drills.jsx'
 import { Teams, TeamDetail, PlanEditor } from './pages/Teams.jsx'
 import { Sessions, NewSession, Compare } from './pages/Sessions.jsx'
@@ -63,7 +64,7 @@ class Boundary extends Component {
 }
 
 // Barre du bas : 4 onglets et le bouton « + » au centre ; le compte est dans l'avatar de l'en-tête
-const TABS = [['#/', 'home', 'Aujourd’hui', ['']], ['#/plan', 'cal', 'Plan', ['plan', 'seance', 'comparer', 'course']], null, ['#/progres', 'chart', 'Progrès', ['progres']], ['#/equipe', 'team', 'Duo', ['equipe']]]
+const TABS = [['#/', 'home', 'Aujourd’hui', ['']], ['#/stats', 'grid', 'Stats', ['stats']], null, ['#/progres', 'chart', 'Progrès', ['progres']], ['#/equipe', 'team', 'Duo', ['equipe']]]
 const HUBS = {
   plan: { title: 'Plan', tabs: [['#/plan', 'Semaine'], ['#/plan/historique', 'Historique'], ['#/plan/courses', 'Courses']] },
   progres: { title: 'Progrès', tabs: [['#/progres', 'Suivi'], ['#/progres/niveau', 'Niveau'], ['#/progres/ateliers', 'Ateliers'], ['#/progres/analyses', 'Analyses']] },
@@ -78,6 +79,10 @@ function AccountSheet({ onClose }) {
     <div className="row-gap" style={{ margin: '0 4px 12px', flexWrap: 'nowrap' }}><span className="avatar-btn" style={{ width: 48, height: 48, display: 'grid', placeItems: 'center', fontSize: 19 }}>{(profile.display_name || '?').slice(0, 1).toUpperCase()}</span>
       <span><b>{profile.display_name}</b><div className="small muted">{[profile.sex === 'F' ? 'Femme' : profile.sex === 'M' ? 'Homme' : 'Autre', age && age + ' ans', profile.weight_kg && profile.weight_kg + ' kg'].filter(Boolean).join(' · ')}</div></span></div>
     <div onClick={e => { if (e.target.closest('a')) onClose() }}>
+      <List>
+        <Row icon="cal" color="#5e5ce6" title="Plan d’entraînement" sub="Semaine, historique des séances, courses" href="#/plan" />
+      </List>
+      <div style={{ height: 12 }} />
       <List>
         <Row icon="heart" color="#ff375f" title="Santé" sub={'Forme, douleurs, sommeil, poids, prises de sang' + (profile.sex === 'F' ? ', cycle' : '')} href="#/moi/sante" />
         <Row icon="leaf" color="#30d158" title="Nutrition" sub="Mon alimentation, besoins du jour, jour de course" href="#/moi/nutrition" />
@@ -163,6 +168,7 @@ export default function App() {
   const [a, b, c] = parts
   let page
   if (!a) page = <Home />
+  else if (a === 'stats') page = <StatsPage />
   else if (a === 'plan' && !b) page = <Program />
   else if (a === 'plan' && b === 'historique') page = <Sessions />
   else if (a === 'plan' && b === 'courses') page = <Races />

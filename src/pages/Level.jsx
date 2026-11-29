@@ -98,7 +98,7 @@ function LevelForm({ cur, onSaved, profile, sessions, teams, toast }) {
 
 /** Une ligne d'auto-évaluation : état, urgence, charges ou allure actuelles et visées */
 function SelfRow({ id, label, kind, v = {}, set, sex }) {
-  const [open, setOpen] = useState(!!v.state)
+  const [open, setOpen] = useState(false)
   const states = kind === 'station' ? SELF_STATES.station.filter(([k]) => WEIGHTED.includes(id) ? k !== 'vitesse' : k !== 'charge') : SELF_STATES[kind]
   const cur = (states.find(x => x[0] === v.state) || [])[1]
   const std = STD_LOADS[id], F = sex === 'F'
