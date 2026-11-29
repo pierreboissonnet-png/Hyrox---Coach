@@ -257,8 +257,6 @@ html:has(.backdrop), body:has(.backdrop) { overflow: hidden }
 /* Feuilles : fond flouté (le contenu derrière ne doit pas se lire à travers) */
 .sheet { -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6) }
 /* Pages à onglets figés (Santé) : en-tête et onglets forment un seul bandeau « verre », sans trou entre les deux */
-.page:has(.sticky-tabs) .nav.stuck { background: var(--glass-strong); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6) }
-.page:has(.sticky-tabs) .nav.stuck .nav-title { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none }
 .sticky-tabs { top: calc(env(safe-area-inset-top) + 44px) }
 
 /* Nouvelle navigation : sous-parties d'un onglet, avatar, bouton « + » central */
@@ -273,3 +271,12 @@ html:has(.backdrop), body:has(.backdrop) { overflow: hidden }
 .forme-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 10px }
 .forme-pick button { border: 0; border-radius: 12px; padding: 9px 2px; font: inherit; font-size: 12px; font-weight: 600; background: var(--fill); color: var(--ink); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .forme-pick button[aria-pressed="true"] { background: var(--accent); color: #fff }
+
+/* Onglets figés en haut : même pastille flottante « liquid glass » que la barre du bas */
+.sticky-tabs { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; margin: 0 0 10px; padding: 6px 0 4px; border-radius: 0 }
+.sticky-tabs > .seg, .sticky-tabs > [role=group] { margin: 0; padding: 5px; border-radius: 999px; background: var(--glass);
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-edge), inset 0 0 0 .5px var(--glass-edge) }
+.sticky-tabs > [role=group]:not(.seg) { border-radius: 22px; padding: 6px 8px }
+.sticky-tabs > .seg button, .sticky-tabs > .seg a { min-height: 38px }
+.sticky-tabs > .seg button[aria-pressed="true"], .sticky-tabs > .seg a[aria-pressed="true"] { background: var(--fill); color: var(--accent); box-shadow: none; font-weight: 600 }
