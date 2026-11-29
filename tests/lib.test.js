@@ -229,3 +229,12 @@ test('plan de relais : ergos durée × allure, reste à répartir, conversion de
   const { planRelays, relayObjective, normPlan } = await import('../src/lib/hyrox.js')
   const P = normPlan({ strat: { ski: st } }); assert.equal(relayObjective(P, 'ski', 0, 'A'), 30)
 })
+
+test('relais ergo : mètres ↔ durée', async () => {
+  const { ergUpdate, withDur } = await import('../src/lib/relayplan.js')
+  const a = ergUpdate({ w: 'A', q: 0, dur: null, pace: null }, { q: 250 }, 130)
+  assert.equal(a.dur, 65); assert.equal(a.pace, 130)
+  const b = ergUpdate(a, { dur: 60 }); assert.equal(b.q, 231)
+  const c = ergUpdate({ w: 'B', q: 250, dur: null, pace: null }, { pace: 125 }); assert.equal(c.dur, 63)
+  assert.equal(withDur([{ w: 'A', q: 500 }], { A: 120 })[0].dur, 120)
+})

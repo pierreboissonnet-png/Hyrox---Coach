@@ -21,10 +21,21 @@ export function rowsOf(st, id, paces = {}) {
 /** Plan enregistré à partir des lignes : unité naturelle de l'atelier, tranches cumulées */
 export function stratOf(rows, id, prev = {}) {
   let c = 0
-  const t = rows.map(r => { const q = isErg(id) ? distOf(+r.dur, +r.pace) || +r.q || 0 : +r.q || 0; const x = { a: c, b: c + q, w: r.w, n: r.n || '' }; c += q
+  const t = rows.map(r => { const q = isErg(id) ? +r.q || distOf(+r.dur, +r.pace) || 0 : +r.q || 0; const x = { a: c, b: c + q, w: r.w, n: r.n || '' }; c += q
     if (isErg(id)) { x.dur = +r.dur || null; x.pace = +r.pace || null } if (id === 'burp' && r.jumps) x.jumps = +r.jumps; return x })
   return { ...prev, u: STATION[id].u, tot: STATION[id].tot, t }
 }
+/** Relais d'ergo modifié : mètres saisis → durée déduite de l'allure ; durée ou allure saisie → mètres recalculés */
+export function ergUpdate(row, patch, defPace = 130) {
+  const r = { ...row, ...patch }, pace = +r.pace || defPace, durOf = q => q > 0 ? Math.round(q * pace / 500) : null
+  if ('q' in patch) { r.pace = pace; r.dur = durOf(+r.q) }
+  // Objectif d'ergo = une distance à une allure : changer l'allure garde la distance et recalcule la durée
+  else if ('pace' in patch) { r.pace = pace; if (+r.q > 0) r.dur = durOf(+r.q); else if (+r.dur > 0) r.q = distOf(+r.dur, pace) }
+  else if ('dur' in patch && +r.dur > 0) { r.pace = pace; r.q = distOf(+r.dur, pace) }
+  return r
+}
+/** Lignes d'ergo sans durée (plan saisi en mètres) : durée estimée d'après l'allure */
+export const withDur = (rows, paces = {}) => rows.map(r => +r.q > 0 && !(+r.dur > 0) ? ergUpdate(r, { q: +r.q }, paces[r.w] || 130) : r)
 export const doneQty = rows => rows.reduce((a, r) => a + (+r.q || 0), 0)
 /** Temps de l'atelier selon le plan (ergos : somme des durées + changements) */
 export function ergTime(rows, trans = 0) { const d = rows.reduce((a, r) => a + (+r.dur || 0), 0); return d ? Math.round(d + trans * Math.max(0, rows.length - 1)) : null }

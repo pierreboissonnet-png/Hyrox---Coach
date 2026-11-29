@@ -11,7 +11,7 @@ import { predictDuo, estimatePartner, planFromPrediction } from '../lib/predict.
 import { plansOf, partnerOf, RACE_TYPE, upcoming } from './common.js'
 import { gapsOf, withSelf, SELF_STATES } from '../lib/gaps.js'
 import { datesOf, soloSeries, duoSeries, realResults, expectedCurve, firstOf, lastOf, valueAt, isoOfNum, dayNum, statsAt, fillStats } from '../lib/trend.js'
-import { isErg, paceOf, distOf, rowsOf, stratOf, doneQty, ergTime, ergEstimate, gainBy, fmtPace } from '../lib/relayplan.js'
+import { isErg, ergUpdate, withDur, paceOf, distOf, rowsOf, stratOf, doneQty, ergTime, ergEstimate, gainBy, fmtPace } from '../lib/relayplan.js'
 import { addDays } from '../lib/plan.js'
 import { TrendCard } from './Trend.jsx'
 import { todayISO } from '../lib/hyrox.js'
@@ -345,11 +345,11 @@ function DuoTargets({ t, a, b, profA, profB, race }) {
 /** Relais d'un atelier, saisis un par un. Ergos : durée + allure → distance calculée ; sleds, fentes, farmers : mètres ; WB : reps ; burpees : mètres (+ sauts facultatifs). */
 function StationRelays({ x, plan, setSt, setObj, names, paces, weeks }) {
   const st = plan.strat[x.id], erg = isErg(x.id), P = paces[x.id] || {}
-  const rows = rowsOf(st, x.id, P)
+  const rows0 = rowsOf(st, x.id, P), rows = erg ? withDur(rows0, P) : rows0
   const put = R => setSt(x.id, stratOf(R, x.id, st))
   const unit = x.u.trim() === 'reps' ? 'reps' : 'm', tot = x.tot, done = doneQty(rows), left = Math.round((tot - done) * 10) / 10
   const inp = { background: 'var(--glass)', borderRadius: 8, padding: '6px 8px', border: 0, width: 62, textAlign: 'right', fontSize: 15 }
-  const up = (k, patch) => { const R = rows.map((r, j) => j === k ? { ...r, ...patch } : r); if (erg) R.forEach(r => { r.q = distOf(+r.dur, +r.pace) }); put(R) }
+  const up = (k, patch) => put(rows.map((r, j) => j !== k ? r : erg ? ergUpdate(r, patch, P[patch.w || r.w] || 130) : { ...r, ...patch }))
   const add = () => { const last = rows[rows.length - 1], w = last ? (last.w === 'A' ? 'B' : 'A') : 'A'
     if (erg) { const pace = P[w] || 130, dur = last && last.dur ? last.dur : 30; put([...rows, { w, dur: left > 0 ? Math.max(1, Math.min(dur, Math.round(left * pace / 500))) : dur, pace }].map(r => ({ ...r, q: distOf(+r.dur, +r.pace) }))) }
     else put([...rows, { w, q: Math.max(0, Math.min(left, last ? last.q : (unit === 'reps' ? 10 : 10))) }]) }
@@ -358,16 +358,20 @@ function StationRelays({ x, plan, setSt, setObj, names, paces, weeks }) {
   return <div className="row stack" style={{ background: 'var(--fill)' }}>
     <div className="row-gap small"><span>Objectif</span><input className="num" style={{ ...inp, width: 76 }} {...TIME} key={plan.obj[x.id]} defaultValue={fmt(plan.obj[x.id])} onBlur={e => { const v = parseT(e.target.value); if (v != null && !Number.isNaN(v)) setObj(x.id, v) }} />
       <span>Changement</span><input type="number" style={{ ...inp, width: 48 }} value={st.trans} onChange={e => setSt(x.id, { trans: +e.target.value })} /><span>s</span></div>
-    {erg && <div className="small muted">Pour chaque relais : durée (s) et allure /500 m. La distance se calcule, et ce qu’il reste à répartir aussi. Allures actuelles : {names.A} {fmtPace(P.A)} · {names.B} {fmtPace(P.B)}.</div>}
-    {rows.map((r, k) => <div key={k} className="row-gap small" style={{ flexWrap: 'nowrap', gap: 6 }}>
+    {erg && <div className="small muted">Chaque relais = une <b>distance</b> à une <b>allure /500 m</b> : la durée se calcule. Allures actuelles : {names.A} {fmtPace(P.A)} · {names.B} {fmtPace(P.B)}.</div>}
+    {rows.map((r, k) => <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingBottom: erg ? 6 : 0, borderBottom: erg && k < rows.length - 1 ? '1px solid var(--sep, rgba(0,0,0,.06))' : 0 }}>
+     <div className="row-gap small" style={{ flexWrap: 'nowrap', gap: 6 }}>
       <span className="num muted" style={{ width: 16 }}>{k + 1}</span>
-      <div className="seg" style={{ margin: 0, width: erg ? 96 : 120, flexShrink: 0 }}>{['A', 'B'].map(w => <button key={w} aria-pressed={r.w === w} style={{ fontSize: 13, padding: '6px 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={() => up(k, { w, ...(erg && !r.pace ? { pace: P[w] } : {}) })}>{(names[w] || w).split(' ')[0]}</button>)}</div>
-      {erg ? <><input inputMode="numeric" style={{ ...inp, width: 46 }} value={r.dur ?? ''} onChange={e => up(k, { dur: +e.target.value.replace(/\D/g, '') || null })} aria-label="Durée du relais (s)" /><span className="muted">s</span>
-        <input style={{ ...inp, width: 56 }} {...TIME} key={'p' + r.pace} defaultValue={r.pace ? fmt(r.pace) : ''} placeholder={fmt(P[r.w] || 130)} onBlur={e => { const v = parseT(e.target.value); if (v > 0) up(k, { pace: v }) }} aria-label="Allure /500 m" />
-        <span className="num" style={{ flex: 1, textAlign: 'right', whiteSpace: 'nowrap' }}>{r.q} m</span></>
-        : <><input inputMode="decimal" style={inp} value={r.q ?? ''} onChange={e => up(k, { q: e.target.value === '' ? null : +e.target.value.replace(',', '.') })} aria-label={'Quantité du relais ' + (k + 1)} /><span className="muted">{unit}</span>
-          {x.id === 'burp' ? <><input inputMode="numeric" style={{ ...inp, width: 44 }} value={r.jumps ?? ''} placeholder="sauts" onChange={e => up(k, { jumps: +e.target.value.replace(/\D/g, '') || null })} aria-label="Nombre de sauts (facultatif)" /><span className="tiny muted" style={{ flex: 1 }}>{r.jumps && r.q ? '≈ ' + String(Math.round(r.q / r.jumps * 100) / 100).replace('.', ',') + ' m/saut' : ''}</span></> : <span style={{ flex: 1 }} />}</>}
+      <div className="seg" style={{ margin: 0, width: 120, flexShrink: 0 }}>{['A', 'B'].map(w => <button key={w} aria-pressed={r.w === w} style={{ fontSize: 13, padding: '6px 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={() => up(k, erg && !r.pace ? { w, pace: P[w] } : { w })}>{(names[w] || w).split(' ')[0]}</button>)}</div>
+      <input inputMode={erg ? 'numeric' : 'decimal'} style={inp} value={r.q ?? ''} onChange={e => up(k, { q: e.target.value === '' ? null : +e.target.value.replace(',', '.').replace(/[^\d.]/g, '') })} aria-label={'Quantité du relais ' + (k + 1)} /><span className="muted">{unit}</span>
+      {x.id === 'burp' ? <><input inputMode="numeric" style={{ ...inp, width: 44 }} value={r.jumps ?? ''} placeholder="sauts" onChange={e => up(k, { jumps: +e.target.value.replace(/\D/g, '') || null })} aria-label="Nombre de sauts (facultatif)" /><span className="tiny muted" style={{ flex: 1 }}>{r.jumps && r.q ? '≈ ' + String(Math.round(r.q / r.jumps * 100) / 100).replace('.', ',') + ' m/saut' : ''}</span></> : <span style={{ flex: 1 }} />}
       <button className="btn plain small" style={{ padding: '2px 6px', color: 'var(--bad)' }} aria-label={'Supprimer le relais ' + (k + 1)} onClick={() => put(rows.filter((_, j) => j !== k))}>✕</button>
+     </div>
+     {erg && <div className="row-gap small" style={{ flexWrap: 'nowrap', gap: 6, paddingLeft: 22 }}>
+      <span className="muted">à</span>
+      <input style={{ ...inp, width: 66 }} {...TIME} key={'p' + r.pace} defaultValue={r.pace ? fmt(r.pace) : ''} placeholder={fmt(P[r.w] || 130)} onBlur={e => { const v = parseT(e.target.value); if (v > 0) up(k, { pace: v }) }} aria-label="Allure /500 m" /><span className="muted">/500 m</span>
+      <span className="spacer" /><span className="num muted" aria-label="Durée du relais">{r.dur ? '= ' + fmt(r.dur) : ''}</span>
+     </div>}
     </div>)}
     <div className="row-gap small">
       <button className="btn tinted small" style={{ borderRadius: 999 }} onClick={add}>+ Ajouter un relais</button>
