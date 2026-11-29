@@ -58,10 +58,10 @@ export function normPlan(p) {
 export function planRelays(plan, id) {
   const st = plan.strat[id]; if (!st) return []
   const out = []
-  ;[...st.t].sort((x, y) => x.a - y.a).forEach(({ a, b, w, n }) => {
+  ;[...st.t].sort((x, y) => x.a - y.a).forEach(({ a, b, w, n, dur }) => {
     const last = out[out.length - 1]
-    if (last && last.w === w) { last.b = b; if (n && !last.notes.includes(n)) last.notes.push(n) }
-    else out.push({ a, b, w, notes: n ? [n] : [] })
+    if (last && last.w === w) { last.b = b; if (dur != null && last.dur != null) last.dur += +dur; else last.dur = null; if (n && !last.notes.includes(n)) last.notes.push(n) }
+    else out.push({ a, b, w, notes: n ? [n] : [], dur: dur != null ? +dur : null })
   })
   out.forEach(r => { r.frac = (r.b - r.a) / (st.tot || 1); r.label = fmtU(r.a, st.u) + '–' + fmtU(r.b, st.u) })
   return out
@@ -70,7 +70,7 @@ export const changeObjective = (plan, id) => Math.max(0, planRelays(plan, id).le
 export const workObjective = (plan, id) => (plan.strat[id] || {}).u === 's' ? (plan.strat[id].tot || 0) : Math.max(0, (plan.obj[id] || 0) - changeObjective(plan, id))
 export function relayObjective(plan, id, k, w) {
   const p = planRelays(plan, id)[k]
-  return p && p.w === w ? workObjective(plan, id) * p.frac : null
+  return p && p.w === w ? (p.dur != null ? p.dur : workObjective(plan, id) * p.frac) : null   // ergos : durée saisie dans le plan
 }
 
 // ---------- formats ----------

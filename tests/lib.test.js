@@ -216,3 +216,16 @@ test('fiches atelier : diagnostic, séance ciblée et charges', async () => {
   const s = { athletes: { A: 'u', B: null }, session_date: '2026-11-20', data: { format: 'custom', startedAt: 1, drillTest: 'wb', steps: [{ ex: 'wb', w: 'A', s: 0, e: 300000, done: { reps: 100 } }] } }
   assert.equal(drillResults([s], 'u', 'wb')[0].t, 300)
 })
+
+test('plan de relais : ergos durée × allure, reste à répartir, conversion des anciennes tranches', async () => {
+  const R = await import('../src/lib/relayplan.js')
+  assert.equal(R.distOf(30, 122), 123)   // 30 s à 2:02/500 m ≈ 123 m
+  const old = { u: 's', tot: 240, trans: 4, t: [{ a: 0, b: 30, w: 'A' }, { a: 30, b: 60, w: 'B' }] }
+  const rows = R.rowsOf(old, 'ski', { A: 110, B: 122 })
+  assert.equal(rows[0].q, 136); assert.equal(rows[1].q, 123); assert.equal(rows[0].dur, 30)
+  const st = R.stratOf(rows, 'ski', old); assert.equal(st.u, 'm'); assert.equal(st.tot, 1000); assert.equal(st.t[1].a, 136); assert.equal(st.t[1].pace, 122)
+  assert.equal(R.doneQty(rows), 259); assert.equal(R.ergTime(rows, 4), 64)
+  const w = R.stratOf([{ w: 'A', q: 60 }, { w: 'B', q: 40 }], 'wb'); assert.equal(w.t[1].b, 100); assert.equal(w.u.trim(), 'reps')
+  const { planRelays, relayObjective, normPlan } = await import('../src/lib/hyrox.js')
+  const P = normPlan({ strat: { ski: st } }); assert.equal(relayObjective(P, 'ski', 0, 'A'), 30)
+})

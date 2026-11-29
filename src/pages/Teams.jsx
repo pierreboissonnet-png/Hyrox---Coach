@@ -10,6 +10,7 @@ import { predictDuo, estimatePartner, planFromPrediction } from '../lib/predict.
 import { plansOf, partnerOf, RACE_TYPE, upcoming } from './common.js'
 import { gapsOf, withSelf, SELF_STATES } from '../lib/gaps.js'
 import { datesOf, soloSeries, duoSeries, realResults, expectedCurve, firstOf, lastOf, valueAt, isoOfNum, dayNum, statsAt, fillStats } from '../lib/trend.js'
+import { isErg, paceOf, distOf, rowsOf, stratOf, doneQty, ergTime, ergEstimate, gainBy, fmtPace } from '../lib/relayplan.js'
 import { addDays } from '../lib/plan.js'
 import { TrendCard } from './Trend.jsx'
 import { todayISO } from '../lib/hyrox.js'
@@ -213,7 +214,7 @@ function TeamTrend({ t, objTotal }) {
     const pred = a || b ? predictDuo(a || estimatePartner(b, prof(sl.B), prof(sl.A)), b || estimatePartner(a, prof(sl.A), prof(sl.B)), t.plan) : null, plan = normPlan(t.plan)
     const prio = pred ? STATIONS.map(x => ({ x, d: pred.seg[x.id] - (plan.obj[x.id] || 0) })).sort((p, q) => q.d - p.d)[0] : null
     const rough = !!((a && a.rough) || (b && b.rough))
-    return { duo, solo, real, expected, goal, race, raceIso, who, nowD, stepIso, stepV, next, prio, sl, conflict, rough }
+    return { duo, solo, real, expected, goal, race, raceIso, who, nowD, stepIso, stepV, next, prio, sl, conflict, rough, a, b, profA: prof(sl.A), profB: prof(sl.B) }
   }, [lv.loading, sh.loading, sessions, teams, races, t])
   async function alignRace() {
     try { await api.races.save({ id: T.race.id, goal_seconds: T.conflict.objTotal }); await reload(['races']); toast('Objectif de la course aligné sur le plan') } catch (e) { toast('Modification impossible : ' + e.message) }
@@ -236,6 +237,7 @@ function TeamTrend({ t, objTotal }) {
           ? <button className="btn tinted small" onClick={alignRace}>Mettre la course à {fmt(T.conflict.objTotal)}</button>
           : <button className="btn tinted small" onClick={alignPlan}>Ajuster le plan à {fmt(T.conflict.raceGoal)}</button>}</div></div>}
     </TrendCard>
+    <DuoTargets t={t} a={T.a} b={T.b} profA={T.profA} profB={T.profB} race={T.race} />
     <h2 className="sec">Objectifs de chacun</h2>
     <List>{T.who.map(w => <div className="row stack" key={w.u}>
       <div className="row-gap"><span style={{ width: 10, height: 10, borderRadius: 5, background: w.color, display: 'inline-block' }} /><b>{w.name}{w.me ? ' (moi)' : ''}</b><span className="spacer" />
@@ -280,13 +282,107 @@ function DeclaredGoals({ self }) {
 }
 
 // ---------- éditeur de plan ----------
+/** Cibles du duo : allures de chacun (course, SkiErg, rameur) et quantités par personne sur chaque atelier, d'après le plan */
+function DuoTargets({ t, a, b, profA, profB, race }) {
+  const { reload } = useApp(), toast = useToast()
+  const plan = normPlan(t.plan), nA = slotName(t, 'A'), nB = slotName(t, 'B'), N = { A: nA, B: nB }
+  const now = { A: a, B: b }, prof = { A: profA || {}, B: profB || {} }
+  const weeks = race ? Math.max(0, (Date.parse(race.race_date) - Date.now()) / (7 * 864e5)) : 0
+  const runT = plan.obj.r1 ? plan.obj.r1 / (plan.runKm || 1) : null
+  // allure cible d'un athlète sur un ergo : allures saisies dans ses relais, sinon allure moyenne de l'objectif répartie selon le niveau actuel
+  const ergT = (id, w) => {
+    const R = (plan.strat[id] && plan.strat[id].t) || [], mine = R.filter(r => r.w === w && r.pace > 0 && r.b > r.a)
+    if (mine.length) return Math.round(mine.reduce((s, r) => s + r.pace * (r.b - r.a), 0) / mine.reduce((s, r) => s + (r.b - r.a), 0))
+    const work = Math.max(0, (plan.obj[id] || 0) - ((plan.strat[id] || {}).trans || 0) * Math.max(0, planRelays(plan, id).length - 1)); if (!work) return null
+    const avg = work / 2, pA = paceOf(now.A, id, prof.A.sex), pB = paceOf(now.B, id, prof.B.sex), m = (pA + pB) / 2
+    return Math.round(avg * (w === 'A' ? pA : pB) / m)
+  }
+  const qty = id => { const o = { A: 0, B: 0 }, P = { A: paceOf(now.A, id, prof.A.sex), B: paceOf(now.B, id, prof.B.sex) }; rowsOf(plan.strat[id], id, P).forEach(r => { o[r.w] += +r.q || 0 }); return o }
+  async function recalc() {
+    const f = 1 - gainBy(weeks), strat = { ...plan.strat }, obj = { ...plan.obj }
+    ;['ski', 'row'].forEach(id => {
+      const st = strat[id]; if (!st || !st.t || !st.t.length) return
+      const P = { A: Math.round(paceOf(now.A, id, prof.A.sex) * f), B: Math.round(paceOf(now.B, id, prof.B.sex) * f) }
+      const rows = rowsOf(st, id, P).map(r => ({ ...r, pace: P[r.w] }))
+      // même distance par relais, nouvelle allure → nouvelle durée
+      rows.forEach(r => { if (r.q > 0) r.dur = Math.round(r.q * r.pace / 500) })
+      strat[id] = stratOf(rows, id, st); const tm = ergTime(rows, st.trans); if (tm) obj[id] = tm
+    })
+    try { await api.teams.update(t.id, { plan: { ...t.plan, strat, obj } }); await reload(['teams']); toast('Allures et objectifs des ergos recalculés') } catch (e) { toast('Impossible : ' + e.message) }
+  }
+  const row = (label, f, cur) => <tr><td>{label}</td>{['A', 'B'].map(w => <td key={w} className="r num">{f(w)}{cur ? <div className="tiny muted">{cur(w)}</div> : null}</td>)}</tr>
+  return <>
+    <h2 className="sec">Cibles du duo</h2>
+    <div className="glass card scroll-x">
+      <table className="tbl"><thead><tr><th></th><th className="r"><span className="dotA" />{nA}</th><th className="r"><span className="dotB" />{nB}</th></tr></thead><tbody>
+        {row('Course (/km)', () => runT ? fmt(runT) : '—', w => now[w] && now[w].pace ? 'actuel ' + fmt(now[w].pace) : '')}
+        {row('SkiErg (/500 m)', w => ergT('ski', w) ? fmt(ergT('ski', w)) : '—', w => 'actuel ' + fmt(paceOf(now[w], 'ski', prof[w].sex)))}
+        {row('Rameur (/500 m)', w => ergT('row', w) ? fmt(ergT('row', w)) : '—', w => 'actuel ' + fmt(paceOf(now[w], 'row', prof[w].sex)))}
+        {STATIONS.map(x => { const q = qty(x.id), u = x.u.trim() === 'reps' ? ' reps' : ' m'; return <React.Fragment key={x.id}>{row(x.label, w => q[w] ? Math.round(q[w]) + u : '—')}</React.Fragment> })}
+      </tbody></table>
+    </div>
+    <p className="foot">Course : vous courez ensemble, même allure pour les deux. Ergos : allures de vos relais du plan (ou réparties selon votre niveau actuel). Quantités : répartition du plan de course.</p>
+    <div className="row-gap" style={{ marginTop: 6 }}>
+      <button className="btn tinted small" onClick={recalc}>Recalculer les allures des ergos</button>
+      <a className="btn glass small" href={'#/equipe/' + t.id + '/plan'}>Modifier la répartition</a>
+    </div>
+    <p className="tiny muted" style={{ margin: '4px 4px 0' }}>Le recalcul reprend vos allures actuelles{weeks >= 1 ? ` avec le progrès attendu d’ici la course (≈ ${Math.round(gainBy(weeks) * 100 * 10) / 10} %)` : ''}, garde les distances de chaque relais et met à jour l’objectif du SkiErg et du rameur.</p>
+  </>
+}
+
+/** Relais d'un atelier, saisis un par un. Ergos : durée + allure → distance calculée ; sleds, fentes, farmers : mètres ; WB : reps ; burpees : mètres (+ sauts facultatifs). */
+function StationRelays({ x, plan, setSt, setObj, names, paces, weeks }) {
+  const st = plan.strat[x.id], erg = isErg(x.id), P = paces[x.id] || {}
+  const rows = rowsOf(st, x.id, P)
+  const put = R => setSt(x.id, stratOf(R, x.id, st))
+  const unit = x.u.trim() === 'reps' ? 'reps' : 'm', tot = x.tot, done = doneQty(rows), left = Math.round((tot - done) * 10) / 10
+  const inp = { background: 'var(--glass)', borderRadius: 8, padding: '6px 8px', border: 0, width: 62, textAlign: 'right', fontSize: 15 }
+  const up = (k, patch) => { const R = rows.map((r, j) => j === k ? { ...r, ...patch } : r); if (erg) R.forEach(r => { r.q = distOf(+r.dur, +r.pace) }); put(R) }
+  const add = () => { const last = rows[rows.length - 1], w = last ? (last.w === 'A' ? 'B' : 'A') : 'A'
+    if (erg) { const pace = P[w] || 130, dur = last && last.dur ? last.dur : 30; put([...rows, { w, dur: left > 0 ? Math.max(1, Math.min(dur, Math.round(left * pace / 500))) : dur, pace }].map(r => ({ ...r, q: distOf(+r.dur, +r.pace) }))) }
+    else put([...rows, { w, q: Math.max(0, Math.min(left, last ? last.q : (unit === 'reps' ? 10 : 10))) }]) }
+  const planned = erg ? ergTime(rows, st.trans) : null
+  const now = erg ? ergEstimate(rows, P, st.trans) : null, jj = erg && now ? Math.round(now * (1 - gainBy(weeks))) : null
+  return <div className="row stack" style={{ background: 'var(--fill)' }}>
+    <div className="row-gap small"><span>Objectif</span><input className="num" style={{ ...inp, width: 76 }} {...TIME} key={plan.obj[x.id]} defaultValue={fmt(plan.obj[x.id])} onBlur={e => { const v = parseT(e.target.value); if (v != null && !Number.isNaN(v)) setObj(x.id, v) }} />
+      <span>Changement</span><input type="number" style={{ ...inp, width: 48 }} value={st.trans} onChange={e => setSt(x.id, { trans: +e.target.value })} /><span>s</span></div>
+    {erg && <div className="small muted">Pour chaque relais : durée (s) et allure /500 m. La distance se calcule, et ce qu’il reste à répartir aussi. Allures actuelles : {names.A} {fmtPace(P.A)} · {names.B} {fmtPace(P.B)}.</div>}
+    {rows.map((r, k) => <div key={k} className="row-gap small" style={{ flexWrap: 'nowrap', gap: 6 }}>
+      <span className="num muted" style={{ width: 16 }}>{k + 1}</span>
+      <div className="seg" style={{ margin: 0, width: erg ? 96 : 120, flexShrink: 0 }}>{['A', 'B'].map(w => <button key={w} aria-pressed={r.w === w} style={{ fontSize: 13, padding: '6px 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={() => up(k, { w, ...(erg && !r.pace ? { pace: P[w] } : {}) })}>{(names[w] || w).split(' ')[0]}</button>)}</div>
+      {erg ? <><input inputMode="numeric" style={{ ...inp, width: 46 }} value={r.dur ?? ''} onChange={e => up(k, { dur: +e.target.value.replace(/\D/g, '') || null })} aria-label="Durée du relais (s)" /><span className="muted">s</span>
+        <input style={{ ...inp, width: 56 }} {...TIME} key={'p' + r.pace} defaultValue={r.pace ? fmt(r.pace) : ''} placeholder={fmt(P[r.w] || 130)} onBlur={e => { const v = parseT(e.target.value); if (v > 0) up(k, { pace: v }) }} aria-label="Allure /500 m" />
+        <span className="num" style={{ flex: 1, textAlign: 'right', whiteSpace: 'nowrap' }}>{r.q} m</span></>
+        : <><input inputMode="decimal" style={inp} value={r.q ?? ''} onChange={e => up(k, { q: e.target.value === '' ? null : +e.target.value.replace(',', '.') })} aria-label={'Quantité du relais ' + (k + 1)} /><span className="muted">{unit}</span>
+          {x.id === 'burp' ? <><input inputMode="numeric" style={{ ...inp, width: 44 }} value={r.jumps ?? ''} placeholder="sauts" onChange={e => up(k, { jumps: +e.target.value.replace(/\D/g, '') || null })} aria-label="Nombre de sauts (facultatif)" /><span className="tiny muted" style={{ flex: 1 }}>{r.jumps && r.q ? '≈ ' + String(Math.round(r.q / r.jumps * 100) / 100).replace('.', ',') + ' m/saut' : ''}</span></> : <span style={{ flex: 1 }} />}</>}
+      <button className="btn plain small" style={{ padding: '2px 6px', color: 'var(--bad)' }} aria-label={'Supprimer le relais ' + (k + 1)} onClick={() => put(rows.filter((_, j) => j !== k))}>✕</button>
+    </div>)}
+    <div className="row-gap small">
+      <button className="btn tinted small" style={{ borderRadius: 999 }} onClick={add}>+ Ajouter un relais</button>
+      <span className="spacer" /><span className={'num ' + (Math.abs(left) > 0.5 ? (left < 0 ? 'bad' : 'warn') : 'good')}>{Math.abs(left) <= 0.5 ? 'Total ' + tot + ' ' + unit + ' ✓' : left > 0 ? 'Reste ' + left + ' ' + unit + ' à répartir' : 'Dépasse de ' + (-left) + ' ' + unit}</span>
+    </div>
+    {erg && rows.length > 0 && <div className="small" style={{ background: 'var(--glass)', borderRadius: 10, padding: 8 }}>
+      Temps selon ce plan : <b className="num">{planned ? fmt(planned) : '—'}</b>{Math.abs(left) > 0.5 && planned ? <span className="muted"> (distance incomplète)</span> : ''}
+      <div>Avec vos allures actuelles : <b className="num">{now ? fmt(now) : '—'}</b>{jj && weeks >= 1 ? <> · envisageable le jour J (≈ {Math.round(weeks)} sem. d’entraînement) : <b className="num">{fmt(jj)}</b></> : ''}</div>
+      {planned && Math.abs(left) <= 0.5 && planned !== plan.obj[x.id] && <button className="btn plain small" style={{ padding: '4px 0' }} onClick={() => setObj(x.id, planned)}>Utiliser {fmt(planned)} comme objectif de l’atelier</button>}
+    </div>}
+  </div>
+}
+
 export function PlanEditor({ id }) {
-  const { teams, reload } = useApp(), toast = useToast()
+  const { teams, reload, sessions, races } = useApp(), toast = useToast()
   const t = teams.find(x => x.id === id)
   const [plan, setPlan] = useState(() => normPlan(t && t.plan))
   const [open, setOpen] = useState(null)
   if (!t) return <Page back="#/equipe" title="Plan" />
   const nA = slotName(t, 'A'), nB = slotName(t, 'B')
+  // Allures actuelles de chacun (ergos) et semaines avant la course du duo : estimation du temps envisageable le jour J
+  const sl = slotsOf(t), prof = u => (t.members.find(m => m.user_id === u) || {}).profile || {}
+  const statsOf = u => u ? fillStats(statsAt(u, sessions, plansOf(teams), null, todayISO())) : null
+  const SA = statsOf(sl.A), SB = statsOf(sl.B)
+  const paces = { ski: { A: paceOf(SA, 'ski', prof(sl.A).sex), B: paceOf(SB, 'ski', prof(sl.B).sex) }, row: { A: paceOf(SA, 'row', prof(sl.A).sex), B: paceOf(SB, 'row', prof(sl.B).sex) } }
+  const race = upcoming(races).find(r => r.team_id === t.id)
+  const weeks = race ? Math.max(0, (Date.parse(race.race_date) - Date.now()) / (7 * 864e5)) : 0
   const setObj = (k, v) => { const s = parseT(v); if (!Number.isNaN(s) && s != null) setPlan(p => ({ ...p, obj: { ...p.obj, [k]: s } })) }
   const setRunAll = v => { const s = parseT(v); if (Number.isNaN(s) || s == null) return; setPlan(p => { const o = { ...p.obj }; for (let k = 1; k <= 8; k++) o['r' + k] = s; return { ...p, obj: o } }) }
   const setSt = (sid, patch) => setPlan(p => ({ ...p, strat: { ...p.strat, [sid]: { ...p.strat[sid], ...patch } } }))
@@ -312,23 +408,13 @@ export function PlanEditor({ id }) {
         <Row title={x.label} sub={<>{rel.map(r => (r.w === 'A' ? nA : nB) + ' ' + r.label).join(' · ')}{shareA(x.id) != null && <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
             <span style={{ flex: 1, height: 6, borderRadius: 99, overflow: 'hidden', display: 'flex', maxWidth: 220 }}><span style={{ width: pct(shareA(x.id)), background: COLORS.A }} /><span style={{ flex: 1, background: COLORS.B }} /></span>
             <span className="num" style={{ whiteSpace: 'nowrap' }}>{nA} {pct(shareA(x.id))} · {nB} {pct(1 - shareA(x.id))}</span></span>}</>} value={fmt(plan.obj[x.id])} onClick={() => setOpen(open === x.id ? null : x.id)} />
-        {open === x.id && <div className="row stack" style={{ background: 'var(--fill)' }}>
-          <div className="row-gap"><span className="small">Objectif</span><input className="num" style={{ width: 80, textAlign: 'right', background: 'var(--glass)', borderRadius: 8, padding: 6, border: 0 }} {...TIME} defaultValue={fmt(plan.obj[x.id])} onBlur={e => setObj(x.id, e.target.value)} />
-            <span className="small">Unité</span><select value={st.u} onChange={e => { const u = e.target.value; setSt(x.id, { u, tot: u === 's' ? plan.obj[x.id] : x.tot, t: [] }) }} style={{ background: 'var(--glass)', borderRadius: 8, padding: 6, border: 0 }}><option value={x.u}>{x.u.trim()}</option><option value="s">secondes</option></select>
-            <span className="small">Changement</span><input type="number" style={{ width: 52, background: 'var(--glass)', borderRadius: 8, padding: 6, border: 0 }} value={st.trans} onChange={e => setSt(x.id, { trans: +e.target.value })} /><span className="small">s</span></div>
-          <div className="row-gap">{[1, 2, 4, 8, 10].map(n => <button key={n} className="btn glass small" onClick={() => { const step = st.tot / n; setSt(x.id, { t: Array.from({ length: n }, (_, i) => ({ a: Math.round(i * step), b: Math.round((i + 1) * step), w: i % 2 ? 'B' : 'A', n: '' })) }) }}>{n} tranche{n > 1 ? 's' : ''}</button>)}</div>
-          {st.t.map((r, i) => <div key={i} className="row-gap">
-            <span className="num small" style={{ width: 92 }}>{fmtU(r.a, st.u)} → {fmtU(r.b, st.u)}<span className="faint"> · {Math.round((r.b - r.a) / st.tot * 100)} %</span></span>
-            <div className="seg" style={{ margin: 0, width: 150 }}>{['A', 'B'].map(w => <button key={w} aria-pressed={r.w === w} onClick={() => { const tt = st.t.map((q, k) => k === i ? { ...q, w } : q); setSt(x.id, { t: tt }) }}>{w === 'A' ? nA : nB}</button>)}</div>
-            <input placeholder="note" value={r.n || ''} onChange={e => setSt(x.id, { t: st.t.map((q, k) => k === i ? { ...q, n: e.target.value } : q) })} style={{ flex: 1, minWidth: 70, background: 'var(--glass)', borderRadius: 8, padding: 6, border: 0 }} />
-          </div>)}
-        </div>}
+        {open === x.id && <StationRelays x={x} plan={plan} setSt={setSt} setObj={(sid, sec) => setPlan(p => ({ ...p, obj: { ...p.obj, [sid]: sec } }))} names={{ A: nA, B: nB }} paces={paces} weeks={weeks} />}
       </React.Fragment> })}
     </List>
     <div className="row-gap" style={{ marginTop: 10 }}>
       <button className="btn glass small" onClick={() => setPlan(p => ({ ...p, slots: { A: slotsOf(t).B, B: slotsOf(t).A } }))}><Icon name="swap" size={16} />Inverser A et B</button>
     </div>
-    <p className="foot">Les tranches consécutives d’un même athlète forment un seul relais. Le plan sert au pointage (qui part) et au calcul des objectifs de chaque relais.</p>
+    <p className="foot">Deux relais consécutifs du même athlète comptent pour un seul. Le plan sert au pointage (qui part) et au calcul des objectifs de chaque relais.</p>
     <button className="btn block" style={{ marginTop: 14 }} onClick={save}>Enregistrer le plan</button>
   </Page>
 }

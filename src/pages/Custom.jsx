@@ -437,7 +437,7 @@ export function CustomResults({ s, commit, patch, keeperOnly, who }) {
   // En duo : chacun note son propre ressenti
   const mySlot = hasB(s) ? (s.athletes.A === profile.id ? 'A' : s.athletes.B === profile.id ? 'B' : null) : null
   const partner = mySlot ? { slot: mySlot === 'A' ? 'B' : 'A', name: who(mySlot === 'A' ? 'B' : 'A') } : null
-  const [allRpe, setAllRpe] = useState(7)
+  const [allRpe, setAllRpe] = useState(7), [perEx, setPerEx] = useState(null)
   const d = s.data, steps = d.steps || []
   const [open, setOpen] = useState(null)
   const sum = customSummary(s)
@@ -458,7 +458,15 @@ export function CustomResults({ s, commit, patch, keeperOnly, who }) {
       <div className="row-gap small" style={{ marginTop: 6 }}><input type="range" min="1" max="10" value={allRpe} onChange={e => setAllRpe(+e.target.value)} style={{ flex: 1 }} aria-label="Mon effort ressenti sur la séance" /><b className="num">{allRpe}/10</b></div>
       <div className="tiny muted" style={{ margin: '2px 0 6px' }}>{(() => { const a = steps.map(x => rpeOf(x.done, partner.slot)).filter(v => v != null); return partner.name + (a.length ? ' : ' + (Math.round(a.reduce((p, q) => p + q, 0) / a.length * 10) / 10) + '/10 en moyenne' : ' n’a pas encore noté son ressenti') })()} · chacun note le sien, sans effacer celui de l’autre.</div>
       <button className="btn tinted small block" onClick={() => { const y = JSON.parse(JSON.stringify(d)); y.steps.forEach(x => { if (x.done || x.e != null) x.done = withRpe(x.done || {}, mySlot, allRpe) }); commit(y) }}>Appliquer à tous les exercices réalisés</button>
-      <div className="tiny muted" style={{ marginTop: 4 }}>Ou exercice par exercice : touchez une ligne ci-dessous.</div>
+      <button className="btn glass small block" style={{ marginTop: 8 }} onClick={() => { setPerEx(perEx ? null : Object.fromEntries(steps.map((x, i) => [i, rpeOf(x.done, mySlot) ?? allRpe]))) }}>{perEx ? 'Fermer' : 'Noter exercice par exercice'}</button>
+      {perEx && <div style={{ marginTop: 8 }}>
+        {steps.map((x, i) => (x.done || x.e != null) && <div key={i} style={{ padding: '6px 0', borderTop: '.5px solid var(--sep)' }}>
+          <div className="row-gap small" style={{ flexWrap: 'nowrap' }}><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stepLabel(x)}</span>
+            <span className="tiny muted">{partner.name.split(' ')[0]} {rpeOf(x.done, partner.slot) ?? '—'}</span><b className="num" style={{ width: 38, textAlign: 'right' }}>{perEx[i]}/10</b></div>
+          <input type="range" min="1" max="10" value={perEx[i]} onChange={e => setPerEx({ ...perEx, [i]: +e.target.value })} aria-label={'Mon ressenti : ' + stepLabel(x)} />
+        </div>)}
+        <button className="btn small block" style={{ marginTop: 6 }} onClick={() => { const y = JSON.parse(JSON.stringify(d)); y.steps.forEach((x, i) => { if ((x.done || x.e != null) && perEx[i] != null) x.done = withRpe(x.done || {}, mySlot, perEx[i]) }); commit(y); setPerEx(null) }}>Enregistrer mes ressentis</button>
+      </div>}
     </div>}
     <List>{steps.map((x, i) => { const dn = doneOf(x), a = achievement(x), pc = paceOf(x); return <React.Fragment key={i}>
       <Row title={stepLabel(x)} sub={`Objectif ${fmtTarget(x.target)} · réalisé ${fmtTarget(dn)}${pc ? ' · ' + (pc.rate ? pc.v.toFixed(1).replace('.', ',') : fmt(pc.v)) + ' ' + pc.u : ''}${mySlot ? ['A', 'B'].map(w => rpeOf(x.done, w) != null ? ' · ' + who(w).split(' ')[0] + ' ' + rpeOf(x.done, w) + '/10' : '').join('') : dn.rpe ? ' · effort ' + dn.rpe + '/10' : ''}${relSum(x, who)}`}
@@ -519,7 +527,7 @@ export function CustomStats({ s, who }) {
       <Stat k={all ? 'FC moyenne / max' : 'FC moyenne'} v={all ? Math.round(all.avg) + ' / ' + all.max : d.avgHR ? d.avgHR + ' bpm' : '—'} d={all ? '' : d.avgHR ? 'saisie à la main' : 'importez le cardio (onglet Cardio)'} />
     </div>
     {ser.length > 0 && <div className="glass card"><button type="button" onClick={() => setZoom(true)} aria-label="Agrandir le graphique cardio" style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><LineChart series={ser} bands={bands} height={170} /></button>
-      {zoom && <HRZoom ser={slots.map(w => { const R = series(get(w)); return R && { color: COLORS[w], name: who(w), pts: R.t.map((x, k) => [x, R.b[k]]) } }).filter(Boolean)} bands={bands} labelAt={t => stepAt(s, t, who)} onClose={() => setZoom(false)} />}<div className="legend">{slots.map(w => <span key={w}><span className={w === 'A' ? 'dotA' : 'dotB'} />{who(w)}</span>)}<span>bandes = exercices</span></div>
+      {zoom && <HRZoom ser={slots.map(w => { const R = series(get(w)); return R && { color: COLORS[w], name: who(w), pts: R.t.map((x, k) => [x, R.b[k]]) } }).filter(Boolean)} bands={bands} labelAt={t => stepAt(s, t, who)} segments={(s.data.steps || []).filter(x => x.s != null && x.e != null && x.e > x.s).map(x => ({ label: stepLabel(x), a: x.s / 1000, b: x.e / 1000 }))} onClose={() => setZoom(false)} />}<div className="legend">{slots.map(w => <span key={w}><span className={w === 'A' ? 'dotA' : 'dotB'} />{who(w)}</span>)}<span>bandes = exercices</span></div>
       {n > 0 && <div className="zones" style={{ marginTop: 8 }}>{z.map((v, i) => <i key={i} className={'z' + (i + 1)} style={{ width: (v / n * 100) + '%' }} />)}</div>}</div>}
     <h2 className="sec">Exercice par exercice</h2>
     {relDuo && <p className="foot" style={{ marginTop: -4 }}>« Ma part » : ce que {who(meSlot)} a fait de l’exercice (en mètres, reps ou kcal si les relais ont des quantités, sinon en temps). FC : pendant mes relais.</p>}
@@ -534,12 +542,16 @@ export function CustomStats({ s, who }) {
       <p className="foot" style={{ marginTop: -4 }}>Pour chaque relais : qui travaillait, combien de temps, et sa fréquence cardiaque (moyenne / max) pendant le relais{slots.some(w => !get(w)) ? ' (importez le cardio de chacun dans l’onglet Cardio)' : ''}.</p>
       {steps.map((x, i) => !(x.relays && x.relays.length) ? null : (() => {
         const o2 = relaySplit(x), S2 = { A: series(get('A')), B: series(get('B')) }
-        return <div className="glass card scroll-x" key={i}>
-          <div className="row-gap small" style={{ marginBottom: 4 }}><b>{stepLabel(x)}</b><span className="spacer" />{['A', 'B'].filter(w => o2[w].n).map(w => <span key={w}><span className={w === 'A' ? 'dotA' : 'dotB'} />{who(w)} {o2[w].n}× {fmt(o2[w].t)} </span>)}</div>
-          <table className="tbl"><thead><tr><th>#</th><th>Qui</th><th className="r">Quantité</th><th className="r">Durée</th><th className="r">FC moy/max</th></tr></thead><tbody>
-            {x.relays.map((r, k) => { const h = r.s != null && r.e != null && S2[r.w] ? hrStat(S2[r.w], r.s / 1000, r.e / 1000) : null; return <tr key={k}><td className="num">{k + 1}</td><td><span className={r.w === 'A' ? 'dotA' : 'dotB'} />{who(r.w)}</td>
-              <td className="r small">{r.q != null ? r.q + uTxt(r.u || relayUnit(x)) : '—'}</td><td className="r num">{r.s != null && r.e != null ? (r.est ? '≈' : '') + fmt((r.e - r.s) / 1000) : '—'}</td><td className="r num">{h ? Math.round(h.avg) + ' / ' + h.max : '—'}</td></tr> })}
-          </tbody></table></div> })())}
+        const G = { display: 'grid', gridTemplateColumns: '18px minmax(0,1fr) 54px 48px 64px', gap: '0 6px', alignItems: 'center', fontSize: 13, padding: '5px 0', borderTop: '.5px solid var(--sep)' }
+        return <div className="glass card" key={i}>
+          <b className="small">{stepLabel(x)}</b>
+          <div className="small muted" style={{ margin: '2px 0 4px' }}>{['A', 'B'].filter(w => o2[w].n).map(w => <span key={w} style={{ marginRight: 10, whiteSpace: 'nowrap' }}><span className={w === 'A' ? 'dotA' : 'dotB'} />{who(w).split(' ')[0]} {o2[w].n}× {fmt(o2[w].t)}</span>)}</div>
+          <div style={{ ...G, borderTop: 0, color: 'var(--ink-2)', fontSize: 11.5 }}><span>#</span><span>Qui</span><span style={{ textAlign: 'right' }}>Qté</span><span style={{ textAlign: 'right' }}>Durée</span><span style={{ textAlign: 'right' }}>FC moy/max</span></div>
+          {x.relays.map((r, k) => { const h = r.s != null && r.e != null && S2[r.w] ? hrStat(S2[r.w], r.s / 1000, r.e / 1000) : null; return <div key={k} style={G}>
+            <span className="num muted">{k + 1}</span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><span className={r.w === 'A' ? 'dotA' : 'dotB'} />{who(r.w).split(' ')[0]}</span>
+            <span className="num" style={{ textAlign: 'right' }}>{r.q != null ? r.q + uTxt(r.u || relayUnit(x)) : '—'}</span><span className="num" style={{ textAlign: 'right' }}>{r.s != null && r.e != null ? (r.est ? '≈' : '') + fmt((r.e - r.s) / 1000) : '—'}</span>
+            <span className="num" style={{ textAlign: 'right' }}>{h ? Math.round(h.avg) + ' / ' + h.max : '—'}</span></div> })}
+        </div> })())}
     </>}
     <EffortCard s={s} />
     <h2 className="sec">Objectifs proposés pour la prochaine fois</h2>

@@ -316,6 +316,11 @@ function Times({ s, d, plan, duo, who, commit, patch, keeperOnly }) {
 // Cardio
 // =====================================================================
 /** Nom du segment (ou de l'exercice) en cours à t secondes */
+/** Segments (Hyrox) ou exercices (perso) pour se positionner dans le graphique cardio agrandi */
+export function zoomSegs(s, d) {
+  if (isCustom(s)) return (s.data.steps || []).filter(x => x.s != null && x.e != null && x.e > x.s).map(x => ({ label: stepLabel(x), a: x.s / 1000, b: x.e / 1000 }))
+  return SEGS.map((g, i) => { const a = i === 0 ? 0 : d.cp[i - 1], e = d.cp[i]; return a != null && e != null && e > a ? { label: g.label, a: a / 1000, b: e / 1000 } : null }).filter(Boolean)
+}
 export function segLabelAt(s, d, t, who) {
   const ms = t * 1000
   const relTxt = rs => { const k = (rs || []).findIndex(r => r.s != null && r.e != null && ms >= r.s && ms <= r.e); return k >= 0 ? ` · relais ${k + 1} (${who ? who(rs[k].w) : rs[k].w})` : '' }
@@ -375,7 +380,7 @@ function Cardio({ s, d, duo, who }) {
       <div className="glass card" style={{ marginTop: 12 }}>
         <button type="button" onClick={() => setZoom(true)} aria-label="Agrandir le graphique cardio" style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><LineChart series={ser} bands={bands} height={200} /></button>
         <div className="legend">{slots.map(w => <span key={w}><span className={w === 'A' ? 'dotA' : 'dotB'} />{who(w)}</span>)}<span><span style={{ display: 'inline-block', width: 10, height: 10, background: '#5e5ce633', marginRight: 4 }} />Ateliers</span><span className="faint">Touchez pour agrandir</span></div>
-        {zoom && <HRZoom ser={slots.map(w => { const S = series(get(w)); return S && { color: COLORS[w], name: who(w), pts: S.t.map((x, k) => [x, S.b[k]]) } }).filter(Boolean)} bands={bands} labelAt={t => segLabelAt(s, d, t, who)} onClose={() => setZoom(false)} />}
+        {zoom && <HRZoom ser={slots.map(w => { const S = series(get(w)); return S && { color: COLORS[w], name: who(w), pts: S.t.map((x, k) => [x, S.b[k]]) } }).filter(Boolean)} bands={bands} labelAt={t => segLabelAt(s, d, t, who)} segments={zoomSegs(s, d)} onClose={() => setZoom(false)} />}
       </div>
       {custom ? <><p className="foot">Détail par exercice, dépense et progression : onglet Analyse.</p></> : <>
       <SegmentDetail s={s} d={d} slots={slots} rows={Object.fromEntries(slots.map(w => [w, get(w)]))} who={who} seg={seg} setSeg={setSeg} />
@@ -409,7 +414,7 @@ function SegmentDetail({ s, d, slots, rows, who, seg, setSeg }) {
       <div className="glass card" style={{ marginTop: 10 }}>
         <div className="row-gap small"><b>{det.seg.label}</b><span className="spacer" /><span className="num muted">{fmt(det.dur)}</span></div>
         {ser.length > 0 && <button type="button" onClick={() => setZoom(true)} aria-label="Agrandir le graphique cardio de l’exercice" style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'zoom-in' }}><LineChart series={ser} bands={rel} marks={[det.a, det.e]} height={170} /></button>}
-        {zoom && <HRZoom ser={slots.map(w => { const S = series(rows[w]); return S && { color: COLORS[w], name: who(w), pts: S.t.map((x, k) => [x, S.b[k]]) } }).filter(Boolean)} bands={rel.length ? rel : [{ a: det.a, b: det.e, color: '#5e5ce6' }]} range={[det.a - pad, det.e + pad]} labelAt={t => segLabelAt(s, d, t, who)} onClose={() => setZoom(false)} />}
+        {zoom && <HRZoom ser={slots.map(w => { const S = series(rows[w]); return S && { color: COLORS[w], name: who(w), pts: S.t.map((x, k) => [x, S.b[k]]) } }).filter(Boolean)} bands={rel.length ? rel : [{ a: det.a, b: det.e, color: '#5e5ce6' }]} range={[det.a - pad, det.e + pad]} labelAt={t => segLabelAt(s, d, t, who)} segments={zoomSegs(s, d)} onClose={() => setZoom(false)} />}
         {det.seg.type === 'st' && rel.length > 0 && <div className="legend">{slots.map(w => <span key={w}><span className={w === 'A' ? 'dotA' : 'dotB'} />relais de {who(w)}</span>)}</div>}
       </div>
       {slots.map(w => { const x = det.ath[w]; return x && <div className="glass card" key={w}>

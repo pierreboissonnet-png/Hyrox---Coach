@@ -10,8 +10,8 @@ import { quickSession } from '../lib/activity.js'
 import { gapsOf, duoAdjust, withLevel, withSelf } from '../lib/gaps.js'
 import { athleteStats, summary, hrBySegment } from '../lib/analyze.js'
 import { predictDuo } from '../lib/predict.js'
-import { customInsights, trainingLoad } from '../lib/load.js'
-import { isCustom, isPlanned, customSummary, fmtTarget, newBlock, EX } from '../lib/custom.js'
+import { customInsights, trainingLoad, sessionMinutes } from '../lib/load.js'
+import { isCustom, isPlanned, customSummary, fmtTarget, newBlock, EX, exLabel } from '../lib/custom.js'
 import { activeZones, adaptBlocks, hits, maxLevel, ZONE } from '../lib/pain.js'
 import { sleepStats } from '../lib/sleep.js'
 import { cycleInfo, phaseOn, PHASE_LABEL, PHASE_COLOR } from '../lib/health.js'
@@ -245,7 +245,7 @@ export function Program() {
       {adapted.notes.length > 1 && <button className="btn plain small" onClick={() => setNotesOpen(o => !o)}>{notesOpen ? 'Masquer' : 'Voir'} les {adapted.notes.length - 1} adaptation(s) de la semaine</button>}
       {notesOpen && adapted.notes.slice(1).map((n, i) => <div className="tip" key={i}><span className="dot bad" /><span className="small">{n}</span></div>)}
     </div>}
-    <List>{days.map((d, i) => { const done = d.key === 'coach' ? coachDone(d) : doneOn(d.date), auto = !!byDate[d.date], isToday = d.date === today, pl = plannedOn(d.date); return <div className="row stack" key={d.date + '-' + (d.slot || 1)} style={isToday ? { background: 'var(--accent-soft)' } : null}>
+    <List>{days.map((d, i) => { const done = d.key === 'coach' ? coachDone(d) : doneOn(d.date), auto = !!byDate[d.date], isToday = d.date === today, pl = plannedOn(d.date), lastSlot = !days[i + 1] || days[i + 1].date !== d.date, extras = lastSlot && P.extraOn && P.extraOn(d.date) > 0 ? [...(byDate[d.date] || [])].sort((a, b) => (+!!(a.data && (a.data.planDay || a.data.planCoach))) - (+!!(b.data && (b.data.planDay || b.data.planCoach)))).slice(0, P.extraOn(d.date)) : []; return <React.Fragment key={d.date + '-' + (d.slot || 1)}><div className="row stack" style={isToday ? { background: 'var(--accent-soft)' } : null}>
       <div className="row-gap"><b>{d.day}</b><span className="small muted">{frDate(d.date).slice(0, 5)}</span>{isToday && <span className="badge accent">Aujourd’hui</span>}{d.duo && <span className="badge">duo</span>}{d.key === 'coach' && <span className="badge" style={{ background: '#ff9f0a33' }}>coach</span>}{d.added && <span className="badge">ajoutée</span>}<span className="spacer" /><span className="badge">{d.zone}</span><span className="small muted">{d.min} min</span>
         {d.key === 'coach' ? (coachDone(d) ? <button className="badge good" style={{ border: 0, cursor: 'pointer' }} onClick={() => setCoachOpen(d)} title="Voir ou préciser le cours">Fait ✓ ›</button> : d.date <= today && <button className="btn tinted small" onClick={() => markCoach(d)}>C’est fait</button>)
         : d.key !== 'repos' && <label className="row-gap small" style={{ gap: 6, flexShrink: 0 }} title={auto ? 'Séance enregistrée ce jour-là : décochez si elle ne correspond pas à ce jour du plan' : 'Cocher quand la séance est faite'}>
@@ -262,7 +262,14 @@ export function Program() {
         <button className="btn glass small" disabled={busy} onClick={() => setMoving(d)}><Icon name="cal" size={14} />Changer de jour</button>
         {d.key === 'coach' && <button className="btn glass small" disabled={busy} onClick={() => save(skipCoach(plan, d.date, d.slot, { pace: an.pace, e1rm: ins.e1rm, self: selfMap }), 'Séance du plan proposée à la place du cours')}>Je ne vais pas au cours</button>}
         {d.coachSkipped && <button className="btn glass small" disabled={busy} onClick={() => save(restoreCoach(plan, d.date, d.slot), 'Cours remis au programme')}>Remettre le cours</button>}</div>}
-    </div> })}</List>
+    </div>
+    {/* Séance faite en plus du plan : affichée comme une séance du plan */}
+    {P.extraOn && P.extraOn(d.date) > 0 && extras.map(x => <a key={x.id} href={'#/seance/' + x.id} className="row stack" style={{ color: 'inherit', borderLeft: '3px solid var(--good, #30d158)' }}>
+      <div className="row-gap"><b>{d.day}</b><span className="small muted">{frDate(d.date).slice(0, 5)}</span><span className="badge good">en plus du plan</span><span className="spacer" /><span className="small muted">{Math.round(sessionMinutes(x))} min</span><span className="small" style={{ color: 'var(--good, #30d158)', fontWeight: 600 }}>Fait ✓</span></div>
+      <div style={{ fontWeight: 600 }}>{x.name}</div>
+      <div className="small muted">{isCustom(x) ? [...new Set((x.data.steps || []).map(exLabel))].slice(0, 4).join(', ') : 'Hyrox ' + (x.kind || '')} · comptée dans votre charge et votre progression</div>
+    </a>)}
+    </React.Fragment> })}</List>
     {isCur && (() => { const R = runSuggestions({ week: { ...week, days }, doneOn, today, gaps: an.gaps, pace: an.pace, e1rm: ins.e1rm, self: selfMap }); if (!R.list.length) return null
       const best = R.list[0], d0 = R.days[0]
       return <div className="glass card">

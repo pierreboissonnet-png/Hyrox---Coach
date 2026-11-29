@@ -29,12 +29,17 @@ export function LineChart({ series, bands = [], height = 180, xFmt = v => fmt(v)
   const ticks = H < 90 ? 2 : 4, yt = Array.from({ length: ticks + 1 }, (_, i) => y0 + (y1 - y0) * i / ticks).filter((v, i, a) => i === 0 || String(yFmt(v)) !== String(yFmt(a[i - 1])))
   const nx = W < 300 ? 3 : W < 600 ? 5 : 7, xt = Array.from({ length: nx }, (_, i) => x0 + (x1 - x0) * i / (nx - 1)).filter((v, i, a) => i === 0 || String(xFmt(v)) !== String(xFmt(a[i - 1])))
   const path = pts => { let d = '', pen = false; pts.forEach(([x, y], i) => { if (y == null) { pen = false; return } d += (pen ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(y).toFixed(1); pen = true }); return d }
-  // Courbe lissée (Catmull-Rom → Bézier) : angles arrondis, sans dépasser les points
+  // Courbe lissée monotone (Fritsch–Carlson) : passe par chaque point, sans boucle ni dépassement entre deux points
   const smoothPath = pts => {
-    const P = pts.filter(p => p[1] != null).map(([x, y]) => [X(x), Y(y)]); if (P.length < 3) return path(pts)
+    const P = pts.filter(p => p[1] != null).map(([x, y]) => [X(x), Y(y)]).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0] + 0.01)
+    if (P.length < 3) return path(pts)
+    const n = P.length, dx = [], m = [], t = []
+    for (let i = 0; i < n - 1; i++) { dx[i] = P[i + 1][0] - P[i][0]; m[i] = (P[i + 1][1] - P[i][1]) / dx[i] }
+    t[0] = m[0]; t[n - 1] = m[n - 2]
+    for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i])
     let d = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1].toFixed(1)
-    for (let i = 0; i < P.length - 1; i++) { const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2, k = 1 / 6
-      d += ' C' + (p1[0] + (p2[0] - p0[0]) * k).toFixed(1) + ' ' + (p1[1] + (p2[1] - p0[1]) * k).toFixed(1) + ' ' + (p2[0] - (p3[0] - p1[0]) * k).toFixed(1) + ' ' + (p2[1] - (p3[1] - p1[1]) * k).toFixed(1) + ' ' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1) }
+    for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3
+      d += ' C' + (P[i][0] + h).toFixed(1) + ' ' + (P[i][1] + t[i] * h).toFixed(1) + ' ' + (P[i + 1][0] - h).toFixed(1) + ' ' + (P[i + 1][1] - t[i + 1] * h).toFixed(1) + ' ' + P[i + 1][0].toFixed(1) + ' ' + P[i + 1][1].toFixed(1) }
     return d }
   return <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Graphique">
     {bands.map((b, i) => <rect key={i} x={X(b.a)} y={T} width={Math.max(0, X(b.b) - X(b.a))} height={H - T - B} fill={b.color} opacity=".12" />)}

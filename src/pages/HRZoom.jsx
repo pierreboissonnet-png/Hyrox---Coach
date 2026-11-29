@@ -4,7 +4,7 @@ import { Sheet } from '../ui.jsx'
 import { fmt } from '../lib/hyrox.js'
 
 /** Graphique cardio agrandi et interactif : on touche ou on glisse pour lire la minute, l'exercice et le cardio de chacun */
-export function HRZoom({ ser, bands, labelAt, onClose, range }) {
+export function HRZoom({ ser, bands, labelAt, onClose, range, segments = [] }) {
   const box = useRef(null), [W, setW] = useState(340), [cur, setCur] = useState(null)
   const all = ser.flatMap(x => x.pts), X0 = Math.min(...all.map(p => p[0])), X1 = Math.max(...all.map(p => p[0]))
   const [win, setWin] = useState(range ? [Math.max(X0, range[0]), Math.min(X1, range[1])] : [X0, X1])
@@ -24,6 +24,9 @@ export function HRZoom({ ser, bands, labelAt, onClose, range }) {
   const tipLeft = cur == null ? 0 : X(cur) > W / 2 ? Math.max(0, X(cur) - 182) : Math.min(W - 170, X(cur) + 12), tipTop = 6
   return <Sheet title="Cardio de la séance" onClose={onClose}>
     <p className="small muted" style={{ marginTop: 0 }}>Touchez ou glissez sur la courbe : minute exacte, exercice en cours et cardio de chacun.</p>
+    {segments.length > 0 && <div className="row-gap small" style={{ marginBottom: 8, flexWrap: 'nowrap' }}><span className="muted">Aller à</span>
+      <select style={{ flex: 1, minWidth: 0 }} value="" onChange={e => { const g = segments[+e.target.value]; if (!g) return; const pad = Math.max(10, (g.b - g.a) * 0.12); setWin([Math.max(X0, g.a - pad), Math.min(X1, g.b + pad)]); setCur((g.a + g.b) / 2) }} aria-label="Choisir un segment">
+        <option value="">Choisir un segment ou un exercice…</option>{segments.map((g, i) => <option key={i} value={i}>{g.label} ({fmt(g.b - g.a)})</option>)}</select></div>}
     <div ref={box} style={{ position: 'relative', touchAction: 'none', userSelect: 'none' }} onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); pick(e) }} onPointerMove={pick}>
       <svg className="chart" viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
         {bands.filter(x => x.b > a && x.a < b).map((x, i) => <rect key={i} x={X(Math.max(a, x.a))} y={T} width={Math.max(0, X(Math.min(b, x.b)) - X(Math.max(a, x.a)))} height={H - T - B} fill={x.color} opacity=".14" />)}
