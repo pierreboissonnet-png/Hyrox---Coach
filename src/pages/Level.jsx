@@ -9,7 +9,7 @@ import { customInsights } from '../lib/load.js'
 import { gapsOf, withLevel, withSelf, SELF_STATES, URGENCY, WEIGHTED, STD_LOADS } from '../lib/gaps.js'
 import { plansOf, mainRace } from './common.js'
 import { addDays } from '../lib/plan.js'
-import { datesOf, soloSeries, duoSeries, realResults, expectedCurve, firstOf, isoOfNum } from '../lib/trend.js'
+import { datesOf, soloSeries, duoSeries, realResults, expectedCurve, firstOf, lastOf, isoOfNum } from '../lib/trend.js'
 import { slotsOf } from './Teams.jsx'
 import { TrendCard } from './Trend.jsx'
 import { COLORS } from '../charts.jsx'
@@ -149,8 +149,9 @@ export function LevelTrend({ level }) {
       if (team) {   // en duo : même progression relative que celle demandée au duo
         const sl = slotsOf(team), other = sl.A === profile.id ? sl.B : sl.A
         const op = (team.members.find(m => m.user_id === other) || {}).profile || null, ol = (sh.data || []).find(x => x.user_id === other) || null
-        const start = duoSeries(profile.id, other, sessions, plans, level, team.plan, [isoOfNum(E0[0])], profile, op, ol)[0][1]
-        if (start) { goal = Math.round(E0[1] * Math.min(1, target / start)); why = `En duo, votre objectif individuel suit la progression demandée au duo (${fmt(start)} → ${fmt(target)}).` }
+        // Sur l'estimation actuelle (pas celle du début de la courbe) : jamais un objectif plus lent que le niveau du moment
+        const E1 = lastOf(pts) || E0, start = duoSeries(profile.id, other, sessions, plans, level, team.plan, [isoOfNum(E1[0])], profile, op, ol)[0][1]
+        if (start) { goal = Math.round(E1[1] * Math.min(1, target / start)); why = `En duo, votre objectif individuel suit la progression demandée au duo (${fmt(start)} → ${fmt(target)}).` }
       } else goal = target
     }
     return { pts, real, goal, raceIso: main ? main.race_date : null, expected: goal ? expectedCurve(isoOfNum(E0[0]), E0[1], main.race_date, goal) : [], why, main }

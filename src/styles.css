@@ -297,3 +297,7 @@ details.fold[open] .fold-chev { transform: rotate(90deg) }
 .stat-tile .bar i { display: block; height: 100%; border-radius: 99px }
 .stat-chart { margin: 0 0 10px }
 a.row.stack .chev-link { color: var(--accent); font-weight: 600 }
+
+/* iPhone (app installée) : pas d'effet élastique qui emporte les barres fixes ; recalcul de leur position (voir repaintFixed) */
+html, body { overscroll-behavior-y: none }
+.hx-rp .tabbar, .hx-rp .nav { opacity: .999 }

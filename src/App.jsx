@@ -38,11 +38,22 @@ export function applySettings(s) {
 // Anciennes adresses (liens enregistrés, écrans pas encore mis à jour) → nouvelle navigation
 const ALIAS = [[/^#\/seances(?=$|\?)/, '#/plan/historique'], [/^#\/courses(?=$|\?)/, '#/plan/courses'], [/^#\/moi\/programme/, '#/plan'], [/^#\/moi\/suivi/, '#/progres'],
   [/^#\/moi\/niveau/, '#/progres/niveau'], [/^#\/moi\/ateliers/, '#/progres/ateliers'], [/^#\/moi\/analyses/, '#/progres/analyses'], [/^#\/equipe\/([^/?]+)\/plan(?=$|\?)/, '#/equipe/$1?t=plan']]
+/** iOS (app installée) : les éléments fixes peuvent rester décalés après un défilement ou un changement de hauteur de page.
+ * Un changement minime de style les oblige à être repositionnés. */
+function repaintFixed() { const r = document.documentElement; r.classList.add('hx-rp'); requestAnimationFrame(() => requestAnimationFrame(() => r.classList.remove('hx-rp'))) }
+if (typeof window !== 'undefined') {
+  let tm = null; const later = () => { clearTimeout(tm); tm = setTimeout(repaintFixed, 120) }
+  addEventListener('scrollend', repaintFixed, { passive: true }); addEventListener('touchend', later, { passive: true }); addEventListener('orientationchange', later)
+  if (window.visualViewport) { visualViewport.addEventListener('resize', later); visualViewport.addEventListener('scroll', later) }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) later() })
+}
 export function canon(h) { for (const [re, to] of ALIAS) if (re.test(h)) return h.replace(re, to); return h }
 function useHash() {
   const [h, set] = useState(() => canon(location.hash || '#/'))
   useEffect(() => {
-    const f = () => { const raw = location.hash || '#/', h = canon(raw); if (h !== raw) { location.replace(h); return } trackNav(h); set(h); window.scrollTo(0, 0) }
+    // On remonte en haut AVANT d'afficher le nouvel écran (iPhone, app installée : changer la hauteur de la page en étant
+    // défilé décalait les barres du haut et du bas), puis on force le recalcul de leur position
+    const f = () => { const raw = location.hash || '#/', h = canon(raw); if (h !== raw) { location.replace(h); return } trackNav(h); window.scrollTo(0, 0); set(h); requestAnimationFrame(repaintFixed) }
     const raw = location.hash || '#/'; if (canon(raw) !== raw) location.replace(canon(raw)); else trackNav(raw)
     addEventListener('hashchange', f); return () => removeEventListener('hashchange', f)
   }, [])

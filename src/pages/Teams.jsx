@@ -211,11 +211,13 @@ function TeamTrend({ t, objTotal }) {
     const E0 = firstOf(duo), raceIso = race ? race.race_date : null
     const expected = E0 && raceIso ? expectedCurve(isoOfNum(E0[0]), E0[1], raceIso, goal) : []
     // Objectifs individuels : même progression relative que le duo + objectifs déclarés dans « Mon niveau »
-    const r = E0 ? Math.min(1, goal / E0[1]) : null
+    // Calculé sur l'estimation ACTUELLE (et non celle du début de la courbe, qui pouvait être bien plus lente faute de données) :
+    // chacun doit encore gagner la même part que le duo ; un objectif n'est jamais plus lent que l'estimation actuelle.
+    const D1 = lastOf(duo), r = D1 && goal ? Math.min(1, goal / D1[1]) : null
     const who = ids.map(u => {
       const m = t.members.find(x => x.user_id === u), pts = solo[u], s0 = firstOf(pts), now = lastOf(pts), L = lvOf(u)
       const G = withSelf(gapsOf(statsAt(u, sessions, plans, L, today), { profile: m ? m.profile : {} }), L && L.data && L.data.self).filter(g => g.kind !== 'test').slice(0, 3)
-      return { u, me: u === profile.id, name: m ? m.profile.display_name : '?', color: u === sl.A ? COLORS.A : COLORS.B, now: now && now[1], target: s0 && r ? Math.round(s0[1] * r) : null, gaps: G,
+      return { u, me: u === profile.id, name: m ? m.profile.display_name : '?', color: u === sl.A ? COLORS.A : COLORS.B, now: now && now[1], target: now && r ? Math.round(now[1] * r) : null, gaps: G,
         shared: u === profile.id ? mineShared : !!L, self: ((u === profile.id ? level : L) && (u === profile.id ? level : L).data && (u === profile.id ? level : L).data.self) || null }
     })
     // Prochain palier : là où la trajectoire attend le duo dans 4 semaines (ou à la prochaine course avant)

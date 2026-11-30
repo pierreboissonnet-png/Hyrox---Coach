@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api } from '../lib/api.js'
-import { Page, Sec, List, Row, Chips, Empty, Icon, useLoad } from '../ui.jsx'
+import { Page, Sec, List, Row, Chips, Seg, Empty, Icon, useLoad } from '../ui.jsx'
 import { LineChart } from '../charts.jsx'
 import { fmt, frDate, STATION } from '../lib/hyrox.js'
 import { gapsOf } from '../lib/gaps.js'
@@ -98,15 +98,37 @@ export function DrillPage({ st }) {
       <button className="btn block" style={{ marginTop: 10 }} onClick={() => go(ses.blocks, ses.title, { drill: ses.drill })}><Icon name="play" size={18} />Préparer cette séance</button>
       <p className="tiny muted center" style={{ marginTop: 4 }}>Elle s’ouvre dans l’éditeur : lancez-la tout de suite ou choisissez une date.</p>
     </Sec>
-    <Sec title="Test et progression" foot={`Refaites le test toutes les 3 à 4 semaines, à la même charge. La courbe reprend aussi vos ${D.unit} complets faits en séance perso (en duo : temps de l’atelier à deux).`}>
-      {res.length > 1 ? <div className="glass card">
-        <LineChart height={150} invert yFmt={v => fmt(v)} xFmt={v => frDate(new Date(v * 864e5).toISOString().slice(0, 10)).slice(0, 5)}
-          series={[{ color: '#0a84ff', dots: true, width: 2, pts: res.filter(r => !r.duo).map(r => [Date.parse(r.date) / 864e5, r.t]) }, { color: '#ff9f0a', dots: true, width: 2, dash: '4 3', pts: res.filter(r => r.duo).map(r => [Date.parse(r.date) / 864e5, r.t]) }].filter(x => x.pts.length)} />
-        <div className="legend"><span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: '#0a84ff', marginRight: 4 }} />Seul</span>{res.some(r => r.duo) && <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 5, background: '#ff9f0a', marginRight: 4 }} />En duo</span>}<span className="faint">temps rapides en haut</span></div>
-        <div className="small" style={{ marginTop: 4 }}>Dernier : <b className="num">{fmt(res[res.length - 1].t)}</b> le {frDate(res[res.length - 1].date)} · meilleur <b className="num">{fmt(Math.min(...res.map(r => r.t)))}</b></div>
-      </div> : res.length === 1 ? <div className="glass card small">Un résultat : <b className="num">{fmt(res[0].t)}</b> le {frDate(res[0].date)}{res[0].duo ? ' (en duo)' : ''}. Refaites le test pour voir la courbe.</div>
-        : <div className="glass card small muted">Pas encore de résultat sur {D.unit}. Faites le test une première fois : c’est votre point de départ.</div>}
+    <Sec title="Test et progression" foot={`Refaites le test toutes les 3 à 4 semaines, à la même charge. La courbe reprend aussi vos ${D.unit} complets faits en séance perso. Seul et en duo sont séparés : en duo, c’est le temps de l’atelier à deux.`}>
+      <DrillProgress res={res} unit={D.unit} />
       <button className="btn glass block" style={{ marginTop: 10 }} onClick={() => go(test.blocks, test.title, { drillTest: st })}><Icon name="timer" size={18} />{test.title}</button>
     </Sec>
   </Page>
+}
+
+/** Résultats du test : une courbe par contexte (seul ou en duo), un point par séance (meilleur temps du jour), puis la liste détaillée */
+function DrillProgress({ res, unit }) {
+  const cats = [['solo', 'Seul'], ['duo', 'En duo']].map(([k, l]) => [k, l, res.filter(r => (k === 'duo') === r.duo)]).filter(c => c[2].length)
+  const [cat, setCat] = useState(null)
+  if (!res.length) return <div className="glass card small muted">Pas encore de résultat sur {unit}. Faites le test une première fois : c’est votre point de départ.</div>
+  const cur = cats.find(c => c[0] === cat) || cats.reduce((p, q) => q[2].length > p[2].length ? q : p)
+  const R = cur[2]
+  const days = Object.values(R.reduce((m, r) => { if (!m[r.date] || r.t < m[r.date].t) m[r.date] = r; return m }, {})).sort((x, y) => x.date.localeCompare(y.date))
+  const best = Math.min(...R.map(r => r.t)), first = days[0], last = days[days.length - 1], col = cur[0] === 'duo' ? '#ff9f0a' : '#0a84ff'
+  return <>
+    {cats.length > 1 && <Seg value={cur[0]} onChange={setCat} options={cats.map(c => [c[0], c[1] + ' (' + c[2].length + ')'])} />}
+    <div className="glass card">
+      <div className="row-gap small"><b>{cur[0] === 'duo' ? 'Temps de l’atelier à deux' : 'Votre temps'} sur {unit}</b><span className="spacer" /><span className="muted">meilleur <b className="num">{fmt(best)}</b></span></div>
+      {days.length > 1 ? <>
+        <LineChart height={140} invert yFmt={v => fmt(v)} xFmt={v => { const x = days[Math.round(v)]; return x ? frDate(x.date).slice(0, 5) : '' }}
+          series={[{ color: col, dots: true, width: 2.5, pts: days.map((r, i) => [i, r.t]) }]} />
+        <div className="small" style={{ marginTop: 4 }}>Un point par séance (meilleur temps du jour), plus haut = plus rapide. Depuis le {frDate(first.date)} : <b className={last.t < first.t ? 'good' : last.t > first.t ? 'bad' : ''}>{last.t < first.t ? '−' + fmt(first.t - last.t) + ', en progrès' : last.t > first.t ? '+' + fmt(last.t - first.t) + ', à surveiller' : 'stable'}</b>.</div>
+      </> : <div className="small muted" style={{ marginTop: 4 }}>Une seule séance pour l’instant : la courbe apparaît à la deuxième.</div>}
+    </div>
+    <div className="glass card scroll-x"><table className="tbl"><thead><tr><th>Date</th><th>Séance</th><th className="r">Temps</th>{cur[0] === 'duo' && <th className="r">Ma part</th>}<th className="r">vs meilleur</th></tr></thead><tbody>
+      {[...R].reverse().slice(0, 10).map((r, k) => <tr key={k} onClick={() => { location.hash = '#/seance/' + r.id + '/stats' }} style={{ cursor: 'pointer' }}>
+        <td className="num">{frDate(r.date).slice(0, 5)}</td><td>{r.test ? 'Test' : r.name}{r.tour ? ' · tour ' + r.tour : ''}</td>
+        <td className="r num"><b>{fmt(r.t)}</b></td>{cur[0] === 'duo' && <td className="r num">{r.mine != null ? fmt(r.mine) : '—'}</td>}
+        <td className={'r num ' + (r.t === best ? 'good' : '')}>{r.t === best ? 'meilleur' : '+' + fmt(r.t - best)}</td></tr>)}
+    </tbody></table></div>
+  </>
 }

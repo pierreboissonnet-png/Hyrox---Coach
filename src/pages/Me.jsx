@@ -375,7 +375,8 @@ function Cycle() {
     const ex = E.find(e => e.day === f.start)
     const data = { end: f.end || null, symptoms: f.symptoms }
     if (ex) await api.journal.update(ex.id, { data: { ...ex.data, ...data } }); else await api.journal.add({ kind: 'cycle', day: f.start, data })
-    setF({ start: todayISO(), end: '', symptoms: '' }); j.reload(); toast('Cycle enregistré')
+    // On garde la date saisie à l'écran (la remettre à aujourd'hui donnait l'impression qu'elle n'avait pas été prise)
+    setF({ start: f.start, end: f.end, symptoms: '' }); j.reload(); toast('Cycle du ' + frDate(f.start) + ' enregistré')
   }
   async function endToday(c) { const e = E.find(x => x.day === c.start); await api.journal.update(e.id, { data: { ...e.data, end: todayISO() } }); j.reload(); toast('Fin des règles enregistrée') }
   return <>
@@ -389,8 +390,8 @@ function Cycle() {
       <div className="legend">{Object.entries(PHASE_LABEL).map(([k, l]) => <span key={k}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: PHASE_COLOR[k], marginRight: 4 }} />{l}</span>)}</div></div>}
     {open && <button className="btn glass block" style={{ marginBottom: 10 }} onClick={() => endToday(open)}>Mes règles se terminent aujourd’hui</button>}
     <List>
-      <Field label="Début des règles"><input type="date" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} /></Field>
-      <Field label="Fin des règles" sub="Facultatif, ajoutable plus tard"><input type="date" value={f.end} onChange={e => setF({ ...f, end: e.target.value })} /></Field>
+      <Field label="Début des règles"><input type="date" value={f.start} max={todayISO()} onChange={e => { const v = e.target.value; if (v) setF(x => ({ ...x, start: v })) }} /></Field>
+      <Field label="Fin des règles" sub="Facultatif, ajoutable plus tard"><input type="date" value={f.end} min={f.start} onChange={e => { const v = e.target.value; setF(x => ({ ...x, end: v })) }} /></Field>
       <Field label="Symptômes" sub="Facultatif"><input value={f.symptoms} onChange={e => setF({ ...f, symptoms: e.target.value })} placeholder="crampes, fatigue…" /></Field>
     </List>
     <button className="btn block" style={{ marginTop: 12 }} onClick={add}>Enregistrer</button>

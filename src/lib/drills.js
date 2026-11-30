@@ -167,11 +167,17 @@ export function drillResults(sessions, uid, st) {
   const out = []
   sessions.filter(s => isCustom(s) && !isPlanned(s) && s.athletes && (s.athletes.A === uid || s.athletes.B === uid)).forEach(s => {
     const slot = s.athletes.A === uid ? 'A' : 'B'
+    let tour = 0
     ;(s.data.steps || []).forEach(x => {
       if (x.ex !== st || (x.w !== slot && x.w !== 'AB')) return
+      tour++
       const d = doneOf(x), q = st === 'wb' ? d.reps : d.meters
-      if (d.time > 0 && q >= full * 0.98) out.push({ date: s.session_date, t: d.time, test: !!(s.data.drillTest === st), duo: x.w === 'AB', id: s.id })
+      // En duo : temps de l'atelier à deux, et ma part (somme de mes relais pointés)
+      const R = (x.relays || []).filter(r => r.s != null && r.e != null), mine = R.length ? R.filter(r => r.w === slot).reduce((a, r) => a + (r.e - r.s) / 1000, 0) : null
+      if (d.time > 0 && q >= full * 0.98) out.push({ date: s.session_date, t: d.time, test: !!(s.data.drillTest === st), duo: x.w === 'AB', id: s.id, name: s.name, tour, mine })
     })
   })
-  return out.sort((a, b) => a.date.localeCompare(b.date))
+  // Numéro de tour affiché seulement quand l'atelier revient plusieurs fois dans la séance
+  const n = {}; out.forEach(r => { n[r.id] = (n[r.id] || 0) + 1 }); out.forEach(r => { if (n[r.id] < 2) r.tour = null })
+  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.tour || 0) - (b.tour || 0))
 }
