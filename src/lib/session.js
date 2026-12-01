@@ -125,3 +125,14 @@ export function pastData({ times, rox, total, runKm = 1, date, start = '10:00', 
   if (avgHR) d.avgHR = avgHR
   return d
 }
+
+/** Nouvelle durée (s) du relais k : on déplace sa frontière avec le suivant (ou le précédent pour le dernier) ; null si impossible */
+export function setRelayDur(rs, k, v) {
+  const x = rs.map(z => ({ ...z })), r = x[k], ms = Math.round(v * 1000)
+  if (r.s == null || r.e == null || ms <= 0) return null
+  // Relais collés : la frontière bouge ensemble ; s'il y avait un temps mort entre les deux, on ne touche au voisin que s'il est chevauché
+  if (k < x.length - 1) { const n = x[k + 1], e = r.s + ms; if (n.e != null && e >= n.e - 500) return null; const glued = n.s != null && Math.abs(n.s - r.e) < 300; r.e = e; if (n.s != null && (glued || e > n.s)) n.s = e }
+  else if (k > 0) { const p = x[k - 1], s0 = r.e - ms; if (p.s != null && s0 <= p.s + 500) return null; const glued = p.e != null && Math.abs(r.s - p.e) < 300; r.s = s0; if (p.e != null && (glued || s0 < p.e)) p.e = s0 }
+  else return null
+  return x
+}

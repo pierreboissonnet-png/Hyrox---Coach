@@ -6,7 +6,7 @@ import { Page, List, Row, Field, Seg, Empty, Icon, Stat, Sheet, Switch, useToast
 import { LineChart, DeltaBars, ZoneBar, COLORS } from '../charts.jsx'
 import { SEGS, N, STATION, STATIONS, normPlan, planRelays, fmt, fd, fp, tone, frDate, parseT, fmtU, kmStr } from '../lib/hyrox.js'
 import { todayISO } from '../lib/hyrox.js'
-import { normData, nextIdx, segStart, split, objCum, actions, relDur, relObj, relAmt, stStats, runKm, athKm, unitOf, qtyOf, qtyFrac } from '../lib/session.js'
+import { normData, nextIdx, segStart, split, objCum, actions, relDur, relObj, relAmt, totOf, setRelayDur, stStats, runKm, athKm, unitOf, qtyOf, qtyFrac } from '../lib/session.js'
 import { summary, insights, hrBySegment, slotOf, segmentDetail, cyclePerformance } from '../lib/analyze.js'
 import { phaseOn, adjustTime, PHASE_LABEL, PHASE_COLOR } from '../lib/health.js'
 import { isCustom, customEnd, customSummary, doneOf, achievement, exLabel, fmtTarget, progression, isQuick, isPlanned, stepLabel, rpeOf, withRpe } from '../lib/custom.js'
@@ -18,7 +18,7 @@ import { readHRFile, series, zonesOf, ZONE_NAMES, seriesFromSamples } from '../l
 import { KIND, plansOf, profileOf, nameOf, isKeeperOnly, isAthlete, athleteNames } from './common.js'
 import { KeeperPicker } from './Sessions.jsx'
 import { HRZoom } from './HRZoom.jsx'
-import { RelayBeeper, BeepToggle } from './Beeps.jsx'
+import { RelayBeeper, BeepToggle, BeepTest } from './Beeps.jsx'
 import { unlockAudio } from '../lib/beep.js'
 import { EffortCard } from './Effort.jsx'
 import { logError } from '../lib/bugs.js'
@@ -214,7 +214,7 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
     </div>
     <div className="row-gap">
       <button className="btn glass small" disabled={!canUndo} onClick={undo}><Icon name="undo" size={16} />Annuler</button>
-      {duo && <BeepToggle />}
+      {duo && <BeepToggle />}{duo && <BeepTest />}
       <span className="spacer" />
       <span className="small muted">Segment {i + 1}/{N}</span>
     </div>
@@ -231,7 +231,7 @@ function LastSplits({ d, plan, i }) {
 // =====================================================================
 /** Répartition des relais d'une séance faite : qui a fait quoi, combien, couper ou fusionner un relais */
 function RelayEditor({ d, plan, who, commit }) {
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(null), toast = useToast()
   const st = SEGS.map((g, i) => ({ g, i })).filter(x => x.g.type === 'st' && split(d, x.i) != null)
   const amts = (id, rs) => rs.map((r, k) => { const a = relAmt(d, plan, id, k, r); return a ? a.b - a.a : null })
   function save(id, rs, am) {
@@ -248,11 +248,13 @@ function RelayEditor({ d, plan, who, commit }) {
         <Row title={g.label} sub={rs.length ? `${rs.length} relais · ${who('A')} ${tot('A') || '—'}${tot('A') ? ' ' + u : ''} (${fmt(stt.work.A)}) · ${who('B')} ${tot('B') || '—'}${tot('B') ? ' ' + u : ''} (${fmt(stt.work.B)})` : 'Aucun relais pointé'} onClick={() => setOpen(open === g.id ? null : g.id)} />
         {open === g.id && <div className="row stack" style={{ background: 'var(--fill)' }}>
           {!rs.length && <span className="small muted">Pas de relais pointés sur cet atelier : ajoutez-en un pour répartir le travail.</span>}
-          {rs.map((r, k) => <div key={k + '-' + rs.length + '-' + am[k] + r.w} className="row-gap small" style={{ flexWrap: 'nowrap', gap: 6 }}>
+          {rs.map((r, k) => <div key={k + '-' + rs.length + '-' + am[k] + r.w + r.s + '-' + r.e} className="row-gap small" style={{ flexWrap: 'nowrap', gap: 6 }}>
             <span className="num muted" style={{ width: 18 }}>{k + 1}</span>
-            <div className="seg" style={{ margin: 0, width: 132, flexShrink: 0 }}>{['A', 'B'].map(w => <button key={w} aria-pressed={r.w === w} style={{ fontSize: 13, padding: '6px 4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={() => { const x = rs.map(z => ({ ...z })); x[k].w = w; save(g.id, x, am) }}>{(who(w) || w).split(' ')[0]}</button>)}</div>
-            <input inputMode="decimal" style={{ width: 58 }} defaultValue={am[k] ?? ''} placeholder={u} aria-label={'Quantité du relais ' + (k + 1)} onBlur={e => { const v = e.target.value.trim() === '' ? null : +e.target.value.replace(',', '.'); if (v === am[k]) return; const a2 = [...am]; a2[k] = v; save(g.id, rs, a2) }} />
-            <span className="num muted" style={{ flex: 1, textAlign: 'right' }}>{relDur(r) != null ? fmt(relDur(r)) : ''}</span>
+            <div className="seg" style={{ margin: 0, width: 116, flexShrink: 0 }}>{['A', 'B'].map(w => <button key={w} aria-pressed={r.w === w} style={{ fontSize: 13, padding: '6px 4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={() => { const x = rs.map(z => ({ ...z })); x[k].w = w; save(g.id, x, am) }}>{(who(w) || w).split(' ')[0]}</button>)}</div>
+            <input inputMode="decimal" style={{ width: 52, minWidth: 52, flexShrink: 0, textAlign: 'right', boxSizing: 'border-box', padding: '6px 6px', fontSize: 15 }} defaultValue={am[k] ?? ''} placeholder={u} aria-label={'Quantité du relais ' + (k + 1)} onBlur={e => { const v = e.target.value.trim() === '' ? null : +e.target.value.replace(',', '.'); if (v === am[k]) return; const a2 = [...am]; a2[k] = v; save(g.id, rs, a2) }} />
+            <span style={{ flex: 1 }} />
+            <input inputMode="numeric" style={{ width: 64, minWidth: 64, flexShrink: 0, textAlign: 'right', boxSizing: 'border-box', padding: '6px 6px', fontSize: 15 }} defaultValue={relDur(r) != null ? fmt(relDur(r)) : ''} placeholder="m:ss" aria-label={'Durée du relais ' + (k + 1)} disabled={r.s == null || r.e == null}
+              onBlur={e => { const v = parseT(e.target.value); if (v == null || Number.isNaN(v) || relDur(r) == null || Math.abs(v - relDur(r)) < 0.5) return; const x = setRelayDur(rs, k, v); if (!x) { toast('Durée impossible : elle déborde sur le relais voisin'); e.target.value = fmt(relDur(r)); return } save(g.id, x, am) }} />
             <button className="btn plain small" style={{ padding: '2px 4px' }} title="Couper en deux relais" aria-label="Couper ce relais en deux" onClick={() => {
               const x = rs.map(z => ({ ...z })), a2 = [...am], mid = r.s != null && r.e != null ? Math.round((r.s + r.e) / 2) : null, h = am[k] != null ? am[k] / 2 : null
               x.splice(k + 1, 0, { ...r, w: r.w === 'A' ? 'B' : 'A', s: mid, e: r.e }); x[k].e = mid; a2.splice(k, 1, h, h); save(g.id, x, a2) }}>✂︎</button>
@@ -261,8 +263,11 @@ function RelayEditor({ d, plan, who, commit }) {
               if (j < k) x[j].e = r.e; else x[j].s = r.s
               a2[j] = a2[j] != null || a2[k] != null ? (a2[j] || 0) + (a2[k] || 0) : null; x.splice(k, 1); a2.splice(k, 1); save(g.id, x, a2) }}>✕</button>
           </div>)}
-          {!rs.length && <button className="btn tinted small" onClick={() => { const a = d.cp[i - 1] ?? null, e = d.cp[i]; const x = [{ w: 'A', s: a, e }]; save(g.id, x, [STATION[g.id] && STATION[g.id].u === u ? STATION[g.id].tot : null]) }}>Ajouter un relais</button>}
-          <span className="tiny muted">Touchez un nom pour changer qui a fait le relais, la quantité ({u}) pour corriger la répartition. ✂︎ coupe un relais en deux (l’autre athlète prend la 2e moitié), ✕ le fusionne avec son voisin. Les temps d’atelier ne changent pas.</span>
+          {rs.length > 0 && (() => { const tot = totOf(d, plan, g.id, u), sum = am.reduce((p, v) => p + (v || 0), 0), left = tot != null ? Math.round((tot - sum) * 10) / 10 : null
+            return <div className="row-gap small"><button className="btn tinted small" onClick={() => { const k = rs.length - 1, r = rs[k], x = rs.map(z => ({ ...z })), a2 = [...am], mid = r.s != null && r.e != null ? Math.round((r.s + r.e) / 2) : null
+                x.push({ w: r.w === 'A' ? 'B' : 'A', s: mid, e: r.e }); x[k].e = mid; const h = left > 0 ? left : am[k] != null ? am[k] / 2 : null; if (!(left > 0) && am[k] != null) a2[k] = am[k] / 2; a2.push(h); save(g.id, x, a2) }}>+ Ajouter un relais</button>
+              <span className="spacer" />{left != null && am.some(v => v != null) && <span className={'num ' + (Math.abs(left) < 0.5 ? 'good' : 'warn')}>{Math.abs(left) < 0.5 ? 'Total ' + tot + ' ' + u + ' ✓' : left > 0 ? 'Reste ' + left + ' ' + u : 'Dépasse de ' + (-left) + ' ' + u}</span>}</div> })()}
+          <span className="tiny muted">Pour chaque relais : qui, la quantité ({u}) et la durée (m:ss). Changer une durée déplace le passage de relais avec le relais suivant (ou le précédent pour le dernier) : les autres relais et le temps de l’atelier ne bougent pas. « + Ajouter un relais » coupe le dernier en deux, ✂︎ coupe un relais, ✕ le fusionne avec son voisin.</span>
         </div>}
       </React.Fragment> })}</List>
   </>

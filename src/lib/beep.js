@@ -2,11 +2,19 @@
 let C = null
 /** À appeler lors d'un geste de l'utilisateur (iPhone : le son n'est autorisé qu'après un toucher) */
 export function unlockAudio() {
-  try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; C = C || new A(); if (C.state === 'suspended') C.resume() } catch {}
+  // iPhone : sans cela, le son Web Audio est coupé par le bouton silencieux et pendant qu'une autre app joue
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback' } catch {}
+  try {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const first = !C; C = C || new A(); if (C.state !== 'running') C.resume()
+    if (first) { const b = C.createBuffer(1, 1, 22050), s = C.createBufferSource(); s.buffer = b; s.connect(C.destination); s.start(0) }   // « amorce » silencieuse, dans le geste de l'utilisateur
+  } catch {}
 }
+// Débloque le son dès le premier toucher n'importe où dans l'app (iPhone exige un geste : toucher, clic)
+if (typeof window !== 'undefined') ['touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlockAudio, { passive: true, capture: true }))
 function tone(f, dur, at = 0, vol = 0.18) {
   try {
     if (!C) unlockAudio(); if (!C) return
+    if (C.state !== 'running') C.resume()
     const t = C.currentTime + at, o = C.createOscillator(), g = C.createGain()
     o.type = 'sine'; o.frequency.value = f
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.setValueAtTime(vol, t + dur - 0.02); g.gain.linearRampToValueAtTime(0, t + dur)

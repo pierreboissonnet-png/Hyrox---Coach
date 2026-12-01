@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { hasB } from '../lib/session.js'
 import { api } from '../lib/api.js'
-import { RelayBeeper, BeepToggle, beepsOn } from './Beeps.jsx'
+import { RelayBeeper, BeepToggle, BeepTest, beepsOn } from './Beeps.jsx'
 import { unlockAudio } from '../lib/beep.js'
 import { Page, List, Row, Field, Seg, Empty, Icon, Stat, Sheet, useToast, useLoad, parseNum, TIME, maskT, go, Chips } from '../ui.jsx'
 import { createPortal } from 'react-dom'
@@ -373,7 +373,7 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
     </div>
     {pendingDone >= 0 && <div className="glass card"><div className="small" style={{ marginBottom: 6 }}><b>{stepLabel(steps[pendingDone])}</b> en {fmt(doneOf(steps[pendingDone]).time)} : qu’avez-vous réalisé ?</div>
       <DoneForm key={pendingDone} st={steps[pendingDone]} compact slot={chronoSlot} partner={chronoSlot ? { slot: chronoSlot === 'A' ? 'B' : 'A', name: who(chronoSlot === 'A' ? 'B' : 'A') } : null} onSave={v => { const x = cl(); x.steps[pendingDone].done = v; commit(x) }} /></div>}
-    <div className="row-gap"><button className="btn glass small" disabled={!canUndo} onClick={undo}><Icon name="undo" size={16} />Annuler</button>{started && !finished && <BeepToggle />}<span className="spacer" />
+    <div className="row-gap"><button className="btn glass small" disabled={!canUndo} onClick={undo}><Icon name="undo" size={16} />Annuler</button>{started && !finished && <><BeepToggle /><BeepTest /></>}<span className="spacer" />
       {st && <button className="btn plain small" onClick={() => { const x = cl(); const k = cur; if (x.steps[k].s == null) x.steps[k].s = rel(); x.steps[k].e = x.steps[k].s; x.steps[k].done = { skipped: true }; commit(x) }}>Passer l’étape</button>}
       <span className="small muted">Étape {Math.min(steps.length, cur < 0 ? steps.length : cur + 1)}/{steps.length}</span></div>
     <List>{steps.map((x, i) => { const dn = doneOf(x), a = achievement(x); return <Row key={i} title={stepLabel(x)} sub={'Objectif ' + fmtTarget(x.target)} value={x.e != null ? <span className={a == null ? '' : a >= 1 ? 'good' : a < 0.9 ? 'bad' : 'even'}>{fmt(dn.time)}{a != null ? ' · ' + pct(a) : ''}</span> : i === cur ? '…' : ''} /> })}</List>

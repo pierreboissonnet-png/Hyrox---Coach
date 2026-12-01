@@ -247,3 +247,12 @@ test('bips de relais : mi-relais, 5 dernières secondes, changement', async () =
   assert.deepEqual(all(12).filter(x => x === 'mid'), [])
   assert.deepEqual(relayCues(0, 5, 0), [])
 })
+
+test('relais : changer une durée déplace seulement la frontière voisine', async () => {
+  const { setRelayDur } = await import('../src/lib/session.js')
+  const rs = [{ w: 'A', s: 0, e: 40000 }, { w: 'B', s: 40000, e: 100000 }, { w: 'A', s: 100000, e: 138000 }]
+  const x = setRelayDur(rs, 0, 50); assert.deepEqual(x.map(r => [r.s, r.e]), [[0, 50000], [50000, 100000], [100000, 138000]])
+  const y = setRelayDur(rs, 2, 30); assert.deepEqual(y.map(r => [r.s, r.e]), [[0, 40000], [40000, 108000], [108000, 138000]])
+  assert.equal(setRelayDur(rs, 0, 120), null)
+  assert.equal(rs[0].e, 40000)
+})

@@ -23,3 +23,7 @@ export function BeepToggle() {
   return <button className="btn glass small" onClick={() => { unlockAudio(); setSettings({ beeps: !on }); if (!on) BEEP.change() }} aria-pressed={on} title="Bip à mi-relais, un bip par seconde les 5 dernières secondes, double bip au changement">
     <Icon name={on ? 'sound' : 'mute'} size={16} />Bips {on ? 'activés' : 'coupés'}</button>
 }
+/** Écoute des bips : mi-relais, compte à rebours, changement */
+export function BeepTest() {
+  return <button className="btn plain small" onClick={() => { unlockAudio(); BEEP.mid(); setTimeout(BEEP.tick, 700); setTimeout(BEEP.tick, 1700); setTimeout(BEEP.change, 2700) }}>Tester le son</button>
+}
