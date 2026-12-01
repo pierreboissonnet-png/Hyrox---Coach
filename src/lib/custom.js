@@ -215,6 +215,13 @@ export function stationEquivalents(s, uid) {
   ;(s.data.steps || []).forEach(x => {
     if (x.w !== slot && x.w !== 'AB') return
     const e = EX[x.ex], d = doneOf(x); if (!e || !d.time) return
+    // Atelier fait à deux : seuls MES relais (durée et quantité pointées) mesurent mon niveau ; le temps de l'atelier à deux ne dit rien de mon temps seul
+    if (e.st && x.w === 'AB' && s.athletes && s.athletes.B) {
+      const st = STATION[e.st], R = (x.relays || []).filter(r => r.w === slot && r.s != null && r.e != null && +r.q > 0 && (!r.u || (st.u === ' reps' ? r.u === 'reps' : r.u === 'm')))
+      const q = R.reduce((a, r) => a + +r.q, 0), t = R.reduce((a, r) => a + (r.e - r.s) / 1000, 0)
+      if (q > 0 && t > 0) out.push({ st: e.st, full: t * st.tot / q, frac: Math.min(1, q / st.tot), w: 0.7 })
+      return
+    }
     if (e.st) { const st = STATION[e.st], amt = st.u === ' reps' ? d.reps : d.meters; if (amt) out.push({ st: e.st, full: d.time * st.tot / amt, frac: Math.min(1, amt / st.tot), w: 0.7 }) }
     else if (x.ex === 'run' && d.meters >= 400) out.push({ run: true, pace: d.time / (d.meters / 1000), km: d.meters / 1000, w: 0.7 })
   })

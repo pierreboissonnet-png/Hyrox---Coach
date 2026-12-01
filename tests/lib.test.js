@@ -256,3 +256,14 @@ test('relais : changer une durée déplace seulement la frontière voisine', asy
   assert.equal(setRelayDur(rs, 0, 120), null)
   assert.equal(rs[0].e, 40000)
 })
+
+test('niveau : le 1er relais compte, et les séances récentes pèsent plus', async () => {
+  const { athleteStats } = await import('../src/lib/analyze.js')
+  const { emptyData } = await import('../src/lib/session.js')
+  const mk = (date, pushDur) => { const d = emptyData(1); d.cp = d.cp.map((_, i) => (i + 1) * 100000); d.relays.push = [{ w: 'A', s: 0, e: pushDur * 1000, a: 0, b: 25 }, { w: 'B', s: pushDur * 1000, e: pushDur * 2000, a: 25, b: 50 }]
+    return { id: date, session_date: date, team_id: 't', athletes: { A: 'u', B: 'v' }, data: d, plan: null } }
+  const one = athleteStats('u', [mk('2026-12-01', 40)], {})
+  assert.equal(Math.round(one.st.push), 80)   // 25 m en 40 s → 50 m en 80 s (avant : relais n°0 ignoré)
+  const two = athleteStats('u', [mk('2026-12-01', 40), mk('2026-09-01', 60)], {})
+  assert.ok(two.st.push < 90, 'la séance de septembre pèse peu : ' + two.st.push)
+})

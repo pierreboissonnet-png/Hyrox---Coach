@@ -28,11 +28,14 @@ export function summary(s, planRaw) {
  */
 export function athleteStats(uid, sessions, plansByTeam, { last = 8, weight = null } = {}) {
   const mine = sessions.filter(s => slotOf(s, uid)).sort((a, b) => (b.session_date || '').localeCompare(a.session_date || '')).slice(0, last)
+  // Les séances récentes comptent plus (poids divisé par 2 toutes les 4 semaines) ; une séance aux temps estimés compte peu
+  const ref = mine.length ? Date.parse(mine[0].session_date) : 0
+  const recency = s => Math.pow(0.5, Math.max(0, (ref - Date.parse(s.session_date)) / 864e5) / 28) * (s.data && s.data.estimated ? 0.3 : 1)
   const acc = {}; STATIONS.forEach(x => { acc[x.id] = { dur: 0, frac: 0, n: 0 } })
   let pSum = 0, pKm = 0, roxSum = 0, roxN = 0
   mine.forEach(s => {
     const w = slotOf(s, uid), d = normData(s.data), plan = normPlan(s.plan || plansByTeam[s.team_id])
-    const k = weight ? weight(s) : 1   // pondération (ex. phase du cycle)
+    const k = (weight ? weight(s) : 1) * recency(s)   // pondération (phase du cycle, ancienneté)
     if (isCustom(s)) {   // séance spécialisée : équivalents « atelier complet », comptés à 70 % (effort frais)
       stationEquivalents(s, uid).forEach(q => {
         if (q.st) { acc[q.st].dur += k * q.w * q.full * q.frac; acc[q.st].frac += k * q.w * q.frac; acc[q.st].n++ }
@@ -50,15 +53,15 @@ export function athleteStats(uid, sessions, plansByTeam, { last = 8, weight = nu
       if (u === 's' || !tot) { // relais en temps : on prend le travail total de l'atelier pour les deux
         const x = stStats(d, i); if (x.trans != null) { acc[id].dur += k * (x.work.A + x.work.B); acc[id].frac += k * qf; acc[id].n++ } return
       }
-      rel.forEach((r, k) => {
+      rel.forEach((r, j) => {   // j = rang du relais (ne pas confondre avec le poids k de la séance)
         if (r.w !== w) return
-        const dur = relDur(r), amt = relAmt(d, plan, id, k, r)
+        const dur = relDur(r), amt = relAmt(d, plan, id, j, r)
         if (dur == null || !amt || amt.b <= amt.a) return
         acc[id].dur += k * dur; acc[id].frac += k * (amt.b - amt.a) / tot; acc[id].n++
       })
     })
   })
-  const st = {}; STATIONS.forEach(x => { const a = acc[x.id]; st[x.id] = a.frac > 0.15 ? a.dur / a.frac : null })
+  const st = {}; STATIONS.forEach(x => { const a = acc[x.id]; st[x.id] = a.frac > 0.05 ? a.dur / a.frac : null })
   return { st, n: Object.fromEntries(STATIONS.map(x => [x.id, acc[x.id].n])), pace: pKm ? pSum / pKm : null, rox: roxN ? roxSum / roxN : null, sessions: mine.length }
 }
 

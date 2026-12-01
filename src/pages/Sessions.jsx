@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api } from '../lib/api.js'
 import { Page, Sec, List, Row, Field, Seg, Empty, Icon, Sheet, useToast, Chips, TIME, parseNum, useLoad } from '../ui.jsx'
-import { DeltaBars } from '../charts.jsx'
+import { DeltaBars, LineChart, COLORS } from '../charts.jsx'
+import { series, hrStat } from '../lib/hr.js'
+import { profileOf } from './common.js'
 import { SEGS, STATIONS, fmt, fd, frDate, todayISO, tone, normPlan, parseT } from '../lib/hyrox.js'
 import { emptyData, normData, split, pastData } from '../lib/session.js'
 import { summary } from '../lib/analyze.js'
@@ -223,6 +225,8 @@ export function Compare() {
         <tr className="st"><td>Total</td><td className="r num">{fmt(sa.all.t)}</td><td className="r num">{fmt(sb.all.t)}</td><td className={'r num ' + tone(sb.all.t - sa.all.t)}>{fd(sb.all.t - sa.all.t)}</td></tr>
       </tbody></table></div>
     </>}
+    {A && B && <CompareTimes A={A} B={B} mode={mode} />}
+    {A && B && <CompareCardio A={A} B={B} mode={mode} />}
     {mode === 'perso' && A && B && <>
       <div className="stats">{[A, B].map((s, k) => { const c = customSummary(s); return <div className="stat glass" key={k}><div className="k">Séance {k + 1}</div><div className="v num">{fmt(c.work)}</div><div className="d">{c.done}/{c.n} étapes · {c.achievement != null ? Math.round(c.achievement * 100) + ' % des objectifs' : 'sans objectif'}</div></div> })}</div>
       <h2 className="sec">Par exercice</h2>
@@ -235,4 +239,72 @@ export function Compare() {
     </>}
     </>}
   </Page>
+}
+
+// ---------- comparaison : temps et cardio, global et atelier par atelier ----------
+const C1 = COLORS.A, C2 = COLORS.B
+/** Segments comparables : ateliers et courses (Hyrox), ou exercices (séances perso), avec leurs bornes en secondes */
+function segsOf(s, mode) {
+  if (mode === 'hyrox') { const d = normData(s.data); return SEGS.map((g, i) => ({ key: g.id, label: g.label, type: g.type, a: i ? (d.cp[i - 1] != null ? d.cp[i - 1] / 1000 : null) : 0, b: d.cp[i] != null ? d.cp[i] / 1000 : null })).filter(x => x.type !== 'rox') }
+  const m = new Map(); (s.data.steps || []).forEach(x => { if (x.s == null || x.e == null || x.e <= x.s) return; const k = exLabel(x), o = m.get(k) || { key: k, label: k, parts: [] }; o.parts.push([x.s / 1000, x.e / 1000]); m.set(k, o) })
+  return [...m.values()]
+}
+const dur = g => g.parts ? g.parts.reduce((a, [x, y]) => a + y - x, 0) : (g.a != null && g.b != null ? g.b - g.a : null)
+const hrOf = (S, g) => { if (!S) return null; const P = g.parts || (g.a != null && g.b != null ? [[g.a, g.b]] : []); let sum = 0, n = 0, mx = 0; P.forEach(([x, y]) => { const h = hrStat(S, x, y); if (h) { sum += h.avg * h.n; n += h.n; mx = Math.max(mx, h.max) } }); return n ? { avg: sum / n, max: mx } : null }
+/** Deux barres par ligne (séance 1 en bleu, séance 2 en orange) */
+function DualBars({ rows, fmtV, better = 'low' }) {
+  const max = Math.max(1, ...rows.flatMap(r => [r.v1 || 0, r.v2 || 0]))
+  return <div style={{ display: 'grid', gap: 7 }}>{rows.map(r => { const d = r.v1 != null && r.v2 != null ? r.v2 - r.v1 : null
+    return <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '92px 1fr 52px', gap: 8, alignItems: 'center', fontSize: 12.5 }}>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.label}</span>
+      <span style={{ display: 'grid', gap: 2 }}>{[[r.v1, C1], [r.v2, C2]].map(([v, c], k) => <span key={k} style={{ display: 'flex', alignItems: 'center', gap: 5 }}><i style={{ height: 7, borderRadius: 99, background: c, width: v ? (v / max * 100) + '%' : 0, minWidth: v ? 3 : 0 }} /><span className="num tiny muted">{v != null ? fmtV(v) : '—'}</span></span>)}</span>
+      <span className={'num ' + (d == null ? '' : (better === 'low' ? d < 0 : d > 0) ? 'good' : Math.abs(d) < 0.5 ? '' : 'bad')} style={{ textAlign: 'right' }}>{d == null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '') + fmtV(Math.abs(d))}</span>
+    </div> })}</div>
+}
+const Legend12 = () => <div className="legend"><span><span className="dotA" />Séance 1</span><span><span className="dotB" />Séance 2</span></div>
+function CompareTimes({ A, B, mode }) {
+  const ga = segsOf(A, mode), gb = segsOf(B, mode), keys = [...new Set([...ga.map(x => x.key), ...gb.map(x => x.key)])]
+  const rows = keys.map(k => { const x = ga.find(g => g.key === k), y = gb.find(g => g.key === k); return { label: (x || y).label.replace('Burpees Broad Jump', 'Burpees').replace('Fentes sandbag', 'Fentes'), type: (x || y).type, v1: x ? dur(x) : null, v2: y ? dur(y) : null } }).filter(r => r.v1 != null || r.v2 != null)
+  const st = mode === 'hyrox' ? rows.filter(r => r.type === 'st') : rows, runs = mode === 'hyrox' ? rows.filter(r => r.type === 'run') : []
+  return <>
+    <h2 className="sec">Comparaison des temps</h2>
+    <div className="glass card"><Legend12 /><div style={{ height: 6 }} /><DualBars rows={st} fmtV={v => fmt(v)} />
+      {runs.length > 0 && <><div className="small muted" style={{ margin: '12px 0 6px' }}>Courses</div><DualBars rows={runs} fmtV={v => fmt(v)} /></>}
+      <p className="tiny muted" style={{ margin: '8px 0 0' }}>À droite : écart de la séance 2 sur la séance 1 (vert = plus rapide).</p></div>
+  </>
+}
+function CompareCardio({ A, B, mode }) {
+  const { profile, teams } = useApp()
+  const ra = useLoad(() => api.hr.list(A.id), [A.id]), rb = useLoad(() => api.hr.list(B.id), [B.id])
+  // Athlètes présents dans les deux séances avec un cardio importé
+  const ids = [...new Set(Object.values(A.athletes || {}).filter(u => u && Object.values(B.athletes || {}).includes(u)))]
+  const withHr = ids.filter(u => (ra.data || []).some(r => r.user_id === u) || (rb.data || []).some(r => r.user_id === u))
+  const [who0, setWho] = useState(null), who = who0 && withHr.includes(who0) ? who0 : withHr.includes(profile.id) ? profile.id : withHr[0]
+  if (ra.loading || rb.loading) return null
+  if (!who) return <><h2 className="sec">Comparaison du cardio</h2><div className="glass card small muted">Pas de cardio commun aux deux séances : importez le cardio (onglet Analyse de chaque séance) pour les comparer.</div></>
+  const name = u => u === profile.id ? profile.display_name : ((profileOf(u, teams, profile) || {}).display_name || 'Athlète')
+  const Sa = series((ra.data || []).find(r => r.user_id === who)), Sb = series((rb.data || []).find(r => r.user_id === who))
+  const ga = segsOf(A, mode), gb = segsOf(B, mode)
+  const end = (s, G) => Math.max(0, ...G.map(g => g.parts ? Math.max(...g.parts.map(p => p[1])) : g.b || 0))
+  const glob = (S, G) => S ? hrStat(S, 0, end(null, G)) : null
+  const ha = glob(Sa, ga), hb = glob(Sb, gb)
+  // Courbes : FC lissée sur 30 s, en minutes depuis le départ
+  const pts = (S, G) => { if (!S) return []; const E = end(null, G), out = []; for (let t = 0; t <= E; t += 30) { const h = hrStat(S, t, t + 30); if (h) out.push([t / 60, Math.round(h.avg)]) } return out }
+  const keys = [...new Set([...ga.map(x => x.key), ...gb.map(x => x.key)])]
+  const rows = keys.map(k => { const x = ga.find(g => g.key === k), y = gb.find(g => g.key === k), h1 = x && hrOf(Sa, x), h2 = y && hrOf(Sb, y); return { label: (x || y).label.replace('Burpees Broad Jump', 'Burpees').replace('Fentes sandbag', 'Fentes'), type: (x || y).type, v1: h1 ? Math.round(h1.avg) : null, v2: h2 ? Math.round(h2.avg) : null, m1: h1 && h1.max, m2: h2 && h2.max } }).filter(r => r.v1 != null || r.v2 != null)
+  const st = mode === 'hyrox' ? rows.filter(r => r.type === 'st') : rows, runs = mode === 'hyrox' ? rows.filter(r => r.type === 'run') : []
+  return <>
+    <h2 className="sec">Comparaison du cardio</h2>
+    {withHr.length > 1 && <Seg value={who} onChange={setWho} options={withHr.map(u => [u, name(u)])} />}
+    <div className="stats">{[[ha, 'Séance 1', C1], [hb, 'Séance 2', C2]].map(([h, l, c]) => <div className="stat glass" key={l}><div className="k"><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: c, marginRight: 5 }} />{l} · {name(who).split(' ')[0]}</div><div className="v num">{h ? Math.round(h.avg) + ' bpm' : '—'}</div><div className="d">{h ? 'max ' + h.max + ' bpm' : 'pas de cardio importé'}</div></div>)}</div>
+    {(Sa || Sb) && <div className="glass card">
+      <div className="small muted" style={{ marginBottom: 4 }}>Fréquence cardiaque au fil de la séance (minutes depuis le départ)</div>
+      <LineChart height={160} series={[{ color: C1, width: 2, pts: pts(Sa, ga) }, { color: C2, width: 2, pts: pts(Sb, gb) }].filter(x => x.pts.length)} xFmt={v => Math.round(v) + ' min'} yFmt={v => Math.round(v)} />
+      <Legend12 /></div>}
+    <div className="glass card">
+      <div className="small muted" style={{ marginBottom: 6 }}>FC moyenne par {mode === 'hyrox' ? 'atelier' : 'exercice'} (vert = plus basse en séance 2, à temps comparable c’est un progrès)</div>
+      <DualBars rows={st} fmtV={v => Math.round(v) + ''} />
+      {runs.length > 0 && <><div className="small muted" style={{ margin: '12px 0 6px' }}>Courses</div><DualBars rows={runs} fmtV={v => Math.round(v) + ''} /></>}
+    </div>
+  </>
 }
