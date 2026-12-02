@@ -1,0 +1,182 @@
+// Hyrox Coach sur Apple Watch : choisir la séance, suivre le chrono, pointer les relais, FC en direct.
+import SwiftUI
+
+@main
+struct HyroxWatchApp: App {
+    @StateObject private var model = WatchModel()
+    var body: some Scene {
+        WindowGroup {
+            RootView().environmentObject(model)
+        }
+    }
+}
+
+let zoneColors: [Color] = [.gray, Color(red: 0.04, green: 0.52, blue: 1), .green, .orange, .red]
+let zoneNames = ["Récup", "Endurance", "Tempo", "Seuil", "Max"]
+func toneColor(_ t: String?) -> Color {
+    switch t { case "A": return .orange; case "B": return Color(red: 0.04, green: 0.52, blue: 1); case "red": return .red; case "green": return .green; default: return Color(white: 0.22) }
+}
+func mmss(_ s: Double) -> String {
+    let v = Int(max(0, s).rounded(.down))
+    return v >= 3600 ? String(format: "%d:%02d:%02d", v / 3600, v / 60 % 60, v % 60) : String(format: "%d:%02d", v / 60, v % 60)
+}
+
+struct RootView: View {
+    @EnvironmentObject var m: WatchModel
+    var body: some View {
+        if !m.configured { SetupView() }
+        else if m.active { LiveTabs() }
+        else { SessionListView() }
+    }
+}
+
+struct SetupView: View {
+    @EnvironmentObject var m: WatchModel
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                Image(systemName: "iphone").font(.title2)
+                Text("Ouvrez Hyrox Coach sur l'iPhone").font(.headline).multilineTextAlignment(.center)
+                Text("Connectez-vous et activez la synchro Santé : la montre reçoit alors votre accès.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Réessayer") { m.askPhone() }
+            }
+        }
+    }
+}
+
+struct SessionListView: View {
+    @EnvironmentObject var m: WatchModel
+    var body: some View {
+        NavigationStack {
+            List {
+                if m.loading && m.sessions.isEmpty { ProgressView() }
+                ForEach(m.sessions) { s in
+                    Button { Task { await m.start(s) } } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.name).font(.headline).lineLimit(2)
+                            HStack(spacing: 4) {
+                                if s.live { Circle().fill(.green).frame(width: 7, height: 7); Text("Chrono ouvert").font(.caption2).foregroundStyle(.green) }
+                                else { Text(s.started ? "En cours" : "À venir").font(.caption2).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                }
+                if !m.loading && m.sessions.isEmpty { Text("Aucune séance aujourd'hui. Créez-la dans l'app, puis ouvrez son chrono.").font(.footnote).foregroundStyle(.secondary) }
+                Button { Task { await m.start(nil) } } label: { Label("Cardio seul", systemImage: "heart") }
+                if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red) }
+            }
+            .navigationTitle("Hyrox")
+            .refreshable { await m.loadSessions() }
+            .task { await m.loadSessions() }
+        }
+    }
+}
+
+struct LiveTabs: View {
+    @EnvironmentObject var m: WatchModel
+    @State private var tab = 1
+    var body: some View {
+        TabView(selection: $tab) {
+            ControlsView().tag(0)
+            LiveScreen().tag(1)
+        }
+        .tabViewStyle(.page)
+    }
+}
+
+struct ControlsView: View {
+    @EnvironmentObject var m: WatchModel
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(m.current?.name ?? "Cardio seul").font(.headline).lineLimit(2).multilineTextAlignment(.center)
+            Button(role: .destructive) { Task { await m.finish() } } label: { Label("Terminer", systemImage: "xmark") }
+                .tint(.red)
+            Text("Enregistré dans Activité (renforcement fonctionnel)").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+    }
+}
+
+/// Écran principal pendant la séance (voir les maquettes : relais, changement, récup)
+struct LiveScreen: View {
+    @EnvironmentObject var m: WatchModel
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            let now = ctx.date.timeIntervalSince1970
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let v = m.view { content(v, now: now) }
+                    else {
+                        Text(m.current == nil ? "Cardio" : "En attente du chrono…").font(.headline)
+                        if m.current != nil { Text("Ouvrez le chrono de la séance sur le téléphone qui pointe.").font(.caption2).foregroundStyle(.secondary) }
+                        hrRow
+                    }
+                    if let e = m.error { Text(e).font(.caption2).foregroundStyle(.orange) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder func content(_ v: WView, now: Double) -> some View {
+        let total = v.t0.map { now - $0 / 1000 } ?? 0
+        let relMine = v.rel != nil && v.rel?.w == m.slot
+        let tint: Color = v.rel != nil ? toneColor(v.rel?.w) : .green
+        HStack {
+            Text(v.title ?? "").font(.system(size: 15, weight: .bold)).foregroundStyle(tint).lineLimit(1)
+            Spacer()
+            if v.t0 != nil { Text(mmss(v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total)).font(.system(size: 15, weight: .semibold).monospacedDigit()) }
+        }
+        if let s = v.sub { Text(s).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+        if let r = v.rel {
+            // Relais en cours : temps du relais / objectif
+            let e = now - r.s / 1000
+            Text(relMine ? "À toi\(r.amt.map { " · " + $0 } ?? "")" : "\(v.name(r.w))\(r.amt.map { " · " + $0 } ?? "")").font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(mmss(e)).font(.system(size: 40, weight: .heavy).monospacedDigit())
+                if let T = r.T, T > 0 { Text("/ " + mmss(T)).font(.footnote).foregroundStyle(.secondary) }
+            }
+            if let T = r.T, T > 0 {
+                let left = T - e
+                if left <= 5 && left > -2 { Text(left > 0 ? "Changement dans \(Int(left.rounded(.up)))" : "Changement !").font(.headline).foregroundStyle(.orange) }
+                ProgressView(value: min(1, max(0, e / T))).tint(tint)
+            }
+        } else if let rest = v.rest, rest / 1000 > now {
+            Text("Récup").font(.caption).foregroundStyle(.green)
+            Text(mmss(rest / 1000 - now)).font(.system(size: 40, weight: .heavy).monospacedDigit())
+        } else if let s0 = v.seg0 {
+            let e = now - s0 / 1000
+            if v.countdown == true, let T = v.segT { Text(mmss(T - e)).font(.system(size: 40, weight: .heavy).monospacedDigit()); Text("restant").font(.caption2).foregroundStyle(.secondary) }
+            else {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(mmss(e)).font(.system(size: 36, weight: .heavy).monospacedDigit())
+                    if let T = v.segT, T > 0 { Text("/ " + mmss(T)).font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
+        }
+        hrRow
+        if let n = v.next { Text(n).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
+        ForEach(v.btn) { b in
+            Button { m.tap(b) } label: {
+                VStack(spacing: 0) {
+                    Text(b.label).font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    if let s = b.sub { Text(s).font(.system(size: 11)).opacity(0.75).lineLimit(1) }
+                }.frame(maxWidth: .infinity)
+            }
+            .tint(toneColor(b.tone))
+            .buttonStyle(.borderedProminent)
+        }
+    }
+
+    var hrRow: some View {
+        HStack(spacing: 6) {
+            Text(m.bpm > 0 ? "\(m.bpm)" : "--").font(.system(size: 30, weight: .heavy).monospacedDigit()).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .primary)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(m.zone > 0 ? "♥ Zone \(m.zone)" : "♥").font(.caption).bold().foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .secondary)
+                if m.zone > 0 { Text(zoneNames[m.zone - 1]).font(.caption2).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(1...5, id: \.self) { z in RoundedRectangle(cornerRadius: 2).fill(z == m.zone ? zoneColors[z - 1] : Color(white: 0.25)).frame(width: 6, height: CGFloat(6 + z * 4)) }
+            }
+        }
+    }
+}
