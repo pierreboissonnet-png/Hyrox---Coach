@@ -19,6 +19,8 @@ import { slotsOf, slotName } from './Teams.jsx'
 import { KeeperPicker } from './Sessions.jsx'
 import { HRZoom } from './HRZoom.jsx'
 import { EffortCard } from './Effort.jsx'
+import { customView } from '../lib/live.js'
+import { useWatchLink, LiveHR } from './Live.jsx'
 
 const inp = { background: 'var(--fill)', borderRadius: 10, padding: '8px 10px', border: '1px solid rgba(120,120,128,.35)', minWidth: 0, width: '100%', textAlign: 'left', fontSize: 16, color: 'var(--ink)', boxSizing: 'border-box' }
 const pct = a => a == null ? '—' : Math.round(a * 100) + ' %'
@@ -334,6 +336,9 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
       lock.current = key; if (!beepsOn(settings)) buzz(); const x = cl(); x.steps[cur].s = prev.window ? prev.s + prev.window * 1000 : prev.e + (prev.rest || 0) * 1000; commit(x)
     }
   }, [now])
+  // Apple Watch : écran publié pour la montre, boutons de la montre appliqués ici, FC en direct
+  const live = useMemo(() => customView(s, who, { stepLabel, exLabel, relaysOf, team: team ? normPlan(team.plan) : null }), [s.data, s.athletes, team])
+  const liveHr = useWatchLink(s, live, d, commit, profile)
   if (!started) return <div className="glass card center">
     <div className="clock num">0:00</div>
     <p className="muted">{steps.length} étape(s) : {[...new Set(steps.map(exLabel))].join(', ')}</p>
@@ -342,6 +347,7 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
   return <>
     <div className="glass card" onPointerDownCapture={unlockAudio}>
       <div className="clock num">{fmt(finished ? customSummary(s).total : t / 1000)}</div>
+      {!finished && <LiveHR s={s} hr={liveHr} who={who} />}
       <div className="progress"><i style={{ width: ((cur < 0 ? steps.length : cur) / steps.length * 100) + '%' }} /></div>
       {st ? <>
         {st.grp && <div className="badge accent" style={{ marginBottom: 4 }}>{st.grp.label}{st.auto || st.autoStart ? ' · enchaînement automatique' : ''}</div>}

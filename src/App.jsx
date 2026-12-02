@@ -21,6 +21,7 @@ import { StretchPage } from './pages/Body.jsx'
 import { Program } from './pages/Plan.jsx'
 import { LevelPage } from './pages/Level.jsx'
 import { logError, bugCtx, bugShot } from './lib/bugs.js'
+import { isNative, setupNativeHealth } from './lib/native.js'
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -158,6 +159,8 @@ export default function App() {
     setData(d => ({ ...d, ...out, loaded: true }))
   }, [])
   useEffect(() => { if (user && profile) reload().catch(e => logError(e.message)) }, [user && user.id, !!profile])
+  // App iPhone : synchro Santé automatique (le module natif prend ensuite le relais, même app fermée)
+  useEffect(() => { if (isNative() && profile && profile.consent_health) setupNativeHealth(profile).then(r => r && r.status === 200 && reload(['sessions'])).catch(e => logError('santé native : ' + e.message)) }, [profile && profile.id, profile && profile.consent_health])
 
   if (!configured && !isDemo()) return <SetupPage />
   if (user === undefined) return <div className="auth"><img className="logo" src="/icon.svg" alt="" /></div>

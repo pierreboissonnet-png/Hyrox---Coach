@@ -1,0 +1,99 @@
+// Séance en direct avec l'Apple Watch (et la Live Activity de l'iPhone).
+// Le téléphone qui affiche le chrono publie « l'écran montre » (live_view) : titre, minuteurs, boutons.
+// La montre l'affiche et renvoie les boutons touchés (live_taps) ; le chrono les applique avec l'heure du tap.
+// La FC de chaque athlète arrive dans live_hr (toutes les 3 s) et s'affiche avec sa zone.
+import { SEGS, STATION, planRelays, relayObjective, fmtU } from './hyrox.js'
+import { nextIdx, segStart, relObj } from './session.js'
+
+const other = w => w === 'A' ? 'B' : 'A'
+
+/**
+ * Écran montre d'une séance Hyrox (même logique que les boutons du chrono).
+ * Renvoie { view, run } : view est envoyé à la montre, run[id](d, tRel) applique un bouton.
+ */
+export function hyroxView(s, d, plan, who, duo, actions) {
+  const names = { A: who('A') || 'A', B: duo ? who('B') || 'B' : null }
+  const base = { v: 1, names, t0: d.startedAt || null }
+  const run = {}
+  const btn = (id, label, tone, sub, fn) => { run[id] = fn; return { id, label, tone, sub: sub || null } }
+  if (d.startedAt == null) return { view: { ...base, k: 'start', title: 'Prêt', sub: 'Simulation Hyrox', btn: [btn('start', 'Départ', 'green', null, (x, t, abs) => actions.start(x, abs))] }, run }
+  const i = nextIdx(d)
+  if (i < 0) return { view: { ...base, k: 'done', title: 'Terminé', sub: null, done: true, end: d.startedAt + d.cp[d.cp.length - 1], btn: [] }, run }
+  const g = SEGS[i], st = g.type === 'st' ? g : g.type === 'rox' && g.dir === 'in' ? SEGS[i + 1] : null
+  const rels = st ? d.relays[st.id] || [] : []
+  const open = rels.length && rels[rels.length - 1].e == null ? rels[rels.length - 1] : null
+  const pr = st ? planRelays(plan, st.id) : []
+  const nextPlanned = pr[rels.length] || null
+  const nm = w => names[w] || w
+  const k = i + ':' + rels.length + ':' + (open ? 1 : 0)
+  const B = []
+  if (g.type === 'run') B.push(btn('end', 'Fin course ' + (g.k + 1), 'plain', '→ Rox', x => actions.endSegment(x, null)))
+  else if (g.type === 'rox' && g.dir === 'out') B.push(btn('end', 'Départ course ' + (g.k + 2), 'plain', 'fin du Rox', null))
+  else if (g.type === 'rox' && !duo) B.push(btn('end', 'Début ' + STATION[st.id].label, 'plain', null, null))
+  else if (g.type === 'rox') { const f = (pr[0] && pr[0].w) || 'A'; [f, other(f)].forEach(w => B.push(btn('rox:' + w, 'Départ ' + nm(w), w, w === f ? 'prévu' : 'hors plan', null))) }
+  else if (!duo) B.push(btn('end', 'Fin ' + STATION[st.id].label, 'red', '→ Rox', null))
+  else if (open) {
+    const w2 = other(open.w)
+    B.push(btn('swap:' + w2, 'Relais → ' + nm(w2), w2, nextPlanned ? (nextPlanned.w === w2 ? 'prévu ' + nextPlanned.label : 'hors plan') : 'au-delà du plan', null))
+    B.push(btn('exit', 'Sortie atelier', 'red', null, null))
+    B.push(btn('stop', 'Pause relais', 'plain', null, null))
+  } else { const f = (nextPlanned && nextPlanned.w) || 'A'; [f, other(f)].forEach(w => B.push(btn('rel:' + w, 'Départ ' + nm(w), w, w === f && nextPlanned ? nextPlanned.label : null, null))); B.push(btn('exit', 'Sortie atelier', 'red', null, null)) }
+  // Actions (toutes reçoivent la copie des données et le temps relatif au départ)
+  for (const id of Object.keys(run)) {
+    const [a, w] = id.split(':')
+    run[id] = a === 'end' ? (x, t) => actions.endSegment(x, t) : a === 'rox' ? (x, t) => actions.roxStart(x, t, w, plan) : a === 'rel' ? (x, t) => actions.startRelay(x, t, w, plan)
+      : a === 'swap' ? (x, t) => actions.swapRelay(x, t, w, plan) : a === 'exit' ? (x, t) => actions.exitStation(x, t) : a === 'stop' ? (x, t) => actions.stopRelay(x, t) : run[id]
+  }
+  const u = st ? (plan.strat[st.id] || {}).u : null
+  const relInfo = open ? { w: open.w, s: d.startedAt + open.s, T: relObj(d, plan, st.id, rels.length - 1, open) || null, amt: open.a != null ? fmtU(open.a, u) + ' → ' + fmtU(open.b, u) : null } : null
+  const nx = open ? pr[rels.length] : null
+  return { view: { ...base, k, title: g.label, sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
+    seg0: d.startedAt + segStart(d, i), segT: plan.obj[g.id] || null, rel: relInfo,
+    next: nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
+    btn: B }, run }
+}
+
+/** Écran montre d'une séance spécifique (étapes) : départ, relais, terminé, récupération */
+export function customView(s, who, { stepLabel, exLabel, relaysOf, team }) {
+  const d = s.data, steps = d.steps || [], duo = !!(s.athletes && s.athletes.B)
+  const names = { A: who('A') || 'A', B: duo ? who('B') || 'B' : null }
+  const base = { v: 1, names, t0: d.startedAt || null }
+  const run = {}
+  const btn = (id, label, tone, sub, fn) => { run[id] = fn; return { id, label, tone, sub: sub || null } }
+  if (d.startedAt == null) return { view: { ...base, k: 'start', title: 'Prêt', sub: steps.length + ' étape(s)', btn: [btn('start', 'Départ', 'green', null, (x, t, abs) => ({ ...x, startedAt: abs }))] }, run }
+  const cur = steps.findIndex(x => x.e == null)
+  if (cur < 0) return { view: { ...base, k: 'done', title: 'Terminé', done: true, end: d.startedAt + Math.max(0, ...steps.map(x => x.e || 0)), btn: [] }, run }
+  const st = steps[cur], prev = cur > 0 ? steps[cur - 1] : null
+  const relayable = duo && st.w === 'AB' && !st.auto && !st.window && !st.hold
+  const open = st.relays && st.relays.length && st.relays[st.relays.length - 1].e == null ? st.relays[st.relays.length - 1] : null
+  const plan = relaysOf(st.ex)
+  const k = cur + ':' + (st.s == null ? 's' : 'e') + ':' + ((st.relays || []).length)
+  const B = []
+  const set = f => (x, t) => { x = JSON.parse(JSON.stringify(x)); f(x.steps[cur], t); return x }
+  let rest = null
+  if (st.s == null) {
+    if (prev && prev.e != null && (prev.window || prev.rest)) rest = prev.window ? d.startedAt + prev.s + prev.window * 1000 : d.startedAt + prev.e + prev.rest * 1000
+    if (relayable) { const f = (plan[0] || {}).w || 'A'; [f, other(f)].forEach(w => B.push(btn('go:' + w, 'Départ ' + names[w], w, null, set((x, t) => { x.s = t; x.relays = [{ w, s: t, e: null }] })))) }
+    else B.push(btn('go', 'Démarrer', 'green', exLabel(st), set((x, t) => { x.s = t })))
+  } else if (open) {
+    const w2 = other(open.w), n = st.relays.length, nx = plan[n]
+    B.push(btn('swap:' + w2, 'Relais → ' + names[w2], w2, nx ? (nx.w === w2 ? 'prévu ' + nx.label : 'hors plan') : null, set((x, t) => { const rs = x.relays; rs[rs.length - 1].e = t; rs.push({ w: w2, s: t, e: null }) })))
+    B.push(btn('fin', 'Terminé', 'red', null, set((x, t) => { const rs = x.relays; rs[rs.length - 1].e = t; x.e = t })))
+  } else if (!(st.auto && st.target && st.target.time)) B.push(btn('fin', 'Terminé', 'red', null, set((x, t) => { x.e = t })))
+  const T = open && team && STATION[st.ex] ? relayObjective(team, st.ex, st.relays.length - 1, open.w) : null
+  return { view: { ...base, k, title: stepLabel(st), sub: (duo ? (st.w === 'AB' ? 'Les deux' : names[st.w]) + ' · ' : '') + 'étape ' + (cur + 1) + '/' + steps.length,
+    seg0: st.s != null ? d.startedAt + st.s : null, segT: (st.target && st.target.time) || null, countdown: !!(st.auto && st.target && st.target.time),
+    rel: open ? { w: open.w, s: d.startedAt + open.s, T: T || null } : null, rest,
+    next: steps[cur + 1] ? 'Ensuite : ' + stepLabel(steps[cur + 1]) : null, btn: B }, run }
+}
+
+/** Applique un tap de la montre « k|id » s'il correspond encore à l'écran courant */
+export function applyTap(cur, d, action, atMs) {
+  const [k, id] = String(action).split('|')
+  if (!cur || k !== cur.view.k || !cur.run[id]) return null
+  const t = d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0
+  return cur.run[id](d, t, atMs)
+}
+
+export const ZONE_COLORS = ['#8e8e93', '#0a84ff', '#30d158', '#ff9f0a', '#ff453a']
+export const ZONE_LABELS = ['Récup', 'Endurance', 'Tempo', 'Seuil', 'Max']

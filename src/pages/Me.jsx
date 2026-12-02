@@ -18,6 +18,7 @@ import { upcoming, plansOf, activeTeams, RACE_TYPE, mainRace } from './common.js
 import { slotsOf } from './Teams.jsx'
 import { Pains } from './Body.jsx'
 import { ShortcutGuide } from './SyncGuide.jsx'
+import { isNative, nativeHealthStatus, setupNativeHealth, nativeHealthSyncNow, watchStatus } from '../lib/native.js'
 
 export function Me() {
   const { profile, races } = useApp()
@@ -582,8 +583,39 @@ export function Import() {
 const b64url = a => btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 async function sha256hex(s) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); return [...h].map(x => x.toString(16).padStart(2, '0')).join('') }
 
+/** App iPhone : la synchro est faite par l'app elle-même (plus de Raccourci) */
+function NativeHealthCard() {
+  const { profile, reload } = useApp(), toast = useToast()
+  const st = useLoad(() => nativeHealthStatus(), [])
+  const [busy, setBusy] = useState(false)
+  async function go(force) {
+    setBusy(true)
+    try { const r = force ? await setupNativeHealth(profile, { force: true }) : await nativeHealthSyncNow(); st.reload(); reload(['sessions'])
+      toast(r && r.status === 200 ? 'Santé synchronisée' + (r.result && r.result.nights ? ' · ' + r.result.nights + ' nuit(s)' : '') + (r.result && r.result.sessions && r.result.sessions.length ? ' · cardio de ' + r.result.sessions.length + ' séance(s)' : '') : 'Synchro : ' + JSON.stringify(r && (r.result || r.skipped) || r).slice(0, 120)) }
+    catch (e) { toast(e.message) } finally { setBusy(false) }
+  }
+  const s = st.data
+  return <div className="glass card" style={{ borderLeft: '4px solid var(--good, #30d158)' }}>
+    <b>Synchronisation automatique par l’app iPhone</b>
+    <div className="small muted" style={{ margin: '4px 0 10px' }}>{!s ? 'Lecture de l’état…' : !s.available ? 'Santé n’est pas disponible sur cet appareil.' : s.configured ? 'Active : l’app envoie ce que Santé reçoit à chaque ouverture, et en arrière-plan environ une fois par heure. Aucun raccourci à installer.' + (s.lastSync ? ' Dernière synchro : ' + new Date(s.lastSync).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + '.' : '') : 'Pas encore activée.'}</div>
+    <div className="row-gap"><button className="btn small" disabled={busy || !s || !s.available} onClick={() => go(!s.configured)}>{busy ? 'Synchro…' : s && s.configured ? 'Synchroniser maintenant' : 'Activer'}</button>
+      {s && s.configured && <button className="btn glass small" disabled={busy} onClick={() => go(true)}>Revoir les autorisations</button>}</div>
+    <p className="tiny muted" style={{ margin: '8px 0 0' }}>Pour choisir ce que l’app peut lire : Réglages de l’iPhone › Santé › Accès aux données › Hyrox Coach.</p>
+    <WatchLine />
+  </div>
+}
+/** Apple Watch : appairée, app installée, accès transmis */
+function WatchLine() {
+  const w = useLoad(() => watchStatus(), [])
+  const x = w.data
+  if (!x || !x.supported || !x.paired) return null
+  return <div className="small" style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line, rgba(0,0,0,.08))' }}>
+    <b>Apple Watch</b> · {!x.installed ? 'installez « Hyrox Coach » depuis l’app Watch de l’iPhone (section Disponibles).' : x.configured ? 'prête : ouvrez Hyrox sur la montre, choisissez la séance, puis pointez les relais et suivez votre FC.' : 'activez d’abord la synchro Santé ci-dessus : la montre reçoit alors votre accès.'}
+  </div>
+}
 export function HealthSync() {
   const { profile } = useApp(), toast = useToast()
+  if (isNative()) return <Page back="#/moi/reglages" title="Synchro Santé" subtitle="Vos données de l’app Santé, envoyées automatiquement par l’app iPhone."><NativeHealthCard /></Page>
   const toks = useLoad(() => api.health.tokens(), [])
   const [fresh, setFresh] = useState(null), [label, setLabel] = useState('iPhone'), [test, setTest] = useState('')
   const [how, setHow] = useState('raccourci')

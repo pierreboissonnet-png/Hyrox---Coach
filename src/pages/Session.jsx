@@ -14,6 +14,9 @@ import { QuickSheet } from './Activity.jsx'
 import { CustomChrono, CustomResults, CustomStats, hrBySteps } from './Custom.jsx'
 import { StretchSuggest } from './Body.jsx'
 import { localCoach } from '../lib/coachLocal.js'
+import { hyroxView } from '../lib/live.js'
+import { appleAI, appleAIWrite } from '../lib/native.js'
+import { useWatchLink, LiveHR } from './Live.jsx'
 import { readHRFile, series, zonesOf, ZONE_NAMES, seriesFromSamples } from '../lib/hr.js'
 import { KIND, plansOf, profileOf, nameOf, isKeeperOnly, isAthlete, athleteNames } from './common.js'
 import { KeeperPicker } from './Sessions.jsx'
@@ -154,6 +157,9 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
   const now = useNow(started && !done)
   const t = started ? now - d.startedAt : 0
   const autoAsked = useRef(false)
+  // Apple Watch : écran publié pour la montre, boutons de la montre appliqués ici, FC en direct
+  const live = useMemo(() => hyroxView(s, d, plan, who, duo, actions), [s.data, plan, duo, s.athletes])
+  const liveHr = useWatchLink(s, live, d, commit, profile)
   useEffect(() => {
     if (done && started && coachAllowed(profile) && isAthlete(s, profile.id) && !autoAsked.current) {
       autoAsked.current = true
@@ -205,6 +211,7 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
     <div className="glass card">
       <div className="clock num">{fmt(t / 1000)}</div>
       <div className={'center num small ' + tone(ahead)}>{fd(ahead)} sur l’objectif</div>
+      <LiveHR s={s} hr={liveHr} who={nm} />
       <div className="progress"><i style={{ width: (i / N * 100) + '%' }} /></div>
       <div className="cur">{g.label}{g.sub ? ' · ' + g.sub : ''}</div>
       <div className="cur-sub num">{fmt(segT, true)} / {fmt(objSeg)}{open ? ` · ${nm(open.w)} : ${fmt(relT)}${ro ? ' / ' + fmt(ro) : ''}${open.a != null ? ' (' + fmtU(open.a, plan.strat[st.id].u) + '→' + fmtU(open.b, plan.strat[st.id].u) + ')' : ''}` : ''}</div>
@@ -590,7 +597,31 @@ export async function coachPayload(s, d, plan, who, me, opts = {}) {
 }
 /** Coach local : aucun envoi de données, donc pas d'accord IA requis */
 export const coachAllowed = p => COACH_MODE === 'local' || !!(p && p.consent_ai)
+// Apple Intelligence : le modèle de l'iPhone réécrit l'analyse chiffrée du coach intégré en conseils de coach.
+const AI_INSTR = `Tu es un coach Hyrox expérimenté et bienveillant. Tu reçois l'analyse chiffrée d'une séance, calculée par l'application.
+Rédige en français un retour de coach clair et concret, en Markdown simple : « ## En bref » (2 phrases), « ## Ce qui a marché » (2 ou 3 puces), « ## À travailler » (3 puces chiffrées), « ## Prochaine séance » (2 ou 3 puces).
+N'invente aucun chiffre : utilise seulement ceux de l'analyse. Tutoie l'athlète. 250 mots au maximum.`
+async function localContent(s, plan, who, me, opt) {
+  let rows = []; try { rows = await api.hr.list(s.id) } catch {}
+  const slots = hasB(s) ? ['A', 'B'] : ['A'], hrBy = {}
+  let hrSteps = {}, profs = []
+  try { profs = await api.profiles.many(slots.map(w => s.athletes[w]).filter(Boolean)) } catch {}
+  slots.forEach(w => { const r = rows.find(x => x.user_id === s.athletes[w]); if (!r) return
+    if (isCustom(s)) { if (s.athletes[w] === me.id) hrSteps = hrBySteps(s, r) }
+    else hrBy[w] = hrBySegment(s, r, profs.find(p => p.id === s.athletes[w]) || null) })
+  return localCoach(s, plan, who, { hrBy, hrSteps, ...opt })
+}
 export async function askCoach(s, d, plan, who, me, opt = {}) {
+  // 1. Apple Intelligence si l'iPhone le permet (analyse faite sur l'appareil, rien n'est envoyé)
+  const ai = await appleAI()
+  if (ai && ai.available) {
+    try {
+      const facts = await localContent(s, plan, who, me, opt)
+      const txt = await appleAIWrite(AI_INSTR, facts.slice(0, 5000))
+      if (txt && txt.trim().length > 80) return api.coach.save({ session_id: s.id, scope: opt.scope || 'session', station: opt.station || null, content: txt.trim() + '\n\n## Détail chiffré\n' + facts, model: 'Apple Intelligence (sur l’iPhone)' })
+    } catch (e) { logError('Apple Intelligence : ' + e.message) }
+  }
+  // 2. Sinon, le coach habituel
   if (COACH_MODE === 'local') {   // gratuit : analyse rédigée par l'application elle-même
     let rows = []; try { rows = await api.hr.list(s.id) } catch {}
     const slots = hasB(s) ? ['A', 'B'] : ['A'], hrBy = {}
@@ -618,6 +649,7 @@ export function md(text) {
 function Coach({ s, d, plan, who }) {
   const { profile } = useApp(), toast = useToast()
   const list = useLoad(() => api.coach.list(s.id), [s.id])
+  const ai = useLoad(() => appleAI(), [])
   const [busy, setBusy] = useState(false)
   async function ask() {
     setBusy(true)
@@ -629,7 +661,8 @@ function Coach({ s, d, plan, who }) {
     try { await navigator.clipboard.writeText(text); toast('Copié : collez-le dans l’app Claude') } catch { toast('Copie impossible') }
   }
   return <>
-    {COACH_MODE === 'local' && <p className="note" style={{ marginTop: 0 }}>Coach intégré (gratuit) : l’analyse est rédigée par l’application, sans service payant ni envoi de données. Pour un avis plus fin, « Copier pour Claude » prépare la séance à coller dans votre app Claude.</p>}
+    {ai.data && ai.data.available && <p className="note" style={{ marginTop: 0 }}><b>Apple Intelligence</b> rédige l’analyse sur votre iPhone, sans envoyer vos données. Le coach intégré prend le relais si elle n’est pas disponible.</p>}
+    {COACH_MODE === 'local' && !(ai.data && ai.data.available) && <p className="note" style={{ marginTop: 0 }}>Coach intégré (gratuit) : l’analyse est rédigée par l’application, sans service payant ni envoi de données. Pour un avis plus fin, « Copier pour Claude » prépare la séance à coller dans votre app Claude.</p>}
     {!coachAllowed(profile) ? <div className="glass card"><h3>Coach IA désactivé</h3><p className="muted small">Activez « Coach IA » dans votre avatar (en haut à droite) › Réglages pour recevoir l’analyse de Claude à la fin de chaque séance.</p><a className="btn small" href="#/moi/reglages">Réglages</a></div>
       : <button className="btn block" onClick={ask} disabled={busy || (!isCustom(s) && !d.cp.some(v => v != null))}><Icon name="spark" size={18} />{busy ? 'Analyse en cours…' : list.data && list.data.length ? 'Relancer l’analyse' : 'Analyser la séance'}</button>}
     <DeepRequest s={s} d={d} plan={plan} who={who} hasFirst={!!(list.data && list.data.some(c => !c.request_id))} onDone={list.reload} />

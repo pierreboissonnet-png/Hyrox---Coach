@@ -123,6 +123,7 @@ export const demoApi = {
     remove(id) { const d = D(); d.sessions = d.sessions.filter(x => x.id !== id); d.hr_series = d.hr_series.filter(x => x.session_id !== id); commit(); return wait(null) },
     subscribe() { return () => {} },
   },
+  live: { publish: () => wait(null), hr: () => wait([]), pendingTaps: () => wait([]), claim: () => wait(null), subscribe() { return () => {} } },
   hr: {
     list: sid => wait(D().hr_series.filter(h => h.session_id === sid)),
     listMany: ids => wait(D().hr_series.filter(h => ids.includes(h.session_id))),

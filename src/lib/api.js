@@ -59,6 +59,21 @@ const supaApi = {
       return () => sb.removeChannel(ch)
     },
   },
+  // Séance en direct avec l'Apple Watch (tables du script supabase/montre-live.sql)
+  live: {
+    publish: async (sid, view) => ok(await sb.from('live_view').upsert({ session_id: sid, view, updated_at: new Date().toISOString() })),
+    hr: async sid => ok(await sb.from('live_hr').select('user_id,bpm,zone,at').eq('session_id', sid)),
+    pendingTaps: async sid => ok(await sb.from('live_taps').select('*').eq('session_id', sid).is('done_by', null).gte('created_at', new Date(Date.now() - 60e3).toISOString()).order('id')),
+    /** Réserve un tap avant de l'appliquer : un seul téléphone l'applique (null si déjà pris) */
+    async claim(id, uid) { const r = ok(await sb.from('live_taps').update({ done_by: uid }).eq('id', id).is('done_by', null).select('id')); return r && r.length ? r[0] : null },
+    subscribe(sid, onTap, onHr) {
+      const ch = sb.channel('live-' + sid)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'live_taps', filter: 'session_id=eq.' + sid }, p => onTap(p.new))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'live_hr', filter: 'session_id=eq.' + sid }, p => p.new && p.new.user_id && onHr(p.new))
+        .subscribe()
+      return () => sb.removeChannel(ch)
+    },
+  },
   hr: {
     list: async sid => ok(await sb.from('hr_series').select('*').eq('session_id', sid)),
     listMany: async ids => ids.length ? ok(await sb.from('hr_series').select('session_id,user_id,t,bpm,offset_s').in('session_id', ids)) : [],

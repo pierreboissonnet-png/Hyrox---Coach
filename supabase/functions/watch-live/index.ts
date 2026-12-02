@@ -1,0 +1,87 @@
+// Fonction « watch-live » : lien entre l'Apple Watch (ou l'app iPhone) et la séance en cours.
+// Authentification : le jeton personnel de l'app iPhone (en-tête « x-sync-token »), comme health-sync.
+// À déployer SANS vérification JWT : supabase functions deploy watch-live --no-verify-jwt
+//
+// op « sessions » : séances du jour où l'utilisateur est athlète (pour les choisir sur la montre)
+// op « tick »     : FC du moment + boutons touchés sur la montre ; renvoie l'écran à afficher (live_view)
+// op « end »      : fin de séance sur la montre (efface la FC en direct)
+import { createClient } from 'npm:@supabase/supabase-js@2'
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sync-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+async function sha(s: string) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); return [...h].map(x => x.toString(16).padStart(2, '0')).join('') }
+
+// Mêmes zones que l'app (src/lib/hr.js) : FC de début des zones 2 à 5
+function zonesOf(p: any) {
+  const z = p && p.hr_zones
+  if (z && z.length === 5 && z[1] > 0) return z
+  const m = (p && p.hr_max) || (p && p.birth_year ? Math.round(208 - 0.7 * (new Date().getFullYear() - p.birth_year)) : 190)
+  return [0, Math.round(m * 0.69), Math.round(m * 0.76), Math.round(m * 0.83), Math.round(m * 0.9)]
+}
+const zoneOf = (z: number[], v: number) => { let k = 1; for (let i = 1; i < 5; i++) if (v >= z[i]) k = i + 1; return k }
+const slotOf = (s: any, uid: string) => s.athletes && s.athletes.A === uid ? 'A' : s.athletes && s.athletes.B === uid ? 'B' : null
+function finished(d: any) {
+  if (!d) return false
+  if (d.format === 'custom') return d.startedAt != null && (d.steps || []).length > 0 && (d.steps || []).every((x: any) => x.e != null)
+  return Array.isArray(d.cp) && d.cp.length > 0 && d.cp[d.cp.length - 1] != null
+}
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  if (req.method !== 'POST') return json({ error: 'POST attendu' }, 405)
+  let body: any
+  try { body = await req.json() } catch { return json({ error: 'JSON invalide' }, 400) }
+  const raw = String(req.headers.get('x-sync-token') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || '').trim()
+  if (!raw || raw.length < 20) return json({ error: 'Jeton manquant' }, 401)
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const { data: tok } = await db.from('health_tokens').select('id,user_id').eq('token_hash', await sha(raw)).maybeSingle()
+  if (!tok) return json({ error: 'Jeton inconnu ou révoqué' }, 401)
+  const uid = tok.user_id
+  const { data: prof } = await db.from('profiles').select('display_name,consent_health,hr_zones,hr_max,birth_year').eq('id', uid).single()
+  if (!prof || !prof.consent_health) return json({ error: "Activez « Données de santé » dans l'app" }, 403)
+  const zones = zonesOf(prof)
+  const op = body.op || 'tick'
+
+  if (op === 'sessions') {
+    const from = new Date(Date.now() - 36 * 3600e3).toISOString().slice(0, 10), to = new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10)
+    const { data: list, error } = await db.from('sessions').select('id,name,kind,session_date,data,athletes,owner,updated_at')
+      .or(`owner.eq.${uid},athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte('session_date', from).lte('session_date', to).order('updated_at', { ascending: false }).limit(20)
+    if (error) return json({ error: error.message }, 500)
+    const open = (list || []).filter(s => !finished(s.data))
+    const { data: views } = open.length ? await db.from('live_view').select('session_id,updated_at').in('session_id', open.map(s => s.id)) : { data: [] }
+    const recent = new Set((views || []).filter(v => Date.now() - Date.parse(v.updated_at) < 15 * 60e3).map(v => v.session_id))
+    return json({ me: prof.display_name, zones, sessions: open.map(s => ({ id: s.id, name: s.name, date: s.session_date, started: s.data && s.data.startedAt != null, live: recent.has(s.id), slot: slotOf(s, uid) })).sort((a, b) => Number(b.live) - Number(a.live)) })
+  }
+
+  const sid = String(body.session_id || '')
+  if (!/^[0-9a-f-]{36}$/.test(sid)) return json({ error: 'Séance manquante' }, 400)
+  const { data: s } = await db.from('sessions').select('id,athletes,owner,timekeeper,data').eq('id', sid).maybeSingle()
+  if (!s) return json({ error: 'Séance introuvable' }, 404)
+  if (!slotOf(s, uid) && s.owner !== uid && s.timekeeper !== uid) return json({ error: "Vous n'êtes pas dans cette séance" }, 403)
+
+  if (op === 'end') { await db.from('live_hr').delete().eq('session_id', sid).eq('user_id', uid); return json({ ok: true }) }
+
+  const bpm = Math.round(Number(body.bpm) || 0)
+  if (bpm >= 30 && bpm <= 240) await db.from('live_hr').upsert({ session_id: sid, user_id: uid, bpm, zone: zoneOf(zones, bpm), at: new Date().toISOString() })
+  const taps = Array.isArray(body.taps) ? body.taps.slice(0, 20) : []
+  const rows = taps.filter((t: any) => t && typeof t.a === 'string' && t.a.length < 80 && Number(t.at) > 1.6e12).map((t: any) => ({ session_id: sid, user_id: uid, action: t.a, at_ms: Math.round(Number(t.at)) }))
+  if (rows.length) { const { error } = await db.from('live_taps').insert(rows); if (error) return json({ error: error.message }, 500) }
+  // FC seconde par seconde (lot envoyé par la montre) → cardio de la séance (hr_series), fusionné avec ce qui est déjà reçu
+  let hrOk: number | null = null
+  const pts = Array.isArray(body.hr) ? body.hr.filter((p: any) => Array.isArray(p) && Number(p[0]) > 1.6e12 && Number(p[1]) >= 30 && Number(p[1]) <= 240) : []
+  const st = s.data && s.data.startedAt
+  if (pts.length && st && slotOf(s, uid)) {
+    const { data: cur } = await db.from('hr_series').select('t,bpm,source').eq('session_id', sid).eq('user_id', uid).maybeSingle()
+    const src = String((cur && cur.source) || '')
+    if (!cur || src.startsWith('Montre') || src.startsWith('Santé (auto)')) {
+      const m = new Map<number, number>()
+      if (cur && src.startsWith('Montre')) cur.t.forEach((x: number, i: number) => m.set(x, cur.bpm[i]))
+      for (const [ms, b] of pts) { const k = Math.round((Number(ms) - st) / 1000); if (k >= -60 && k < 6 * 3600) m.set(k, Math.round(Number(b))) }
+      const t = [...m.keys()].sort((a, b) => a - b)
+      if (t.length) await db.from('hr_series').upsert({ session_id: sid, user_id: uid, t, bpm: t.map(k => m.get(k)), source: 'Montre (direct)', offset_s: 0, updated_at: new Date().toISOString() })
+    }
+    hrOk = Math.max(...pts.map((p: any) => Number(p[0])))
+  }
+  const { data: v } = await db.from('live_view').select('view,updated_at').eq('session_id', sid).maybeSingle()
+  return json({ slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st || null })
+})

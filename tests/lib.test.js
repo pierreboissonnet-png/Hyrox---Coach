@@ -267,3 +267,32 @@ test('niveau : le 1er relais compte, et les séances récentes pèsent plus', as
   const two = athleteStats('u', [mk('2026-12-01', 40), mk('2026-09-01', 60)], {})
   assert.ok(two.st.push < 90, 'la séance de septembre pèse peu : ' + two.st.push)
 })
+
+test('montre : écran Hyrox et taps appliqués avec l’heure du tap', async () => {
+  const { hyroxView, applyTap, customView } = await import('../src/lib/live.js')
+  const { normPlan } = await import('../src/lib/hyrox.js')
+  const plan = normPlan(defaultPlan()), who = w => (w === 'A' ? 'Pierre' : 'Laurent')
+  let d = emptyData(1)
+  let cur = hyroxView({}, d, plan, who, true, actions)
+  assert.equal(cur.view.k, 'start')
+  d = applyTap(cur, d, 'start|start', 1_700_000_000_000)
+  assert.equal(d.startedAt, 1_700_000_000_000)
+  cur = hyroxView({}, d, plan, who, true, actions)
+  assert.equal(cur.view.btn[0].id, 'end')
+  // tap obsolète (autre écran) : ignoré
+  assert.equal(applyTap(cur, d, 'xx|end', d.startedAt + 1000), null)
+  d = applyTap(cur, d, cur.view.k + '|end', d.startedAt + 240_000)
+  assert.equal(d.cp[0], 240_000)
+  cur = hyroxView({}, d, plan, who, true, actions)      // Rox vers le SkiErg : départ de l'un des deux
+  const b = cur.view.btn.find(x => x.id.startsWith('rox:'))
+  d = applyTap(cur, d, cur.view.k + '|' + b.id, d.startedAt + 260_000)
+  cur = hyroxView({}, d, plan, who, true, actions)
+  assert.ok(cur.view.rel && cur.view.rel.s === d.startedAt + 260_000)
+  assert.ok(cur.view.btn.some(x => x.id.startsWith('swap:')))
+  // séance spécifique
+  const s = { athletes: { A: 'a', B: null }, data: { format: 'custom', startedAt: 1_700_000_000_000, steps: [{ ex: 'ski', w: 'A', target: { meters: 500 }, s: null, e: null }] } }
+  const cv = customView(s, who, { stepLabel: () => 'SkiErg', exLabel: () => 'SkiErg', relaysOf: () => [], team: null })
+  assert.equal(cv.view.btn[0].id, 'go')
+  const nd = applyTap(cv, s.data, cv.view.k + '|go', s.data.startedAt + 5000)
+  assert.equal(nd.steps[0].s, 5000)
+})

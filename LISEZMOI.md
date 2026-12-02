@@ -27,6 +27,7 @@ Sans configuration, l'application s'ouvre en **mode démo** (données fictives g
 | `supabase/functions/coach-api` | 2e temps du coach : Claude lit les demandes d'analyse approfondie et y répond |
 | `outils/coach.mjs` | traitement des demandes d'analyse depuis un terminal ou par Claude |
 | `supabase/functions/bugs-api` | accès de service aux signalements (pour que Claude les lise et mette à jour leur suivi) |
+| `supabase/functions/watch-live` | Apple Watch en direct : FC toutes les 3 s, boutons de relais, écran du chrono (voir `ios/LISEZMOI-IPHONE.md`, à déployer sans vérification JWT, avec le script `supabase/montre-live.sql`) |
 | `outils/bugs.mjs` | lecture et suivi des signalements depuis un terminal |
 | `tests/` | tests des calculs (`npm test`) |
 | `netlify.toml` | configuration Netlify |
