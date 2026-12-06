@@ -296,3 +296,21 @@ test('montre : écran Hyrox et taps appliqués avec l’heure du tap', async () 
   const nd = applyTap(cv, s.data, cv.view.k + '|go', s.data.startedAt + 5000)
   assert.equal(nd.steps[0].s, 5000)
 })
+
+test('D+ : km-effort, allure équivalente et dépense', async () => {
+  const { kmEffort, paceOf, kcalFromMET } = await import('../src/lib/custom.js')
+  assert.equal(kmEffort('run', 10, 300), 13)
+  assert.equal(kmEffort('bike', 40, 1000), 50)
+  const st = { ex: 'run', done: { time: 3600, meters: 10000, dplus: 200 } }
+  const p = paceOf(st); assert.equal(p.v, 360); assert.equal(Math.round(p.flat), 300)
+  assert.ok(kcalFromMET([st], { weight_kg: 60 }) > kcalFromMET([{ ex: 'run', done: { time: 3600, meters: 10000 } }], { weight_kg: 60 }))
+})
+
+test('séance hors statistiques et course avec D+ dans les estimations', async () => {
+  const { athleteStats } = await import('../src/lib/analyze.js')
+  const run = (id, sec, dplus, noStats) => ({ id, session_date: '2026-12-01', athletes: { A: 'u', B: null }, data: { format: 'custom', quick: true, startedAt: 0, ...(noStats ? { noStats: true } : {}), steps: [{ ex: 'run', w: 'A', target: {}, s: 0, e: sec * 1000, done: { time: sec, meters: 10000, ...(dplus ? { dplus } : {}) } }] } })
+  const a = athleteStats('u', [run('a', 3000)], {}).pace
+  assert.equal(Math.round(athleteStats('u', [run('a', 3000), run('b', 4200, 0, true)], {}).pace), Math.round(a))
+  // 10 km en 1 h avec 200 m de D+ : allure équivalente plat 5:00/km, pas 6:00
+  assert.equal(Math.round(athleteStats('u', [run('c', 3600, 200)], {}).pace), 300)
+})

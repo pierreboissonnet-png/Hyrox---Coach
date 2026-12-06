@@ -165,7 +165,7 @@ export function drillResults(sessions, uid, st) {
   const D = DRILLS[st]; if (!D) return []
   const full = { ski: 1000, push: 50, pull: 50, burp: 80, row: 1000, farm: 200, lunge: 100, wb: 100, run: 1000 }[st]
   const out = []
-  sessions.filter(s => isCustom(s) && !isPlanned(s) && s.athletes && (s.athletes.A === uid || s.athletes.B === uid)).forEach(s => {
+  sessions.filter(s => isCustom(s) && !isPlanned(s) && !(s.data && s.data.noStats) && s.athletes && (s.athletes.A === uid || s.athletes.B === uid)).forEach(s => {
     const slot = s.athletes.A === uid ? 'A' : 'B'
     let tour = 0
     ;(s.data.steps || []).forEach(x => {

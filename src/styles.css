@@ -301,3 +301,20 @@ a.row.stack .chev-link { color: var(--accent); font-weight: 600 }
 /* iPhone (app installée) : pas d'effet élastique qui emporte les barres fixes ; recalcul de leur position (voir repaintFixed) */
 html, body { overscroll-behavior-y: none }
 .hx-rp .tabbar, .hx-rp .nav { opacity: .999 }
+
+/* Barres du haut et du bas « figées » : le contenu qui passe dessous s'efface et se floute
+   (comme dans les apps iOS), au lieu de rester lisible derrière les boutons */
+html::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 14; pointer-events: none;
+  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4) }
+html::before { top: 0; height: calc(env(safe-area-inset-top) + 58px);
+  background: linear-gradient(to bottom, var(--bg1) 0%, color-mix(in srgb, var(--bg1) 85%, transparent) 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); mask-image: linear-gradient(to bottom, #000 65%, transparent) }
+html:has(.sticky-tabs)::before { height: calc(env(safe-area-inset-top) + 112px) }
+body::after { bottom: 0; height: calc(env(safe-area-inset-bottom) + 92px);
+  background: linear-gradient(to top, var(--bg2) 0%, color-mix(in srgb, var(--bg2) 80%, transparent) 50%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent) }
+html:not(:has(.tabbar))::before, html:not(:has(.tabbar)) body::after { display: none }
+/* Programme : « Fait » en petite pastille (verte une fois faite) plutôt qu'une case à cocher */
+.done-pill { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink-2); border: 1.5px solid var(--sep); cursor: pointer }
+.done-pill.on { color: var(--good, #30d158); border-color: transparent; background: color-mix(in srgb, var(--good, #30d158) 16%, transparent) }
+.done-pill input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer }

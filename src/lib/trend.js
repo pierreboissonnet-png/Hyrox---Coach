@@ -57,7 +57,7 @@ export function duoSeries(A, B, sessions, plans, levelA, plan, dates, pA = null,
 }
 /** Temps réels des Hyrox complets (simulations, courses) */
 export function realResults(sessions, plans, keep) {
-  return sessions.filter(s => !isCustom(s) && keep(s)).map(s => ({ s, sum: summary(s, s.plan || plans[s.team_id]) }))
+  return sessions.filter(s => !isCustom(s) && keep(s) && !(s.data && s.data.noStats)).map(s => ({ s, sum: summary(s, s.plan || plans[s.team_id]) }))
     .filter(x => x.sum.complete).map(x => [dayNum(x.s.session_date), x.sum.all.t]).sort((a, b) => a[0] - b[0])
 }
 /**

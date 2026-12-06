@@ -62,9 +62,9 @@ export function SuiviPage() {
       <Stat k="Course" v={n1(tot.km) + ' km'} d={W.length ? n1(tot.km / W.length) + ' km/sem.' : ''} />
     </div>
 
-    <Sec title="Volume par semaine" foot="Barre pleine : minutes réalisées (étirements exclus). Trait : minutes prévues par le plan. Les km courus sont indiqués à droite.">
-      <div className="glass card">{W.map(w => <div key={w.ws} style={{ display: 'grid', gridTemplateColumns: '44px 1fr 92px', gap: 8, alignItems: 'center', padding: '4px 0', fontSize: 13 }}>
-        <span className="muted num">{w.label}</span>
+    <Sec title="Volume par semaine" foot="Une ligne par semaine (du lundi au dimanche), la plus récente en bas. Barre pleine : minutes réalisées (étirements exclus). Trait : minutes prévues par le plan. Les km courus sont indiqués à droite.">
+      <div className="glass card">{W.map(w => <div key={w.ws} style={{ display: 'grid', gridTemplateColumns: '86px 1fr 84px', gap: 8, alignItems: 'center', padding: '4px 0', fontSize: 13 }}>
+        <span className={'num ' + (w.current ? '' : 'muted')} style={{ fontSize: 12, lineHeight: 1.15, fontWeight: w.current ? 650 : 400 }}>{w.range}{w.current && <span style={{ display: 'block', fontSize: 10.5, color: 'var(--accent)' }}>en cours</span>}</span>
         <span style={{ position: 'relative', height: 14, background: 'var(--fill)', borderRadius: 99 }}>
           <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: (w.min / maxMin * 100) + '%', background: 'var(--accent)', borderRadius: 99 }} />
           {w.planMin > 0 && <span style={{ position: 'absolute', left: (w.planMin / maxMin * 100) + '%', top: -3, bottom: -3, width: 2, background: 'var(--ink-2)' }} />}

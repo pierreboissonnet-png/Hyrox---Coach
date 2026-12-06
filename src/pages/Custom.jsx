@@ -486,7 +486,7 @@ export function CustomResults({ s, commit, patch, keeperOnly, who }) {
       </div>}
     </div>}
     <List>{steps.map((x, i) => { const dn = doneOf(x), a = achievement(x), pc = paceOf(x); return <React.Fragment key={i}>
-      <Row title={stepLabel(x)} sub={`Objectif ${fmtTarget(x.target)} · réalisé ${fmtTarget(dn)}${pc ? ' · ' + (pc.rate ? pc.v.toFixed(1).replace('.', ',') : fmt(pc.v)) + ' ' + pc.u : ''}${mySlot ? ['A', 'B'].map(w => rpeOf(x.done, w) != null ? ' · ' + who(w).split(' ')[0] + ' ' + rpeOf(x.done, w) + '/10' : '').join('') : dn.rpe ? ' · effort ' + dn.rpe + '/10' : ''}${relSum(x, who)}`}
+      <Row title={stepLabel(x)} sub={`Objectif ${fmtTarget(x.target)} · réalisé ${fmtTarget(dn)}${dn.dplus ? ' · D+ ' + dn.dplus + ' m' : ''}${pc ? ' · ' + (pc.rate ? pc.v.toFixed(1).replace('.', ',') : fmt(pc.v)) + ' ' + pc.u : ''}${pc && pc.flat ? ' (équivalent plat ' + fmt(pc.flat) + '/km)' : ''}${mySlot ? ['A', 'B'].map(w => rpeOf(x.done, w) != null ? ' · ' + who(w).split(' ')[0] + ' ' + rpeOf(x.done, w) + '/10' : '').join('') : dn.rpe ? ' · effort ' + dn.rpe + '/10' : ''}${relSum(x, who)}`}
         value={<span className={a == null ? 'faint' : a >= 1 ? 'good' : a < 0.9 ? 'bad' : 'even'}>{pct(a)}</span>} onClick={() => setOpen(open === i ? null : i)} />
       {open === i && <div className="row stack" style={{ background: 'var(--fill)' }}>
         <div className="row-gap" style={{ marginBottom: 8, flexWrap: 'nowrap' }}><span className="tiny muted">Exercice</span><ExSelect value={x.ex} name={x.name} onChange={(ex, nm) => setEx(i, ex, nm)} />

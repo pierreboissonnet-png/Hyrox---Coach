@@ -27,7 +27,7 @@ export function summary(s, planRaw) {
  * st[id] = temps estimé pour réaliser 100 % de l'atelier en relais ; pace = s/km ; rox = s par Rox.
  */
 export function athleteStats(uid, sessions, plansByTeam, { last = 8, weight = null } = {}) {
-  const mine = sessions.filter(s => slotOf(s, uid)).sort((a, b) => (b.session_date || '').localeCompare(a.session_date || '')).slice(0, last)
+  const mine = sessions.filter(s => slotOf(s, uid) && !(s.data && s.data.noStats)).sort((a, b) => (b.session_date || '').localeCompare(a.session_date || '')).slice(0, last)
   // Les séances récentes comptent plus (poids divisé par 2 toutes les 4 semaines) ; une séance aux temps estimés compte peu
   const ref = mine.length ? Date.parse(mine[0].session_date) : 0
   const recency = s => Math.pow(0.5, Math.max(0, (ref - Date.parse(s.session_date)) / 864e5) / 28) * (s.data && s.data.estimated ? 0.3 : 1)

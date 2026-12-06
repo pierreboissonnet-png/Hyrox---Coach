@@ -113,6 +113,8 @@ const itemOf = (ex, target) => ({ ex, name: '', target: target || defaultTarget(
 export const isGroup = b => !!(b && b.type === 'group')
 
 export const isCustom = s => !!(s && s.data && s.data.format === 'custom')
+/** Séance retirée des statistiques (allures, niveau, prévisions) : elle compte toujours dans la charge et le plan */
+export const noStats = s => !!(s && s.data && s.data.noStats)
 export const exLabel = b => (b.ex === 'free' && b.name) ? b.name : (EX[b.ex] || {}).label || b.name || 'Exercice'
 
 /** Bloc : {ex, name, sets, rest, w ('A'|'B'|'AB'), target:{time, meters, reps, load, cal, rir}, setTargets?:[{reps, load…}], tempo, note}
@@ -169,7 +171,7 @@ export function doneOf(st) {
   const d = st.done || {}
   const time = d.time != null && d.time !== '' ? +d.time : (st.s != null && st.e != null ? (st.e - st.s) / 1000 : null)
   const n = k => d[k] != null && d[k] !== '' ? +d[k] : null
-  return { time, meters: n('meters'), reps: n('reps'), load: n('load'), cal: n('cal'), rounds: n('rounds'), rpe: d.rpe != null ? +d.rpe : null }
+  return { time, meters: n('meters'), reps: n('reps'), load: n('load'), cal: n('cal'), rounds: n('rounds'), dplus: n('dplus'), rpe: d.rpe != null ? +d.rpe : null }
 }
 /** Taux de réalisation de l'objectif (1 = atteint) ; pour le temps, plus court = mieux quand une distance/reps est visée */
 export function achievement(st) {
@@ -184,9 +186,12 @@ export function achievement(st) {
   return parts.length ? Math.min(2, parts.reduce((a, b) => a + b, 0) / parts.length) : null   // plafonné à 200 %
 }
 export const e1rm = (load, reps) => load && reps ? load * (1 + Math.min(reps, 12) / 30) : null   // formule d'Epley
+/** Dénivelé positif : 100 m de D+ comptent comme 1 km de plat en course ou à pied (règle du « km-effort »), 1 km pour 1000 m… en vélo, 10 m par km */
+export const DPLUS_EX = ['run', 'walk', 'hike', 'bike']
+export function kmEffort(ex, km, dplus) { if (!km) return null; const d = +dplus || 0; return ex === 'bike' ? km + d / 1000 * 10 : km + d / 100 }
 export function paceOf(st) {
   const d = doneOf(st); if (!d.time) return null
-  if (d.meters && (st.ex === 'run')) return { v: d.time / (d.meters / 1000), u: '/km' }
+  if (d.meters && (st.ex === 'run')) return { v: d.time / (d.meters / 1000), u: '/km', ...(d.dplus > 0 ? { flat: d.time / kmEffort('run', d.meters / 1000, d.dplus) } : {}) }
   if (d.meters && ['ski', 'row', 'bike'].includes(st.ex)) return { v: d.time / (d.meters / 500), u: '/500 m' }
   if (d.reps) return { v: d.reps / (d.time / 60), u: 'reps/min', rate: true }
   return null
@@ -223,7 +228,7 @@ export function stationEquivalents(s, uid) {
       return
     }
     if (e.st) { const st = STATION[e.st], amt = st.u === ' reps' ? d.reps : d.meters; if (amt) out.push({ st: e.st, full: d.time * st.tot / amt, frac: Math.min(1, amt / st.tot), w: 0.7 }) }
-    else if (x.ex === 'run' && d.meters >= 400) out.push({ run: true, pace: d.time / (d.meters / 1000), km: d.meters / 1000, w: 0.7 })
+    else if (x.ex === 'run' && d.meters >= 400) out.push({ run: true, pace: d.time / kmEffort('run', d.meters / 1000, d.dplus), km: d.meters / 1000, w: 0.7 })   // avec D+ : allure équivalente sur le plat
   })
   return out
 }
@@ -238,7 +243,8 @@ export function kcalFromHR(avgHR, minutes, p) {
 /** Estimation sans cardio, par MET moyen selon le type d'exercice */
 export function kcalFromMET(steps, p) {
   const w = +(p && p.weight_kg) || 70
-  return Math.round(steps.reduce((a, x) => { const d = doneOf(x); return a + (d.time ? metOf(x.ex) * w * d.time / 3600 : 0) }, 0))
+  // + le travail pour monter le dénivelé (rendement musculaire ≈ 25 %) : poids × 9,81 × D+ / 0,25 / 4184
+  return Math.round(steps.reduce((a, x) => { const d = doneOf(x); return a + (d.time ? metOf(x.ex) * w * d.time / 3600 : 0) + (+d.dplus > 0 && DPLUS_EX.includes(x.ex) ? w * 9.81 * d.dplus / 0.25 / 4184 : 0) }, 0))
 }
 
 /**

@@ -1,7 +1,7 @@
 // Suivi de l'entraînement : volume, km, assiduité vs plan, séances sautées, lacunes travaillées, progression par exercice, forme.
 import { STATIONS, STATION, SEGS } from './hyrox.js'
 import { normData, split, runKm } from './session.js'
-import { isCustom, isPlanned, isQuick, doneOf, exLabel, EX } from './custom.js'
+import { isCustom, isPlanned, isQuick, doneOf, exLabel, EX, kmEffort } from './custom.js'
 import { sessionMinutes, sessionRPE } from './load.js'
 import { addDays, mondayOf } from './plan.js'
 import { wellNorm } from './program.js'
@@ -41,6 +41,7 @@ export function weekly({ sessions, plan, doneOn, wellbeing = [], vitals = [], sl
     const wb = wellbeing.filter(e => inW(e.day)).map(wellNorm)
     return {
       ws, label: ws.slice(8, 10) + '/' + ws.slice(5, 7),
+      range: +ws.slice(8, 10) + '/' + ws.slice(5, 7) + ' – ' + +we.slice(8, 10) + '/' + we.slice(5, 7), current: today >= ws && today <= we,
       min: Math.round(train.reduce((a, s) => a + sessionMinutes(s), 0)),
       planMin: Math.round(P.reduce((a, d) => a + (d.min || 0), 0)),
       load: Math.round(train.reduce((a, s) => a + sessionMinutes(s) * (sessionRPE(s, uid) || 7), 0)),
@@ -84,14 +85,14 @@ export function progressExercises(sessions) {
  * Charge (kg, plus haut = mieux) si l'exercice a des charges ; sinon allure (course /km, ergos /500 m) ; sinon temps de l'atelier Hyrox.
  */
 export function progressPoints(sessions, ex) {
-  const S = sessions.filter(s => !isPlanned(s) && !isStretch(s)).sort((a, b) => a.session_date.localeCompare(b.session_date))
+  const S = sessions.filter(s => !isPlanned(s) && !isStretch(s) && !(s.data && s.data.noStats)).sort((a, b) => a.session_date.localeCompare(b.session_date))
   const loads = [], paces = [], times = []
   const per = ex === 'run' ? 1000 : ['ski', 'row', 'bike'].includes(ex) ? 500 : null
   S.forEach(s => {
     if (isCustom(s)) {
       const st = (s.data.steps || []).filter(x => x.ex === ex).map(doneOf)
       const L = st.map(d => d.load).filter(v => v > 0); if (L.length) loads.push([s.session_date, Math.max(...L)])
-      if (per) { const P = st.filter(d => d.meters > 0 && d.time > 0).map(d => d.time / (d.meters / per)); if (P.length) paces.push([s.session_date, Math.min(...P)]) }
+      if (per) { const P = st.filter(d => d.meters > 0 && d.time > 0).map(d => ex === 'run' && d.dplus > 0 ? d.time / kmEffort('run', d.meters / 1000, d.dplus) : d.time / (d.meters / per)); if (P.length) paces.push([s.session_date, Math.min(...P)]) }
     } else {
       const d = normData(s.data)
       if (ex === 'run') { const P = SEGS.map((g, i) => g.type === 'run' && split(d, i) != null ? split(d, i) / runKm(d, g.id) : null).filter(Boolean); if (P.length) paces.push([s.session_date, avg(P)]) }

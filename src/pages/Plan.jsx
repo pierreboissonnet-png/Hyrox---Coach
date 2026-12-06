@@ -213,8 +213,8 @@ export function Program() {
     {banner}
     {isCur && (() => { const d = days.find(x => x.date === today); if (!d) return null; const done = doneOn(d.date), pl = plannedOn(d.date); return <div className="glass card" style={{ borderLeft: '4px solid var(--accent)' }}>
       <div className="row-gap"><span className="tiny" style={{ color: 'var(--accent)', fontWeight: 700, letterSpacing: '.04em' }}>AUJOURD’HUI</span><span className="spacer" />{d.key !== 'repos' && <span className="small muted">{d.zone} · {d.min} min</span>}</div>
-      <div style={{ fontWeight: 700, fontSize: 19, margin: '2px 0', textDecoration: done && d.key !== 'repos' ? 'line-through' : 'none' }}>{d.title}</div>
-      <div className="small muted">{done && d.key !== 'repos' ? '✓ Validée' + (byDate[d.date] ? ' : ' + byDate[d.date].map(x => x.name).join(', ') : '') : d.detail}</div>
+      <div style={{ fontWeight: 700, fontSize: 19, margin: '2px 0' }}>{done && d.key !== 'repos' && byDate[d.date] ? byDate[d.date].map(x => x.name).join(' + ') : d.title}</div>
+      <div className="small muted">{done && d.key !== 'repos' ? '✓ Fait' + (byDate[d.date] && !byDate[d.date].some(x => x.data && (x.data.planDay || x.data.planCoach)) ? ' · à la place de : ' + d.title : '') : d.detail}</div>
       {d.adapted && <div className="small muted">{d.adapted}{d.was ? ' (prévu : ' + d.was + ')' : ''}</div>}
       {d.painNote && <div className="small" style={{ color: 'var(--warn, #ff9f0a)' }}>⚠ {d.painNote}</div>}
       <div className="row-gap" style={{ marginTop: 10 }}>{done ? <a className="btn glass" href="#/moi/etirements"><Icon name="leaf" size={18} />Étirements</a> : d.key === 'coach' ? <button className="btn" onClick={() => markCoach(d)}><Icon name="play" size={18} />C’est fait</button> : actions(d, pl, true)}
@@ -248,16 +248,27 @@ export function Program() {
     <List>{days.map((d, i) => { const done = d.key === 'coach' ? coachDone(d) : doneOn(d.date), auto = !!byDate[d.date], isToday = d.date === today, pl = plannedOn(d.date), lastSlot = !days[i + 1] || days[i + 1].date !== d.date, extras = lastSlot && P.extraOn && P.extraOn(d.date) > 0 ? [...(byDate[d.date] || [])].sort((a, b) => (+!!(a.data && (a.data.planDay || a.data.planCoach))) - (+!!(b.data && (b.data.planDay || b.data.planCoach)))).slice(0, P.extraOn(d.date)) : []; return <React.Fragment key={d.date + '-' + (d.slot || 1)}><div className="row stack" style={isToday ? { background: 'var(--accent-soft)' } : null}>
       <div className="row-gap"><b>{d.day}</b><span className="small muted">{frDate(d.date).slice(0, 5)}</span>{isToday && <span className="badge accent">Aujourd’hui</span>}{d.duo && <span className="badge">duo</span>}{d.key === 'coach' && <span className="badge" style={{ background: '#ff9f0a33' }}>coach</span>}{d.added && <span className="badge">ajoutée</span>}<span className="spacer" /><span className="badge">{d.zone}</span><span className="small muted">{d.min} min</span>
         {d.key === 'coach' ? (coachDone(d) ? <button className="badge good" style={{ border: 0, cursor: 'pointer' }} onClick={() => setCoachOpen(d)} title="Voir ou préciser le cours">Fait ✓ ›</button> : d.date <= today && <button className="btn tinted small" onClick={() => markCoach(d)}>C’est fait</button>)
-        : d.key !== 'repos' && <label className="row-gap small" style={{ gap: 6, flexShrink: 0 }} title={auto ? 'Séance enregistrée ce jour-là : décochez si elle ne correspond pas à ce jour du plan' : 'Cocher quand la séance est faite'}>
-          <input type="checkbox" checked={done} onChange={() => toggle(i, d)} style={{ width: 22, height: 22, accentColor: 'var(--good, #30d158)' }} aria-label={'Séance de ' + d.day + ' faite'} />Fait</label>}</div>
-      <div style={{ fontWeight: 600, textDecoration: done && d.key !== 'repos' ? 'line-through' : 'none', opacity: done && d.key !== 'repos' ? .65 : 1 }}>{d.title}</div>
-      <div className="small muted">{d.detail}</div>
-      {d.focus && d.focus.length > 0 && ['ateliers', 'compromis', 'rappel'].includes(d.key) && <div className="tiny muted">Ciblé : {d.focus.map(st => STATION[st] ? STATION[st].label : st).join(', ')}{d.duo && an.duo ? ` (dont lacunes de ${an.duo.partner})` : ''}</div>}
-      {d.cycle && <div className="small" style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}><span className="badge" style={{ background: PHASE_COLOR[d.cycle.phase] + '33', color: 'var(--ink)', flexShrink: 0 }}>J{d.cycle.day} · {PHASE_LABEL[d.cycle.phase]}</span>{d.adapted && <span className="muted">{d.adapted}{d.was ? ' (prévu : ' + d.was + ')' : ''}</span>}</div>}
-      {d.adapted && !d.cycle && <div className="small muted">{d.adapted}{d.was ? ' (prévu : ' + d.was + ')' : ''}</div>}
+        : d.key !== 'repos' && <label className={'done-pill' + (done ? ' on' : '')} title={auto ? 'Séance enregistrée ce jour-là : touchez si elle ne correspond pas à ce jour du plan' : 'Touchez quand la séance est faite'}>
+          <input type="checkbox" checked={done} onChange={() => toggle(i, d)} aria-label={'Séance de ' + d.day + ' faite'} />{done ? 'Fait ✓' : 'Fait ?'}</label>}</div>
+      {(() => {
+        // Séance faite : on affiche ce qui a été fait (et non le programme barré, qui laissait croire que rien n'avait été fait)
+        const real = done && auto && !P.off[d.date] ? byDate[d.date] : null
+        const asPlanned = real && real.some(x => x.data && (x.data.planDay || x.data.planCoach))
+        if (real && !asPlanned) return <>
+          <div style={{ fontWeight: 600 }}>{real.map((x, k) => <React.Fragment key={x.id}>{k ? ' + ' : ''}<a href={'#/seance/' + x.id} style={{ color: 'inherit' }}>{x.name}</a></React.Fragment>)}</div>
+          <div className="small muted">{real.map(x => isCustom(x) ? [...new Set((x.data.steps || []).map(exLabel))].slice(0, 4).join(', ') : 'Hyrox ' + (x.kind || '')).join(' · ')}</div>
+          <div className="tiny muted">À la place de : {d.title}</div>
+        </>
+        return <>
+          <div style={{ fontWeight: 600 }}>{d.title}</div>
+          <div className="small muted">{d.detail}</div>
+        </>
+      })()}
+      {!done && d.focus && d.focus.length > 0 && ['ateliers', 'compromis', 'rappel'].includes(d.key) && <div className="tiny muted">Ciblé : {d.focus.map(st => STATION[st] ? STATION[st].label : st).join(', ')}{d.duo && an.duo ? ` (dont lacunes de ${an.duo.partner})` : ''}</div>}
+      {!done && d.adapted && (!d.cycle || d.was) && <div className="small muted">{d.adapted}{d.was ? ' (prévu : ' + d.was + ')' : ''}</div>}
       {d.painNote && <div className="small" style={{ color: 'var(--warn, #ff9f0a)' }}>⚠ {d.painNote}</div>}
       {auto && P.off[d.date] && <div className="tiny muted">Non comptée pour ce jour du plan (séance enregistrée : {byDate[d.date].map(x => x.name).join(', ')}). Recochez « Fait » pour la compter.</div>}
-      {auto && !P.off[d.date] && <div className="tiny muted">Validée : {byDate[d.date].map((x, k) => <React.Fragment key={x.id}>{k ? ', ' : ''}<a className="link" href={'#/seance/' + x.id}>{x.name}</a></React.Fragment>)} <span className="faint">(touchez pour voir ou modifier)</span></div>}
+      {auto && !P.off[d.date] && byDate[d.date].some(x => x.data && (x.data.planDay || x.data.planCoach)) && <div className="tiny muted">Séance : {byDate[d.date].map((x, k) => <React.Fragment key={x.id}>{k ? ', ' : ''}<a className="link" href={'#/seance/' + x.id}>{x.name}</a></React.Fragment>)} <span className="faint">(touchez pour voir ou modifier)</span></div>}
       {!done && d.key !== 'repos' && d.date >= addDays(today, -6) && <div className="row-gap" style={{ gap: 6, flexWrap: 'wrap' }}>{d.date >= today && actions(d, pl)}
         <button className="btn glass small" disabled={busy} onClick={() => setMoving(d)}><Icon name="cal" size={14} />Changer de jour</button>
         {d.key === 'coach' && <button className="btn glass small" disabled={busy} onClick={() => save(skipCoach(plan, d.date, d.slot, { pace: an.pace, e1rm: ins.e1rm, self: selfMap }), 'Séance du plan proposée à la place du cours')}>Je ne vais pas au cours</button>}

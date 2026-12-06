@@ -696,16 +696,17 @@ function PlannedCard({ s }) {
 /** Modifier le nom, la date et le type d'une séance déjà faite */
 function InfoSheet({ s, onClose }) {
   const { reload } = useApp(), toast = useToast()
-  const [f, setF] = useState({ name: s.name, date: s.session_date, kind: s.kind })
+  const [f, setF] = useState({ name: s.name, date: s.session_date, kind: s.kind, noStats: !!(s.data && s.data.noStats) })
   async function save() {
     if (!f.name.trim()) return toast('Donnez un nom à la séance')
-    try { await api.sessions.save({ id: s.id, name: f.name.trim(), session_date: f.date, kind: f.kind }); await reload(['sessions']); toast('Séance modifiée'); onClose(true) } catch (e) { toast(e.message) }
+    try { const data = { ...s.data }; if (f.noStats) data.noStats = true; else delete data.noStats; await api.sessions.save({ id: s.id, name: f.name.trim(), session_date: f.date, kind: f.kind, data }); await reload(['sessions']); toast('Séance modifiée'); onClose(true) } catch (e) { toast(e.message) }
   }
   return <Sheet title="Modifier la séance" onClose={() => onClose(false)} footer={<button className="btn block" onClick={save}>Enregistrer</button>}>
     <List>
       <Field label="Nom"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
       <Field label="Date"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
       {!isCustom(s) && <Field label="Type"><select value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>}
+      <div className="row"><span className="label"><span className="t">Compter dans les statistiques</span><span className="s">{f.noStats ? 'Non : ses allures et ses temps ne servent pas à estimer votre niveau (elle compte toujours dans la charge et le plan)' : 'Allures, niveau, prévisions de course'}</span></span><Switch checked={!f.noStats} onChange={v => setF({ ...f, noStats: !v })} label="Compter dans les statistiques" /></div>
     </List>
     <a className="btn glass block" style={{ marginTop: 12 }} href={'#/seance/' + s.id + '/temps'} onClick={() => onClose(false)}>{isCustom(s) ? 'Corriger les exercices réalisés' : 'Corriger les temps'}</a>
     <p className="foot">Exercices, temps, distances, répétitions et charges se corrigent dans l’onglet « {isCustom(s) ? 'Réalisé' : 'Temps'} » : touchez une ligne.</p>

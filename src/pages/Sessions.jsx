@@ -43,14 +43,15 @@ export function Sessions() {
 /** Ligne d'une séance dans une liste (historique, duo) ; k = séance que je pointe */
 export function SessionRow({ s, k }) {
   const { teams, profile } = useApp(), plans = plansOf(teams)
+    const ns = s.data && s.data.noStats ? ' · hors statistiques' : ''
     if (isQuick(s)) { const c = customSummary(s), st = c.steps[0] || {}, dn = (st.done || {}); return <Row key={s.id} icon="heart" color="#ff9f0a" title={s.name}
-      sub={`${frDate(s.session_date)} · ${s.data.auto ? 'montre' : 'activité'} · ${Math.round(c.total / 60)} min${dn.meters ? ' · ' + String(Math.round(dn.meters / 100) / 10).replace('.', ',') + ' km' : ''}${dn.rpe ? ' · effort ' + dn.rpe + '/10' : ''}`} href={'#/seance/' + s.id + '/temps'} /> }
+      sub={`${frDate(s.session_date)} · ${s.data.auto ? 'montre' : 'activité'} · ${Math.round(c.total / 60)} min${dn.meters ? ' · ' + String(Math.round(dn.meters / 100) / 10).replace('.', ',') + ' km' : ''}${dn.dplus ? ' · D+ ' + dn.dplus + ' m' : ''}${dn.rpe ? ' · effort ' + dn.rpe + '/10' : ''}${ns}`} href={'#/seance/' + s.id + '/temps'} /> }
     if (isCustom(s)) { const c = customSummary(s), pl = isPlanned(s); return <Row key={s.id} icon={pl ? 'cal' : 'bolt'} color={k ? '#30d158' : pl ? '#8e8e93' : '#bf5af2'} title={k ? 'Pointage · ' + (athleteNames(s) || s.name) : s.name}
-      sub={`${frDate(s.session_date)} · ${pl ? (s.session_date < todayISO() ? 'prévue, non réalisée' : 'prévue') : 'personnalisée'} · ${[...new Set(c.steps.map(exLabel))].slice(0, 3).join(', ')}${c.complete || pl ? '' : ` · ${c.done}/${c.n}`}`}
+      sub={`${frDate(s.session_date)} · ${pl ? (s.session_date < todayISO() ? 'prévue, non réalisée' : 'prévue') : 'personnalisée'} · ${[...new Set(c.steps.map(exLabel))].slice(0, 3).join(', ')}${c.complete || pl ? '' : ` · ${c.done}/${c.n}`}${ns}`}
       value={c.achievement != null ? Math.round(c.achievement * 100) + ' %' : ''} href={'#/seance/' + s.id + (k ? '/chrono' : '')} /> }
     const sum = summary(s, s.plan || plans[s.team_id]), done = sum.d.cp.filter(v => v != null).length
     return <Row key={s.id} icon={k ? 'timer' : s.kind === 'course' ? 'flag' : 'timer'} color={k ? '#30d158' : s.kind === 'course' ? '#ff9f0a' : s.kind === 'simulation' ? '#5e5ce6' : '#0a84ff'} title={k ? 'Pointage · ' + (athleteNames(s) || s.name) : s.name}
-      sub={`${frDate(s.session_date)} · ${KIND[s.kind]}${s.team_id ? ' · duo' : ' · solo'}${sum.complete ? '' : ` · ${done}/${SEGS.length}`}${!k && s.timekeeper && s.timekeeper !== profile.id ? ' · pointée par ' + ((s.names && s.names.keeper) || 'un tiers') : ''}`}
+      sub={`${frDate(s.session_date)} · ${KIND[s.kind]}${s.team_id ? ' · duo' : ' · solo'}${sum.complete ? '' : ` · ${done}/${SEGS.length}`}${!k && s.timekeeper && s.timekeeper !== profile.id ? ' · pointée par ' + ((s.names && s.names.keeper) || 'un tiers') : ''}${ns}`}
       value={sum.all.n ? fmt(sum.all.t) : ''} href={'#/seance/' + s.id + (k ? '/chrono' : '')} />
   }
 
