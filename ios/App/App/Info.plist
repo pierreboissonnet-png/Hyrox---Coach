@@ -2,22 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CAPACITOR_DEBUG</key>
+	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
-	<key>NSHealthShareUsageDescription</key>
-	<string>Hyrox Coach lit votre fréquence cardiaque, votre sommeil, votre poids et vos entraînements pour adapter votre programme et analyser vos séances.</string>
-	<key>NSHealthUpdateUsageDescription</key>
-	<string>Hyrox Coach enregistre vos séances Hyrox dans l’app Santé.</string>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>workout-processing</string>
-	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Hyrox Coach</string>
+	<string>Hyrox Coach</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -33,6 +23,12 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Hyrox Coach lit votre fréquence cardiaque, votre sommeil, votre poids et vos entraînements pour adapter votre programme et analyser vos séances.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Hyrox Coach enregistre vos séances Hyrox dans l’app Santé.</string>
+	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
