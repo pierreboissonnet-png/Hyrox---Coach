@@ -28,10 +28,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Called as part of the transition from the background to the active state; here you can undo many of the changes made on entering the background.
     }
 
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        // À chaque ouverture : on envoie ce que Santé a reçu depuis la dernière synchro
-        if HealthSync.shared.isConfigured { Task { _ = try? await HealthSync.shared.sync() } }
-    }
+    // À chaque ouverture, la synchro Santé part de SceneDelegate.sceneDidBecomeActive :
+    // avec les scènes (obligatoires depuis iOS 27), applicationDidBecomeActive n'est plus appelé.
 
     func applicationWillTerminate(_ application: UIApplication) {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
@@ -50,4 +48,34 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
     }
 
+}
+
+// Cycle de vie par scènes : obligatoire depuis iOS 27 pour une app compilée avec le SDK récent
+// (sans lui, UIKit arrête l'app au lancement). La fenêtre vient du storyboard « Main » (Info.plist).
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        // App lancée par un lien ou une activité (Universal Links) : on transmet à Capacitor
+        if let url = connectionOptions.urlContexts.first?.url {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url, options: [:])
+        }
+        if let activity = connectionOptions.userActivities.first {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: activity, restorationHandler: { _ in })
+        }
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        // À chaque ouverture : on envoie ce que Santé a reçu depuis la dernière synchro
+        if HealthSync.shared.isConfigured { Task { _ = try? await HealthSync.shared.sync() } }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for c in URLContexts { _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: c.url, options: [:]) }
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
 }
