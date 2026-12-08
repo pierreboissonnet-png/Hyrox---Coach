@@ -9,14 +9,30 @@ export function paceOf(stats, id, sex) {
   const t = stats && stats.st && stats.st[id]; if (t > 0) return Math.round(t / 2)
   return id === 'ski' ? (sex === 'F' ? 140 : 125) : (sex === 'F' ? 132 : 118)
 }
+/** Allure /500 m écrite dans la note d'un relais (« 1:50/500 », « 1'50 /500 m ») */
+export function notePace(n) { const m = String(n || '').match(/(\d{1,2})\s*[:'’h]\s*(\d{2})\s*\/\s*500/); return m ? +m[1] * 60 + +m[2] : null }
 export const distOf = (dur, pace) => dur > 0 && pace > 0 ? Math.round(dur * 500 / pace) : 0
 /** Lignes éditables à partir du plan enregistré (convertit les anciennes tranches en secondes pour les ergos) */
 export function rowsOf(st, id, paces = {}) {
   const T = [...((st && st.t) || [])].sort((x, y) => x.a - y.a)
   if (!T.length) return []
-  if (isErg(id) && st.u === 's') return T.map(r => { const dur = r.b - r.a, pace = paces[r.w] || 130; return { w: r.w, dur, pace, q: distOf(dur, pace), n: r.n || '' } })
-  if (st.u === 's') { const tot = STATION[id].tot, k = tot / (st.tot || 1); return T.map(r => ({ w: r.w, q: Math.round((r.b - r.a) * k), n: r.n || '' })) }
-  return T.map(r => ({ w: r.w, q: r1(r.b - r.a), dur: r.dur ?? null, pace: r.pace ?? null, jumps: r.jumps ?? null, n: r.n || '' }))
+  // Ergo planifié en secondes : l'allure notée sur le relais (« 1:50/500 ») prime sur l'allure actuelle de l'athlète
+  // La distance de l'atelier est atteinte avant la fin du dernier relais : il est raccourci (et ceux d'après retirés)
+  if (isErg(id) && st.u === 's') { let c = 0; const tot = STATION[id].tot
+    return merge(T.map(r => { const dur = r.b - r.a, pace = notePace(r.n) || paces[r.w] || 130; let q = distOf(dur, pace)
+      if (c >= tot) return null
+      if (c + q > tot) { q = tot - c; c = tot; return { w: r.w, dur: Math.round(q * pace / 500), pace, q, n: r.n || '', short: true } }
+      c += q; return { w: r.w, dur, pace, q, n: r.n || '' } }).filter(Boolean)) }
+  if (st.u === 's') { const tot = STATION[id].tot, k = tot / (st.tot || 1); return merge(T.map(r => ({ w: r.w, q: Math.round((r.b - r.a) * k), n: r.n || '' }))) }
+  return merge(T.map(r => ({ w: r.w, q: r1(r.b - r.a), dur: r.dur ?? null, pace: r.pace ?? notePace(r.n), jumps: r.jumps ?? null, n: r.n || '' })))
+}
+/** Deux relais consécutifs du même athlète (même consigne) n'en font qu'un, comme dans le résumé du plan */
+function merge(rows) {
+  const out = []
+  rows.forEach(r => { const l = out[out.length - 1]
+    if (l && l.w === r.w && (l.n || '') === (r.n || '') && (!l.pace || !r.pace || l.pace === r.pace)) { l.q = r1((+l.q || 0) + (+r.q || 0)); if (l.dur != null || r.dur != null) l.dur = (+l.dur || 0) + (+r.dur || 0) || null; if (l.jumps != null || r.jumps != null) l.jumps = (+l.jumps || 0) + (+r.jumps || 0) || null }
+    else out.push({ ...r }) })
+  return out
 }
 /** Plan enregistré à partir des lignes : unité naturelle de l'atelier, tranches cumulées */
 export function stratOf(rows, id, prev = {}) {

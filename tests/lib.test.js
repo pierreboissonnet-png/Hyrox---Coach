@@ -314,3 +314,12 @@ test('séance hors statistiques et course avec D+ dans les estimations', async (
   // 10 km en 1 h avec 200 m de D+ : allure équivalente plat 5:00/km, pas 6:00
   assert.equal(Math.round(athleteStats('u', [run('c', 3600, 200)], {}).pace), 300)
 })
+
+test('plan de relais : allure notée et relais consécutifs fusionnés', async () => {
+  const { rowsOf, notePace } = await import('../src/lib/relayplan.js')
+  assert.equal(notePace('1:50/500'), 110)
+  const ski = { u: 's', tot: 240, t: [{ a: 0, b: 30, w: 'A', n: '1:50/500' }, { a: 30, b: 60, w: 'B', n: '1:45/500' }] }
+  const R = rowsOf(ski, 'ski', { A: 140, B: 140 }); assert.equal(R[0].dur, 30); assert.equal(R[0].pace, 110); assert.equal(R[1].q, 143)
+  const row = { u: 'm', tot: 1000, t: [{ a: 0, b: 250, w: 'B', n: 'x' }, { a: 250, b: 500, w: 'A', n: 'y' }, { a: 500, b: 750, w: 'A', n: 'y' }, { a: 750, b: 1000, w: 'B', n: 'z' }] }
+  assert.deepEqual(rowsOf(row, 'row').map(r => r.w + r.q), ['B250', 'A500', 'B250'])
+})
