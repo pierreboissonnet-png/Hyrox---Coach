@@ -3,18 +3,10 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 60;
+	objectVersion = 70;
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B00C00000000000000000001 /* HealthSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000001 /* HealthSync.swift */; };
-		B00C00000000000000000002 /* HealthSyncPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000002 /* HealthSyncPlugin.swift */; };
-		B00C00000000000000000003 /* HXViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000003 /* HXViewController.swift */; };
-		B00C00000000000000000005 /* HXShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000005 /* HXShared.swift */; };
-		B00C00000000000000000006 /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000006 /* LiveActivityManager.swift */; };
-		B00C00000000000000000007 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000007 /* WatchBridge.swift */; };
-		B00C00000000000000000008 /* HXLivePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000008 /* HXLivePlugin.swift */; };
-		B00C00000000000000000009 /* AppleAIPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000009 /* AppleAIPlugin.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -23,18 +15,42 @@
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		A86ADD6B30C0A2AE00E0AECA /* HyroxWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A86ADD6130C0A2AD00E0AECA /* HyroxWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B00C00000000000000000001 /* HealthSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000001 /* HealthSync.swift */; };
+		B00C00000000000000000002 /* HealthSyncPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000002 /* HealthSyncPlugin.swift */; };
+		B00C00000000000000000003 /* HXViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000003 /* HXViewController.swift */; };
+		B00C00000000000000000005 /* HXShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000005 /* HXShared.swift */; };
+		B00C00000000000000000006 /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000006 /* LiveActivityManager.swift */; };
+		B00C00000000000000000007 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000007 /* WatchBridge.swift */; };
+		B00C00000000000000000008 /* HXLivePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000008 /* HXLivePlugin.swift */; };
+		B00C00000000000000000009 /* AppleAIPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000009 /* AppleAIPlugin.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		A86ADD6930C0A2AE00E0AECA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A86ADD6030C0A2AD00E0AECA;
+			remoteInfo = "HyroxWatch Watch App";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A86ADD6F30C0A2AE00E0AECA /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A86ADD6B30C0A2AE00E0AECA /* HyroxWatch Watch App.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
-		F00D00000000000000000001 /* HealthSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSync.swift; sourceTree = "<group>"; };
-		F00D00000000000000000002 /* HealthSyncPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSyncPlugin.swift; sourceTree = "<group>"; };
-		F00D00000000000000000003 /* HXViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXViewController.swift; sourceTree = "<group>"; };
-		F00D00000000000000000004 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
-		F00D00000000000000000005 /* HXShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXShared.swift; sourceTree = "<group>"; };
-		F00D00000000000000000006 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
-		F00D00000000000000000007 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
-		F00D00000000000000000008 /* HXLivePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXLivePlugin.swift; sourceTree = "<group>"; };
-		F00D00000000000000000009 /* AppleAIPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAIPlugin.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -45,7 +61,22 @@
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		A86ADD6130C0A2AD00E0AECA /* HyroxWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "HyroxWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A86ADD7C30C0A3E700E0AECA /* HyroxWatch-Watch-App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "HyroxWatch-Watch-App-Info.plist"; sourceTree = "<group>"; };
+		F00D00000000000000000001 /* HealthSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSync.swift; sourceTree = "<group>"; };
+		F00D00000000000000000002 /* HealthSyncPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSyncPlugin.swift; sourceTree = "<group>"; };
+		F00D00000000000000000003 /* HXViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXViewController.swift; sourceTree = "<group>"; };
+		F00D00000000000000000004 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		F00D00000000000000000005 /* HXShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXShared.swift; sourceTree = "<group>"; };
+		F00D00000000000000000006 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
+		F00D00000000000000000007 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
+		F00D00000000000000000008 /* HXLivePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXLivePlugin.swift; sourceTree = "<group>"; };
+		F00D00000000000000000009 /* AppleAIPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAIPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A86ADD6230C0A2AD00E0AECA /* HyroxWatch Watch App */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = "HyroxWatch Watch App"; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		504EC3011FED79650016851F /* Frameworks */ = {
@@ -56,14 +87,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A86ADD5E30C0A2AD00E0AECA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
+				A86ADD7C30C0A3E700E0AECA /* HyroxWatch-Watch-App-Info.plist */,
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				A86ADD6230C0A2AD00E0AECA /* HyroxWatch Watch App */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -72,6 +112,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				A86ADD6130C0A2AD00E0AECA /* HyroxWatch Watch App.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -110,10 +151,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				A86ADD6F30C0A2AE00E0AECA /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A86ADD6A30C0A2AE00E0AECA /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -123,19 +166,44 @@
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A86ADD6030C0A2AD00E0AECA /* HyroxWatch Watch App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A86ADD6C30C0A2AE00E0AECA /* Build configuration list for PBXNativeTarget "HyroxWatch Watch App" */;
+			buildPhases = (
+				A86ADD5D30C0A2AD00E0AECA /* Sources */,
+				A86ADD5E30C0A2AD00E0AECA /* Frameworks */,
+				A86ADD5F30C0A2AD00E0AECA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A86ADD6230C0A2AD00E0AECA /* HyroxWatch Watch App */,
+			);
+			name = "HyroxWatch Watch App";
+			packageProductDependencies = (
+			);
+			productName = "HyroxWatch Watch App";
+			productReference = A86ADD6130C0A2AD00E0AECA /* HyroxWatch Watch App.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
 		504EC2FC1FED79650016851F /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
-				LastSwiftUpdateCheck = 0920;
+				LastSwiftUpdateCheck = 2720;
 				LastUpgradeCheck = 0920;
 				TargetAttributes = {
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
 						ProvisioningStyle = Automatic;
+					};
+					A86ADD6030C0A2AD00E0AECA = {
+						CreatedOnToolsVersion = 27.2;
 					};
 				};
 			};
@@ -156,6 +224,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				A86ADD6030C0A2AD00E0AECA /* HyroxWatch Watch App */,
 			);
 		};
 /* End PBXProject section */
@@ -171,6 +240,13 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A86ADD5F30C0A2AD00E0AECA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -193,7 +269,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A86ADD5D30C0A2AD00E0AECA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A86ADD6A30C0A2AE00E0AECA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A86ADD6030C0A2AD00E0AECA /* HyroxWatch Watch App */;
+			targetProxy = A86ADD6930C0A2AE00E0AECA /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -329,9 +420,10 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				DEVELOPMENT_TEAM = ZRL39X5T3H;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -352,9 +444,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				DEVELOPMENT_TEAM = ZRL39X5T3H;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -367,6 +460,104 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A86ADD6D30C0A2AE00E0AECA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CODE_SIGN_ENTITLEMENTS = "HyroxWatch Watch App/HyroxWatch Watch App.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ZRL39X5T3H;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "HyroxWatch-Watch-App-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Hyrox;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Hyrox Coach lit votre fréquence cardiaque pendant la séance.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Hyrox Coach enregistre vos séances dans Santé et Activité.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKBackgroundModes = "workout-processing";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = fr.boissonnet.hyroxcoach;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.boissonnet.hyroxcoach.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		A86ADD6E30C0A2AE00E0AECA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CODE_SIGN_ENTITLEMENTS = "HyroxWatch Watch App/HyroxWatch Watch App.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ZRL39X5T3H;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "HyroxWatch-Watch-App-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Hyrox;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Hyrox Coach lit votre fréquence cardiaque pendant la séance.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Hyrox Coach enregistre vos séances dans Santé et Activité.";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKBackgroundModes = "workout-processing";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = fr.boissonnet.hyroxcoach;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.boissonnet.hyroxcoach.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = Release;
 		};
@@ -387,6 +578,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A86ADD6C30C0A2AE00E0AECA /* Build configuration list for PBXNativeTarget "HyroxWatch Watch App" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A86ADD6D30C0A2AE00E0AECA /* Debug */,
+				A86ADD6E30C0A2AE00E0AECA /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

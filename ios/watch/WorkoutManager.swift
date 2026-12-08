@@ -2,6 +2,7 @@
 // et séance « miroir » vers l'iPhone (watchOS 10) pour la Live Activity.
 // Type d'activité : Renforcement fonctionnel (comptabilisé dans les anneaux Activité).
 import Foundation
+import Combine
 import HealthKit
 
 final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {

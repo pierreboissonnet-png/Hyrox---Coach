@@ -38,9 +38,15 @@ Une mise à jour du site sur Vercel arrive dans l'app sans la reconstruire. Seul
    npx cap sync ios
    npx cap open ios
    ```
-   Xcode s'ouvre sur le projet « App ». Il télécharge Capacitor (Swift Package) au premier lancement : attendez la fin.
+   Toutes ces commandes se lancent depuis le dossier `Hyrox---Coach`, pas depuis `ios/`.
+
+   `npx cap sync ios` doit finir par « Sync finished ». `npm run build` est obligatoire avant : le sync copie le dossier `dist`.
+
+   Xcode s'ouvre sur le projet « App ». Il télécharge Capacitor (Swift Package) au premier lancement : attendez la fin de « Resolving packages » en haut de la fenêtre avant de lancer.
 
    Les fois suivantes : `git pull`, `npm install`, `npm run build`, `npx cap sync ios`, puis ouvrez `ios/App/App.xcodeproj`.
+
+   Après un sync, `git status` ne doit rien montrer dans `ios/`. Si `git pull` refuse à cause de modifications locales dans `ios/`, annulez-les avec `git checkout -- ios` puis recommencez.
 
 ## C. Cible iPhone « App »
 
@@ -49,9 +55,9 @@ Une mise à jour du site sur Vercel arrive dans l'app sans la reconstruire. Seul
 3. **Bundle Identifier** : `fr.boissonnet.hyroxcoach`. Changez-le s'il est refusé : il doit être unique.
 4. Vérifiez les capacités :
    - **HealthKit** avec **Background Delivery** coché ;
-   - **Background Modes** avec **Workout processing** coché.
+   - **Background Modes** : rien à cocher pour l'iPhone. Xcode n'y propose pas « Workout processing », qui n'existe que pour la montre (étape D). La ligne est déjà dans `App/Info.plist`.
 
-   Si l'une manque : **+ Capability**.
+   Si HealthKit manque : **+ Capability**.
 
 ## D. Ajouter l'app Apple Watch (une seule fois)
 
@@ -119,6 +125,10 @@ Une mise à jour du site sur Vercel arrive dans l'app sans la reconstruire. Seul
 4. À chaque nouvelle version native : augmentez **Build** (onglet General de la cible App) avant d'archiver.
 
 ## En cas d'erreur de compilation
+
+« Build input file cannot be found … Main.storyboard » ou « … App.entitlements » : un fichier a été envoyé sur GitHub avec une extension `.xml` en trop (cela arrive avec « Add files via upload »). Les bons noms sont `Main.storyboard`, `LaunchScreen.storyboard` et `App.entitlements`, dans `ios/App/App/`. Pour envoyer des fichiers, préférez `git add` / `git commit` / `git push`.
+
+« Missing package product 'CapApp-SPM' » ou paquet introuvable : dans Xcode, **File › Packages › Reset Package Caches**, puis **Resolve Package Versions**.
 
 Erreurs du type « main actor-isolated… » ou « Sendable » dans les cibles montre ou widget : il s'agit d'un réglage d'Xcode 26.
 - Ouvrez la cible concernée › **Build Settings**, puis cherchez « Default Actor Isolation ».

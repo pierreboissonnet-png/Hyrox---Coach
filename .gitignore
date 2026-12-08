@@ -1,0 +1,10 @@
+# Dépendances et builds (régénérés par npm install / npm run build)
+node_modules/
+dist/
+
+# État local des outils (oh-my-claudecode)
+.omc/
+**/.omc/
+
+# macOS
+.DS_Store

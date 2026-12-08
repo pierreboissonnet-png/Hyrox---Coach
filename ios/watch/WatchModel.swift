@@ -5,6 +5,7 @@
 //   · les boutons touchés depuis le dernier envoi
 // et reçoit l'écran à afficher (publié par le téléphone qui pointe).
 import Foundation
+import Combine
 import WatchConnectivity
 import WatchKit
 import SwiftUI
