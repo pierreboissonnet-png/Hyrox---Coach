@@ -1,16 +1,8 @@
-name: Build & Publish (Web, iOS & watchOS)
+name: Build & Publish (iOS & watchOS)
 
 on:
   workflow_dispatch:
     inputs:
-      deploy_web:
-        description: "Déployer l'application web sur Vercel (production)"
-        type: boolean
-        default: true
-      deploy_ios_watch:
-        description: "Compiler et publier iOS + watchOS sur TestFlight"
-        type: boolean
-        default: true
       marketing_version:
         description: "Version marketing iOS/watchOS (optionnel, ex. 1.1 — vide = valeur du projet Xcode)"
         type: string
@@ -30,80 +22,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  web:
-    name: Web (Vercel)
-    if: ${{ inputs.deploy_web }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Vérifier les secrets Vercel
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          missing=()
-          [ -z "$VERCEL_TOKEN" ] && missing+=("VERCEL_TOKEN")
-          [ -z "$VERCEL_ORG_ID" ] && missing+=("VERCEL_ORG_ID")
-          [ -z "$VERCEL_PROJECT_ID" ] && missing+=("VERCEL_PROJECT_ID")
-          if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::Secrets Vercel manquants : ${missing[*]}. Consultez .github/DEPLOIEMENT.md."
-            exit 1
-          fi
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Installer les dépendances & lancer les tests
-        run: |
-          npm ci
-          npm test
-
-      - name: Récupérer la configuration Vercel (production)
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-
-      - name: Compiler le projet pour Vercel
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
-
-      - name: Déployer sur Vercel (production)
-        id: deploy
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          url=$(npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN")
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Déployé sur : $url"
-
-      - name: Résumé du déploiement Web
-        run: |
-          {
-            echo "## Déploiement Web (Vercel)"
-            echo "- **Statut** : Publié en production"
-            echo "- **URL** : ${{ steps.deploy.outputs.url }}"
-            echo "- **Commit** : \`${GITHUB_SHA::7}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
   ios_watchos:
     name: iOS & watchOS (TestFlight)
-    if: ${{ inputs.deploy_ios_watch }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -158,10 +78,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Build web embarqué & Capacitor sync iOS
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      - name: Build Capacitor & sync iOS
         run: |
           npm ci
           npm test
