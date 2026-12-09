@@ -16,12 +16,34 @@ from pathlib import Path
 
 
 def parse_mobileprovision(path: Path) -> dict:
+    raw = path.read_bytes()
+    if not raw:
+        raise ValueError(
+            f"Le profil {path.name} est vide (0 octet). "
+            "Vérifiez que le secret BASE64 correspondant n'est pas vide ou mal encodé."
+        )
+
+    # Les fichiers .mobileprovision embarquent directement un plist XML dans une enveloppe CMS/DER.
+    # L'extraction directe évite les erreurs de `security cms -D` liées au trousseau temporaire sur macOS 26.
+    start = raw.find(b"<?xml")
+    end = raw.find(b"</plist>")
+    if start != -1 and end != -1 and end > start:
+        return plistlib.loads(raw[start : end + len(b"</plist>")])
+
+    # Fallback via `security cms -D` avec affichage de stderr en cas d'échec
     proc = subprocess.run(
         ["security", "cms", "-D", "-i", str(path)],
-        check=True,
         capture_output=True,
     )
-    return plistlib.loads(proc.stdout)
+    if proc.returncode == 0 and proc.stdout:
+        return plistlib.loads(proc.stdout)
+
+    stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+    raise ValueError(
+        f"Impossible de lire le profil {path.name} ({len(raw)} octets) : "
+        f"aucun plist XML trouvé et `security cms -D` a échoué ({stderr or f'code {proc.returncode}'}). "
+        "Vérifiez que le secret GitHub contient bien le fichier .mobileprovision encodé en base64."
+    )
 
 
 def validate_profile(profile: dict, expected_bundle_id: str, label: str) -> tuple[str, str, str]:
