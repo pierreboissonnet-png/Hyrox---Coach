@@ -17,7 +17,7 @@ on:
         required: false
         default: ""
       build_number:
-        description: "Numéro de build iOS/watchOS (optionnel — vide = run_number + offset)"
+        description: "Numéro de build iOS/watchOS (optionnel — vide = horodatage AAAAMMJJHHMM)"
         type: string
         required: false
         default: ""
@@ -137,14 +137,12 @@ jobs:
         id: version
         env:
           INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
-          RUN_NUMBER: ${{ github.run_number }}
-          BUILD_OFFSET: ${{ vars.IOS_BUILD_NUMBER_OFFSET }}
         run: |
           if [ -n "$INPUT_BUILD_NUMBER" ]; then
             build_num="$INPUT_BUILD_NUMBER"
           else
-            offset="${BUILD_OFFSET:-0}"
-            build_num=$((RUN_NUMBER + offset))
+            # Format AAAAMMJJHHMM (UTC) compatible avec les builds déjà envoyés depuis Xcode (ex. 202612081810)
+            build_num="$(date -u +%Y%m%d%H%M)"
           fi
           echo "build_number=$build_num" >> "$GITHUB_OUTPUT"
           echo "Numéro de build retenu : $build_num"

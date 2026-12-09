@@ -7,11 +7,7 @@ Au lancement, vous choisissez :
 - **Déployer l'application web sur Vercel** (`deploy_web`, coché par défaut) ;
 - **Compiler et publier iOS + watchOS sur TestFlight** (`deploy_ios_watch`, coché par défaut) ;
 - **Version marketing** (optionnel, ex. `1.1` — laisser vide pour conserver celle du projet Xcode) ;
-- **Numéro de build** (optionnel — laisser vide pour utiliser `github.run_number` automatiquement).
-
-> **Note sur les builds TestFlight déjà existants**
-> Si vous avez déjà envoyé des builds manuellement depuis Xcode (par exemple builds 1 à 5 pour la version `1.0`), définissez une seule fois la variable de dépôt (**Settings › Secrets and variables › Actions › Variables**) :
-> `IOS_BUILD_NUMBER_OFFSET` = `5` (ou passez à la version `1.1`).
+- **Numéro de build** (optionnel — laisser vide pour générer automatiquement un horodatage `AAAAMMJJHHMM`, toujours supérieur aux builds déjà envoyés depuis Xcode comme `202612081810`).
 
 ---
 
