@@ -51,7 +51,8 @@ const supaApi = {
     list: async () => ok(await sb.from('sessions').select('*').order('session_date', { ascending: false }).order('created_at', { ascending: false })),
     get: async id => ok(await sb.from('sessions').select('*').eq('id', id).maybeSingle()),
     async save(s) { const { id, ...rest } = s; rest.updated_at = new Date().toISOString(); return id ? ok(await sb.from('sessions').update(rest).eq('id', id).select().single()) : ok(await sb.from('sessions').insert(rest).select().single()) },
-    remove: async id => ok(await sb.from('sessions').delete().eq('id', id)),
+    // Supabase ne signale pas une suppression refusée par les droits : on vérifie qu'une ligne a bien été supprimée
+    async remove(id) { const r = ok(await sb.from('sessions').delete().eq('id', id).select('id')); if (!r || !r.length) throw new Error('suppression refusée : seuls la personne qui a créé la séance et les membres actifs du duo peuvent la supprimer'); return r },
     claim: async code => ok(await sb.rpc('claim_timekeeper', { p_code: code })),
     setKeeper: async (id, uid) => ok(await sb.from('sessions').update({ timekeeper: uid }).eq('id', id).select().single()),
     subscribe(id, cb) {

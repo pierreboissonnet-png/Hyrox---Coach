@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import AVFoundation
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -11,6 +12,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         if HealthSync.shared.isConfigured { HealthSync.shared.enableBackgroundDelivery() }
         // Apple Watch : configuration de la montre et séance « miroir » (doit être prêt dès le lancement)
         WatchBridge.shared.activate()
+        // Bips du chrono : audibles même téléphone en mode silencieux, en se mêlant à la musique
+        // (sans cela, la page web joue ses sons en catégorie « ambiante », coupée par l'interrupteur silencieux)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
         return true
     }
 

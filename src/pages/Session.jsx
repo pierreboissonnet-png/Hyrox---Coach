@@ -1,3 +1,4 @@
+import { deleteSession } from '../lib/activity.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { hasB } from '../lib/session.js'
@@ -293,7 +294,7 @@ function Times({ s, d, plan, duo, who, commit, patch, keeperOnly }) {
     commit(nd)
   }
   function setRun(id, key, v) { const nd = JSON.parse(JSON.stringify(d)); nd.runs[id] = { ...(nd.runs[id] || {}), [key]: v === '' ? null : +String(v).replace(',', '.') }; commit(nd) }
-  async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; await api.sessions.remove(s.id); await reload(['sessions']); location.hash = '#/plan/historique' }
+  async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; try { await deleteSession(api, s); await reload(['sessions']); location.hash = '#/plan/historique' } catch (e) { alert('Suppression impossible : ' + e.message) } }
   let cum = 0
   return <>
     <div className="row-gap" style={{ marginBottom: 8 }}><span className="spacer" /><button className="btn glass small" onClick={() => setEdit(!edit)}>{edit ? 'Terminer' : 'Modifier'}</button></div>
@@ -682,7 +683,7 @@ function PlannedCard({ s }) {
   const c = customSummary(s), future = s.session_date > todayISO()
   async function del() {
     if (!confirm('Supprimer la séance prévue « ' + s.name + ' » ?')) return
-    try { await api.sessions.remove(s.id); await reload(['sessions']); toast('Séance prévue supprimée'); location.hash = '#/plan/historique' } catch (e) { toast('Suppression impossible : ' + e.message) }
+    try { await deleteSession(api, s); await reload(['sessions']); toast('Séance prévue supprimée'); location.hash = '#/plan/historique' } catch (e) { toast('Suppression impossible : ' + e.message) }
   }
   return <div className="glass card">
     <div className="row-gap"><span className="badge accent">{future ? 'Prévue le ' + frDate(s.session_date) : 'Prévue aujourd’hui'}</span><span className="spacer" /><span className="small muted">{c.n} étape(s)</span></div>
@@ -710,5 +711,6 @@ function InfoSheet({ s, onClose }) {
     </List>
     <a className="btn glass block" style={{ marginTop: 12 }} href={'#/seance/' + s.id + '/temps'} onClick={() => onClose(false)}>{isCustom(s) ? 'Corriger les exercices réalisés' : 'Corriger les temps'}</a>
     <p className="foot">Exercices, temps, distances, répétitions et charges se corrigent dans l’onglet « {isCustom(s) ? 'Réalisé' : 'Temps'} » : touchez une ligne.</p>
+    <button className="btn plain block" style={{ color: 'var(--bad)', marginTop: 6 }} onClick={async () => { if (!confirm('Supprimer définitivement la séance « ' + s.name + ' » ?')) return; try { await deleteSession(api, s); await reload(['sessions']); toast('Séance supprimée'); onClose(false); location.hash = '#/plan/historique' } catch (e) { toast('Suppression impossible : ' + e.message) } }}>Supprimer la séance</button>
   </Sheet>
 }

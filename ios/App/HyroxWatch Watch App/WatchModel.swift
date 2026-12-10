@@ -14,6 +14,7 @@ struct WButton: Codable, Hashable, Identifiable { var id: String; var label: Str
 struct WRelay: Codable, Hashable { var w: String; var s: Double; var T: Double?; var amt: String? }
 struct WView: Codable, Hashable {
     var k: String
+    var since: Double?
     var title: String?
     var sub: String?
     var t0: Double?
@@ -44,6 +45,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var slot: String?
     @Published var lastOK: Date?
     @Published var active = false
+    @Published var pending: String?          // tap envoyé, pas encore confirmé par le téléphone qui pointe
+    @Published var offline = false
 
     let workout = WorkoutManager()
     private var endpoint: URL? { UserDefaults.standard.string(forKey: "endpoint").flatMap(URL.init(string:)) }
@@ -95,6 +98,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     func loadSessions() async {
         loading = true; defer { loading = false }
+        await flushPending()   // fin de séance restée hors ligne
         do {
             let r = try await call(["op": "sessions"])
             sessions = (r["sessions"] as? [[String: Any]] ?? []).compactMap { o in
@@ -107,7 +111,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     // MARK: Séance
     func start(_ s: WSession?) async {
-        current = s; view = nil; slot = s?.slot; hrBuffer = []; taps = []; active = true
+        await flushPending()
+        current = s; view = nil; pendingK = nil; pending = nil; slot = s?.slot; hrBuffer = []; taps = []; active = true
         await workout.requestAuthorization()
         do { try await workout.start() } catch { self.error = "Séance impossible : \(error.localizedDescription)" }
         WKInterfaceDevice.current().play(.start)
@@ -130,15 +135,24 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         guard let s = current else { return }
         // Toute la FC de la séance (une mesure par seconde), en lots
         let pts = all.map { [($0.0.timeIntervalSince1970 * 1000).rounded(), $0.1.rounded()] }
-        var i = 0
-        while i < pts.count {
-            let part = Array(pts[i..<min(i + 1500, pts.count)])
-            _ = try? await call(["op": "tick", "session_id": s.id, "hr": part])
-            i += 1500
-        }
-        if !taps.isEmpty { await tick() }
-        _ = try? await call(["op": "end", "session_id": s.id])
-        current = nil; view = nil; bpm = 0
+        if !taps.isEmpty { await flushTaps(wait: false) }
+        // Sans réseau : la FC et les taps restants sont gardés et repartent au prochain lancement de l'app
+        UserDefaults.standard.set(["sid": s.id, "hr": pts, "taps": taps], forKey: "pendingUpload")
+        current = nil; view = nil; bpm = 0; pending = nil
+        await flushPending()
+    }
+
+    /// Envoi différé de la fin de séance (montre restée hors ligne)
+    func flushPending() async {
+        guard let p = UserDefaults.standard.dictionary(forKey: "pendingUpload"), let sid = p["sid"] as? String else { return }
+        let pts = p["hr"] as? [[Double]] ?? [], tp = p["taps"] as? [[String: Any]] ?? []
+        do {
+            if !tp.isEmpty { _ = try await call(["op": "tick", "session_id": sid, "taps": tp]) }
+            var i = 0
+            while i < pts.count { _ = try await call(["op": "tick", "session_id": sid, "hr": Array(pts[i..<min(i + 1500, pts.count)])]); i += 1500 }
+            _ = try? await call(["op": "end", "session_id": sid])
+            UserDefaults.standard.removeObject(forKey: "pendingUpload")
+        } catch {}
     }
 
     private func receive(bpm v: Double, at d: Date) {
@@ -150,35 +164,86 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if hrBuffer.count > 4000 { hrBuffer.removeFirst(hrBuffer.count - 4000) }
     }
 
+    /// Tap : l'écran change tout de suite sur la montre (sans attendre le réseau), le tap part immédiatement
+    /// et la réponse arrive dès que le téléphone qui pointe l'a appliqué. Hors ligne, il part plus tard
+    /// avec son heure exacte, et la montre continue d'afficher temps et objectifs.
     func tap(_ b: WButton) {
         guard let v = view else { return }
-        taps.append(["a": v.k + "|" + b.id, "at": (Date().timeIntervalSince1970 * 1000).rounded()])
+        let now = (Date().timeIntervalSince1970 * 1000).rounded()
+        taps.append(["a": v.k + "|" + b.id, "at": now])
         WKInterfaceDevice.current().play(.click)
-        Task { await tick(); try? await Task.sleep(nanoseconds: 1_000_000_000); await tick() }
+        pending = b.label
+        if pendingK == nil { pendingK = v.k }
+        pendingUntil = Date().addingTimeInterval(15)
+        view = predicted(v, b, at: now)
+        Task { await flushTaps(wait: true) }
     }
+    /// Écran prévu après le tap (remplacé par le vrai dès qu'il arrive)
+    private func predicted(_ v: WView, _ b: WButton, at: Double) -> WView {
+        var n = v
+        let parts = b.id.split(separator: ":").map(String.init), act = parts[0], w = parts.count > 1 ? parts[1] : nil
+        n.since = at
+        if act == "swap" || act == "rox" || act == "rel" || act == "go", let w {
+            let T = v.rel?.T   // même objectif que le relais précédent, à défaut de mieux
+            n.rel = WRelay(w: w, s: at, T: T, amt: nil)
+            n.seg0 = act == "swap" ? v.seg0 : at
+            let o = w == "A" ? "B" : "A"
+            n.btn = [WButton(id: "swap:" + o, label: "Relais → " + v.name(o), tone: o, sub: nil)] + v.btn.filter { !$0.id.hasPrefix("swap:") && !$0.id.hasPrefix("rox:") && !$0.id.hasPrefix("rel:") && !$0.id.hasPrefix("go:") }
+        } else if act == "start" {
+            n.t0 = at; n.seg0 = at; n.title = "C'est parti"; n.btn = []
+        } else {
+            // fin de segment, sortie d'atelier, étape terminée : nouveau segment qui démarre maintenant
+            n.rel = nil; n.seg0 = at; n.segT = nil; n.countdown = nil; n.title = v.next.map { $0.replacingOccurrences(of: "Ensuite : ", with: "") } ?? "Suivant"; n.sub = nil; n.btn = []
+        }
+        return n
+    }
+
+    private var sendingTaps = false
+    func flushTaps(wait: Bool) async {
+        guard let s = current, !taps.isEmpty, !sendingTaps else { return }
+        sendingTaps = true; defer { sendingTaps = false }
+        let sent = taps, k = (sent.last?["a"] as? String)?.split(separator: "|").first.map(String.init)
+        var body: [String: Any] = ["op": "tick", "session_id": s.id, "taps": sent]
+        if wait, let k { body["wait"] = k }
+        if bpm > 0 { body["bpm"] = bpm }
+        do {
+            let r = try await call(body)
+            taps.removeFirst(min(sent.count, taps.count))
+            apply(r, s)
+        } catch { offline = true; self.error = "Hors ligne : le tap partira dès que possible" }
+    }
+    /// Nouvel écran reçu du serveur
+    private func apply(_ r: [String: Any], _ s: WSession) {
+        if let z = r["zone"] as? Int { zone = z }
+        if let sl = r["slot"] as? String { slot = sl }
+        if let v = r["view"] as? [String: Any], let data = try? JSONSerialization.data(withJSONObject: v), let w = try? JSONDecoder().decode(WView.self, from: data) {
+            // Tap pas encore appliqué par le téléphone qui pointe : on garde l'écran prévu (15 s au plus)
+            if !taps.isEmpty || (pendingK != nil && w.k == pendingK && Date() < pendingUntil) { }
+            else {
+                if pendingK == nil, let o = view, o.k != w.k { onNewView(old: o, new: w) }   // changement venu du pointeur
+                pendingK = nil; pending = nil; view = w
+            }
+            workout.sendToPhone(["sid": s.id, "name": s.name, "view": v, "bpm": bpm, "zone": zone])
+        }
+        lastOK = Date(); error = nil; offline = false
+    }
+    private var pendingK: String?
+    private var pendingUntil = Date()
 
     private var ticking = false
     func tick() async {
         guard let s = current, !ticking else { return }
         ticking = true; defer { ticking = false }
-        let sentHR = hrBuffer, sentTaps = taps
+        if !taps.isEmpty { await flushTaps(wait: false) }
+        let sentHR = hrBuffer
         var body: [String: Any] = ["op": "tick", "session_id": s.id, "hr": sentHR.map { [$0.0, Double($0.1)] }]
         if bpm > 0 { body["bpm"] = bpm }
-        if !sentTaps.isEmpty { body["taps"] = sentTaps }
         do {
             let r = try await call(body)
-            taps.removeFirst(min(sentTaps.count, taps.count))
             if let ok = r["hr_ok"] as? Double { hrBuffer.removeAll { $0.0 <= ok } }
             else if r["started_at"] is NSNull || r["started_at"] == nil { let lim = Date().timeIntervalSince1970 * 1000 - 60_000; hrBuffer.removeAll { $0.0 < lim } }
-            if let z = r["zone"] as? Int { zone = z }
-            if let sl = r["slot"] as? String { slot = sl }
-            if let v = r["view"] as? [String: Any], let data = try? JSONSerialization.data(withJSONObject: v), let w = try? JSONDecoder().decode(WView.self, from: data) {
-                if w != view { onNewView(old: view, new: w) }
-                view = w
-                workout.sendToPhone(["sid": s.id, "name": s.name, "view": v, "bpm": bpm, "zone": zone])
-            }
-            lastOK = Date(); error = nil
-        } catch { self.error = "Hors ligne : les données partiront dès que possible" }
+            apply(r, s)
+        } catch { offline = true; self.error = "Hors ligne : la séance continue, tout partira à la reconnexion" }
     }
 
     // MARK: Vibrations (comme les bips du chrono)

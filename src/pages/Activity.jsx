@@ -6,7 +6,7 @@ import { api } from '../lib/api.js'
 import { List, Field, Sheet, Switch, useToast, parseNum } from '../ui.jsx'
 import { todayISO, frDate, parseT, fmt } from '../lib/hyrox.js'
 import { EX, DPLUS_EX, kmEffort } from '../lib/custom.js'
-import { quickSession } from '../lib/activity.js'
+import { quickSession, deleteSession } from '../lib/activity.js'
 export { quickSession }
 
 // Uniquement ce qui sert la prépa Hyrox (les autres sports restent lisibles sur les anciennes saisies, via « Autre activité »)
@@ -59,5 +59,6 @@ export function QuickSheet({ onClose, date: d0, session }) {
     </List>
     {err && <p className="err">{err}</p>}
     <p className="foot">Le cardio détaillé de la montre peut être ajouté ensuite depuis la séance (onglet Cardio).</p>
+    {session && <button className="btn plain block" style={{ color: 'var(--bad)' }} disabled={busy} onClick={async () => { if (!confirm('Supprimer définitivement cette activité ?')) return; setBusy(true); try { await deleteSession(api, session); await reload(['sessions']); toast('Activité supprimée'); onClose(true); location.hash = '#/plan/historique' } catch (e) { setErr('Suppression impossible : ' + e.message) } finally { setBusy(false) } }}>Supprimer l’activité</button>}
   </Sheet>
 }

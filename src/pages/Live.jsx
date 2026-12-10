@@ -20,8 +20,9 @@ export function useWatchLink(s, cur, d, commit, me) {
   const key = cur ? JSON.stringify(cur.view) : ''
   useEffect(() => {
     if (!sid || !cur || api.demo || off.current) return
-    const push = () => api.live.publish(sid, cur.view).catch(e => { if (/live_view|relation|schema cache/i.test(e.message)) off.current = true; else logError('montre (écran) : ' + e.message) })
-    const h = setTimeout(() => { if (last.current !== key) { last.current = key; push() } }, 250)
+    // Table absente (script SQL pas encore lancé) : on s'arrête sans bruit ; tout autre refus est signalé
+    const push = () => api.live.publish(sid, cur.view).catch(e => { if (/does not exist|schema cache/i.test(e.message)) off.current = true; else { off.current = true; logError('montre (écran) : ' + e.message) } })
+    const h = setTimeout(() => { if (last.current !== key) { last.current = key; push() } }, 40)
     const iv = setInterval(push, 60e3)
     return () => { clearTimeout(h); clearInterval(iv) }
   }, [sid, key])
@@ -38,8 +39,7 @@ export function useWatchLink(s, cur, d, commit, me) {
       if (!alive || row.done_by || seen.current.has(row.id)) return
       seen.current.add(row.id)
       const { cur: c, d: dd, commit: cm } = ref.current
-      const [k] = String(row.action).split('|')
-      if (!c || k !== c.view.k) return                 // écran déjà dépassé (tap en double ou en retard)
+      if (!c || !applyTap(c, dd, row.action, Number(row.at_ms))) return   // écran déjà dépassé (tap en double ou trop tardif)
       try {
         if (!(await api.live.claim(row.id, me.id))) return  // déjà appliqué par un autre téléphone
         const { cur: c2, d: d2, commit: cm2 } = ref.current

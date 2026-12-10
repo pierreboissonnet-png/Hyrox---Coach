@@ -1,4 +1,5 @@
 // Séances spécialisées : création (modèles), chrono par blocs, saisie du réalisé, analyses.
+import { deleteSession } from '../lib/activity.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { hasB } from '../lib/session.js'
@@ -467,7 +468,7 @@ export function CustomResults({ s, commit, patch, keeperOnly, who }) {
     x.steps.push({ s: null, e: null, done: null, rest: 0, w: 'A', note: '', name: nm || '', g, set: 1, of: 1, ex, target: {}, tempo: '' })
     commit(x); setAdding(false); setOpen(x.steps.length - 1)
   }
-  async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; await api.sessions.remove(s.id); await reload(['sessions']); location.hash = '#/plan/historique' }
+  async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; try { await deleteSession(api, s); await reload(['sessions']); location.hash = '#/plan/historique' } catch (e) { alert('Suppression impossible : ' + e.message) } }
   return <>
     <div className="stats"><Stat k="Étapes réalisées" v={`${sum.done}/${sum.n}`} /><Stat k="Objectifs atteints" v={pct(sum.achievement)} tone={sum.achievement >= 1 ? 'good' : 'bad'} /><Stat k="Temps de travail" v={fmt(sum.work)} d={sum.rest ? 'récup ' + fmt(sum.rest) : ''} /></div>
     {mySlot && <div className="glass card" style={{ marginBottom: 10 }}>

@@ -55,33 +55,52 @@ Deno.serve(async req => {
 
   const sid = String(body.session_id || '')
   if (!/^[0-9a-f-]{36}$/.test(sid)) return json({ error: 'Séance manquante' }, 400)
-  const { data: s } = await db.from('sessions').select('id,athletes,owner,timekeeper,data').eq('id', sid).maybeSingle()
+  const { data: s } = await db.from('sessions').select('id,athletes,owner,timekeeper,startedAt:data->startedAt').eq('id', sid).maybeSingle()
   if (!s) return json({ error: 'Séance introuvable' }, 404)
   if (!slotOf(s, uid) && s.owner !== uid && s.timekeeper !== uid) return json({ error: "Vous n'êtes pas dans cette séance" }, 403)
 
   if (op === 'end') { await db.from('live_hr').delete().eq('session_id', sid).eq('user_id', uid); return json({ ok: true }) }
 
   const bpm = Math.round(Number(body.bpm) || 0)
-  if (bpm >= 30 && bpm <= 240) await db.from('live_hr').upsert({ session_id: sid, user_id: uid, bpm, zone: zoneOf(zones, bpm), at: new Date().toISOString() })
   const taps = Array.isArray(body.taps) ? body.taps.slice(0, 20) : []
   const rows = taps.filter((t: any) => t && typeof t.a === 'string' && t.a.length < 80 && Number(t.at) > 1.6e12).map((t: any) => ({ session_id: sid, user_id: uid, action: t.a, at_ms: Math.round(Number(t.at)) }))
-  if (rows.length) { const { error } = await db.from('live_taps').insert(rows); if (error) return json({ error: error.message }, 500) }
-  // FC seconde par seconde (lot envoyé par la montre) → cardio de la séance (hr_series), fusionné avec ce qui est déjà reçu
+  // Taps et FC du moment en parallèle (latence : chaque aller-retour compte)
+  const [, ins] = await Promise.all([
+    bpm >= 30 && bpm <= 240 ? db.from('live_hr').upsert({ session_id: sid, user_id: uid, bpm, zone: zoneOf(zones, bpm), at: new Date().toISOString() }) : null,
+    rows.length ? db.from('live_taps').insert(rows) : null,
+  ])
+  if (ins && ins.error) return json({ error: ins.error.message }, 500)
+
+  // FC seconde par seconde → cardio de la séance (hr_series), traité APRÈS la réponse pour ne pas retarder la montre
   let hrOk: number | null = null
   const pts = Array.isArray(body.hr) ? body.hr.filter((p: any) => Array.isArray(p) && Number(p[0]) > 1.6e12 && Number(p[1]) >= 30 && Number(p[1]) <= 240) : []
-  const st = s.data && s.data.startedAt
+  const st = Number(s.startedAt) || null
   if (pts.length && st && slotOf(s, uid)) {
-    const { data: cur } = await db.from('hr_series').select('t,bpm,source').eq('session_id', sid).eq('user_id', uid).maybeSingle()
-    const src = String((cur && cur.source) || '')
-    if (!cur || src.startsWith('Montre') || src.startsWith('Santé (auto)')) {
+    hrOk = Math.max(...pts.map((p: any) => Number(p[0])))
+    const merge = (async () => {
+      const { data: cur } = await db.from('hr_series').select('t,bpm,source').eq('session_id', sid).eq('user_id', uid).maybeSingle()
+      const src = String((cur && cur.source) || '')
+      if (cur && !src.startsWith('Montre') && !src.startsWith('Santé (auto)')) return     // un import manuel garde la priorité
       const m = new Map<number, number>()
       if (cur && src.startsWith('Montre')) cur.t.forEach((x: number, i: number) => m.set(x, cur.bpm[i]))
       for (const [ms, b] of pts) { const k = Math.round((Number(ms) - st) / 1000); if (k >= -60 && k < 6 * 3600) m.set(k, Math.round(Number(b))) }
       const t = [...m.keys()].sort((a, b) => a - b)
       if (t.length) await db.from('hr_series').upsert({ session_id: sid, user_id: uid, t, bpm: t.map(k => m.get(k)), source: 'Montre (direct)', offset_s: 0, updated_at: new Date().toISOString() })
-    }
-    hrOk = Math.max(...pts.map((p: any) => Number(p[0])))
+    })()
+    const ER = (globalThis as any).EdgeRuntime
+    if (ER && ER.waitUntil) ER.waitUntil(merge); else await merge
   }
-  const { data: v } = await db.from('live_view').select('view,updated_at').eq('session_id', sid).maybeSingle()
-  return json({ slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st || null })
+
+  // Écran à afficher. Après un tap, « wait » = écran au moment du tap : on attend (≤ 4 s) que le téléphone
+  // qui pointe l'ait appliqué, pour renvoyer tout de suite le nouvel écran (au lieu du prochain envoi dans 3 s).
+  const wait = typeof body.wait === 'string' ? body.wait : null
+  const t0 = Date.now()
+  let v: any = null
+  for (;;) {
+    const { data } = await db.from('live_view').select('view,updated_at').eq('session_id', sid).maybeSingle()
+    v = data
+    if (!wait || (v && v.view && v.view.k !== wait) || Date.now() - t0 > 4000) break
+    await new Promise(r => setTimeout(r, 200))
+  }
+  return json({ slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() })
 })

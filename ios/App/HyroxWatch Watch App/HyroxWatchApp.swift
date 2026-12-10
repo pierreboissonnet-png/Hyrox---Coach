@@ -110,6 +110,7 @@ struct LiveScreen: View {
                         if m.current != nil { Text("Ouvrez le chrono de la séance sur le téléphone qui pointe.").font(.caption2).foregroundStyle(.secondary) }
                         hrRow
                     }
+                    if let p = m.pending { Label(p + (m.offline ? " · en attente du réseau" : " · envoyé"), systemImage: m.offline ? "icloud.slash" : "checkmark.circle").font(.caption2).foregroundStyle(m.offline ? .orange : .green) }
                     if let e = m.error { Text(e).font(.caption2).foregroundStyle(.orange) }
                 }
             }

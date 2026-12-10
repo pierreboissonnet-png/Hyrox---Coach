@@ -323,3 +323,16 @@ test('plan de relais : allure notée et relais consécutifs fusionnés', async (
   const row = { u: 'm', tot: 1000, t: [{ a: 0, b: 250, w: 'B', n: 'x' }, { a: 250, b: 500, w: 'A', n: 'y' }, { a: 500, b: 750, w: 'A', n: 'y' }, { a: 750, b: 1000, w: 'B', n: 'z' }] }
   assert.deepEqual(rowsOf(row, 'row').map(r => r.w + r.q), ['B250', 'A500', 'B250'])
 })
+
+test('montre : tap envoyé sur un écran dépassé (hors ligne) appliqué si postérieur', async () => {
+  const { hyroxView, applyTap } = await import('../src/lib/live.js')
+  const { normPlan } = await import('../src/lib/hyrox.js')
+  const plan = normPlan(defaultPlan()), who = w => w
+  let d = actions.start(emptyData(1), 1_700_000_000_000)
+  const v0 = hyroxView({}, d, plan, who, true, actions)
+  d = applyTap(v0, d, v0.view.k + '|end', d.startedAt + 240_000)          // fin course 1
+  const v1 = hyroxView({}, d, plan, who, true, actions)
+  assert.equal(applyTap(v1, d, v0.view.k + '|end', d.startedAt + 240_800), null)   // double tap accidentel : ignoré
+  const rox = v1.view.btn.find(b => b.id.startsWith('rox:')).id
+  assert.ok(applyTap(v1, d, v0.view.k + '|' + rox, d.startedAt + 262_000))         // tap fait hors ligne sur l'ancien écran : appliqué
+})

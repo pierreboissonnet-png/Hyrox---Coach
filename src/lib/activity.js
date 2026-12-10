@@ -9,3 +9,12 @@ export function quickSession({ uid, name, ex, date, minutes, km, dplus, rpe, avg
     data: { format: 'custom', quick: true, title: name || EX[ex].label, startedAt: 0, steps: [step], blocks: [{ ex, name: step.name, sets: 1, rest: 0, w: 'A', target: {}, note: '' }], note: note || '', ...(avgHR ? { avgHR } : {}) } }
 }
 
+
+/**
+ * Supprime une séance. Une séance importée de l'app Santé (montre) est notée « à ignorer »,
+ * sinon la synchro suivante la recréerait.
+ */
+export async function deleteSession(api, s) {
+  if (s.data && s.data.extId) { try { await api.journal.add({ kind: 'hk-ignore', day: s.session_date, data: { extId: s.data.extId, name: s.name } }) } catch {} }
+  await api.sessions.remove(s.id)
+}

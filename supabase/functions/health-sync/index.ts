@@ -87,8 +87,12 @@ Deno.serve(async req => {
   if (WK.length) {
     const from = new Date(Math.min(...WK.map(w => w.a)) - 864e5).toISOString().slice(0, 10), to = new Date(Math.max(...WK.map(w => w.b)) + 864e5).toISOString().slice(0, 10)
     const { data: ss } = await db.from('sessions').select('id,data,session_date').or(`athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte('session_date', from).lte('session_date', to)
+    // Entraînements supprimés dans l'app : ne pas les réimporter
+    const { data: ign } = await db.from('journal').select('data').eq('user_id', uid).eq('kind', 'hk-ignore')
+    const ignored = new Set((ign || []).map((x: any) => x.data && x.data.extId).filter(Boolean))
     for (const w of WK) {
       const ext = 'hk-' + w.a + '-' + w.name.slice(0, 20)
+      if (ignored.has(ext)) continue
       const ex = activityOf(w.name), dur = Math.round((w.b - w.a) / 1000), date = new Date(w.a + tz * 6e4).toISOString().slice(0, 10)
       const covered = (ss || []).some(s => { const d = s.data || {}; if (d.extId === ext) return true
         if (d.quick && !d.auto && s.session_date === date && d.steps && d.steps[0] && d.steps[0].ex === ex) return true   // déjà saisie à la main
@@ -134,14 +138,22 @@ Deno.serve(async req => {
       const st = s.data && (s.data.startedAt || s.data.startMs); if (!st || st < minT - 4 * 36e5 || st > maxT) continue
       const cps = [...(s.data.cp || []), ...((s.data.steps || []).map((x: any) => x.e))].filter((v: number | null) => v != null)   // séance Hyrox ou spécialisée
       const end = st + (cps.length ? Math.max(...cps) : 3 * 36e5)
-      const { data: cur } = await db.from('hr_series').select('source').eq('session_id', s.id).eq('user_id', uid).maybeSingle()
-      if (cur && !String(cur.source || '').startsWith('Santé (auto)')) continue   // un import manuel garde la priorité
+      const { data: cur } = await db.from('hr_series').select('source,t,bpm').eq('session_id', s.id).eq('user_id', uid).maybeSingle()
+      const fromWatch = cur && String(cur.source || '').startsWith('Montre')
+      if (cur && !fromWatch && !String(cur.source || '').startsWith('Santé (auto)')) continue   // un import manuel garde la priorité
       // Toutes les journées utiles (y compris déjà stockées)
       const need = [new Date(st).toISOString().slice(0, 10), new Date(end).toISOString().slice(0, 10)]
       const { data: dd } = await db.from('hr_samples').select('day,t,bpm').eq('user_id', uid).in('day', [...new Set(need)])
       const ser = sessionSeries(dd || merged, st, end)
       if (ser.t.length < 10) continue
-      await db.from('hr_series').upsert({ session_id: s.id, user_id: uid, t: ser.t, bpm: ser.bpm, source: 'Santé (auto) · ' + source, offset_s: 0, updated_at: new Date().toISOString() })
+      if (fromWatch) {
+        // Cardio déjà envoyé en direct par la montre : on comble seulement ses trous (montre hors ligne un moment)
+        const m = new Map<number, number>(); cur.t.forEach((x: number, i: number) => m.set(x, cur.bpm[i]))
+        const n0 = m.size; ser.t.forEach((x: number, i: number) => { if (!m.has(x) && ![-2, -1, 1, 2].some(d => m.has(x + d))) m.set(x, ser.bpm[i]) })
+        if (m.size === n0) continue
+        const t = [...m.keys()].sort((a, b) => a - b)
+        await db.from('hr_series').update({ t, bpm: t.map(k => m.get(k)), updated_at: new Date().toISOString() }).eq('session_id', s.id).eq('user_id', uid)
+      } else await db.from('hr_series').upsert({ session_id: s.id, user_id: uid, t: ser.t, bpm: ser.bpm, source: 'Santé (auto) · ' + source, offset_s: 0, updated_at: new Date().toISOString() })
       out.sessions.push(s.id)
     }
   }

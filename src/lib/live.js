@@ -47,7 +47,8 @@ export function hyroxView(s, d, plan, who, duo, actions) {
   const u = st ? (plan.strat[st.id] || {}).u : null
   const relInfo = open ? { w: open.w, s: d.startedAt + open.s, T: relObj(d, plan, st.id, rels.length - 1, open) || null, amt: open.a != null ? fmtU(open.a, u) + ' → ' + fmtU(open.b, u) : null } : null
   const nx = open ? pr[rels.length] : null
-  return { view: { ...base, k, title: g.label, sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
+  const since = relInfo ? relInfo.s : d.startedAt + segStart(d, i)
+  return { view: { ...base, k, since, title: g.label, sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
     seg0: d.startedAt + segStart(d, i), segT: plan.obj[g.id] || null, rel: relInfo,
     next: nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
     btn: B }, run }
@@ -81,7 +82,8 @@ export function customView(s, who, { stepLabel, exLabel, relaysOf, team }) {
     B.push(btn('fin', 'Terminé', 'red', null, set((x, t) => { const rs = x.relays; rs[rs.length - 1].e = t; x.e = t })))
   } else if (!(st.auto && st.target && st.target.time)) B.push(btn('fin', 'Terminé', 'red', null, set((x, t) => { x.e = t })))
   const T = open && team && STATION[st.ex] ? relayObjective(team, st.ex, st.relays.length - 1, open.w) : null
-  return { view: { ...base, k, title: stepLabel(st), sub: (duo ? (st.w === 'AB' ? 'Les deux' : names[st.w]) + ' · ' : '') + 'étape ' + (cur + 1) + '/' + steps.length,
+  const since = open ? d.startedAt + open.s : st.s != null ? d.startedAt + st.s : prev && prev.e != null ? d.startedAt + prev.e : d.startedAt
+  return { view: { ...base, k, since, title: stepLabel(st), sub: (duo ? (st.w === 'AB' ? 'Les deux' : names[st.w]) + ' · ' : '') + 'étape ' + (cur + 1) + '/' + steps.length,
     seg0: st.s != null ? d.startedAt + st.s : null, segT: (st.target && st.target.time) || null, countdown: !!(st.auto && st.target && st.target.time),
     rel: open ? { w: open.w, s: d.startedAt + open.s, T: T || null } : null, rest,
     next: steps[cur + 1] ? 'Ensuite : ' + stepLabel(steps[cur + 1]) : null, btn: B }, run }
@@ -90,7 +92,11 @@ export function customView(s, who, { stepLabel, exLabel, relaysOf, team }) {
 /** Applique un tap de la montre « k|id » s'il correspond encore à l'écran courant */
 export function applyTap(cur, d, action, atMs) {
   const [k, id] = String(action).split('|')
-  if (!cur || k !== cur.view.k || !cur.run[id]) return null
+  if (!cur || !cur.run[id]) return null
+  // Tap fait sur un écran déjà dépassé (montre hors ligne un moment, ou qui n'a pas encore reçu le nouvel écran) :
+  // appliqué quand même si ce bouton existe dans l'écran actuel et que le tap est postérieur (≥ 2 s) au début
+  // de l'état actuel. Un double tap accidentel (< 2 s) reste ignoré.
+  if (k !== cur.view.k && !(cur.view.since && atMs >= cur.view.since + 2000)) return null
   const t = d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0
   return cur.run[id](d, t, atMs)
 }
