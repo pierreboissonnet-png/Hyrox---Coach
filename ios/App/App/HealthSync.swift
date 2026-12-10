@@ -83,8 +83,16 @@ final class HealthSync {
         // Un peu de recouvrement : le serveur fusionne les doublons
         let since = (lastSync ?? now.addingTimeInterval(-14 * 86400)).addingTimeInterval(-3 * 3600)
         var metrics: [[String: Any]] = []
+        var anchors: [String: HKQueryAnchor] = [:]
+        // Échantillons AJOUTÉS à Santé depuis la dernière synchro (et non datés depuis) : la FC au repos, par exemple,
+        // est calculée par la montre en fin de journée mais datée du matin ; filtrée par date, elle était manquée.
+        func fresh(_ type: HKSampleType, since: Date) async throws -> [HKSample] {
+            let (L, a) = try await added(type, fallbackSince: since)
+            if let a { anchors[type.identifier] = a }
+            return L
+        }
         for (id, name, unit) in quantityTypes {
-            let pts = try await samples(HKQuantityType(id), since: since).compactMap { s -> [String: Any]? in
+            let pts = try await fresh(HKQuantityType(id), since: since).compactMap { s -> [String: Any]? in
                 guard let q = s as? HKQuantitySample else { return nil }
                 return ["date": iso(q.startDate), "qty": q.quantity.doubleValue(for: unit)]
             }
@@ -94,18 +102,18 @@ final class HealthSync {
             let pts = try await daily(HKQuantityType(id), unit: unit, since: since, to: now)
             if !pts.isEmpty { metrics.append(["name": name, "units": unit.unitString, "data": pts]) }
         }
-        let sleep = try await samples(HKCategoryType(.sleepAnalysis), since: since.addingTimeInterval(-12 * 3600)).compactMap { s -> [String: Any]? in
+        let sleep = try await fresh(HKCategoryType(.sleepAnalysis), since: since.addingTimeInterval(-12 * 3600)).compactMap { s -> [String: Any]? in
             guard let c = s as? HKCategorySample else { return nil }
             return ["startDate": iso(c.startDate), "endDate": iso(c.endDate), "value": String(c.value)]
         }
         if !sleep.isEmpty { metrics.append(["name": "sleep_analysis", "data": sleep]) }
-        let flow = try await samples(HKCategoryType(.menstrualFlow), since: since).compactMap { s -> [String: Any]? in
+        let flow = try await fresh(HKCategoryType(.menstrualFlow), since: since).compactMap { s -> [String: Any]? in
             guard let c = s as? HKCategorySample, c.value != 5 else { return nil }   // 5 = « aucun » saignement
             return ["date": iso(c.startDate), "value": String(c.value)]
         }
         if !flow.isEmpty { metrics.append(["name": "menstrual_flow", "data": flow]) }
         var workouts: [[String: Any]] = []
-        let ws = try await samples(HKObjectType.workoutType(), since: since)
+        let ws = try await fresh(HKObjectType.workoutType(), since: since)
         for s in ws {
             guard let w = s as? HKWorkout else { continue }
             var o: [String: Any] = ["name": activityName(w.workoutActivityType), "start": iso(w.startDate), "end": iso(w.endDate)]
@@ -124,11 +132,26 @@ final class HealthSync {
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let out = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        if code == 200 { defaults.set(now, forKey: kLast) }
+        if code == 200 {
+            defaults.set(now, forKey: kLast)
+            for (k, a) in anchors { if let d = try? NSKeyedArchiver.archivedData(withRootObject: a, requiringSecureCoding: true) { defaults.set(d, forKey: "hx.anchor." + k) } }
+        }
         return ["status": code, "result": out, "points": metrics.reduce(0) { $0 + (($1["data"] as? [Any])?.count ?? 0) }, "workouts": workouts.count]
     }
 
     // MARK: Requêtes HealthKit
+    /// Échantillons ajoutés depuis l'ancre enregistrée ; sans ancre (première fois), ceux datés depuis fallbackSince
+    private func added(_ type: HKSampleType, fallbackSince: Date) async throws -> ([HKSample], HKQueryAnchor?) {
+        var anchor: HKQueryAnchor?
+        if let d = defaults.data(forKey: "hx.anchor." + type.identifier) { anchor = try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: d) }
+        let pred = anchor == nil ? HKQuery.predicateForSamples(withStart: fallbackSince.addingTimeInterval(-3 * 86400), end: nil, options: .strictStartDate) : nil   // 3 jours de plus : rattrape ce qui a été manqué
+        return try await withCheckedThrowingContinuation { cont in
+            let q = HKAnchoredObjectQuery(type: type, predicate: pred, anchor: anchor, limit: HKObjectQueryNoLimit) { _, res, _, newAnchor, err in
+                if let err { cont.resume(throwing: err) } else { cont.resume(returning: ((res ?? []).sorted { $0.startDate < $1.startDate }, newAnchor)) }
+            }
+            store.execute(q)
+        }
+    }
     private func samples(_ type: HKSampleType, since: Date) async throws -> [HKSample] {
         try await withCheckedThrowingContinuation { cont in
             let pred = HKQuery.predicateForSamples(withStart: since, end: nil, options: .strictStartDate)
