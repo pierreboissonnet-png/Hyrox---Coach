@@ -7,17 +7,16 @@
 // À déployer SANS vérification JWT (le jeton personnel remplace la session).
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-
 // ---- logique (contenu de logic.ts, regroupé ici pour un copier-coller en un seul fichier) ----
 // Lecture des données envoyées par l'iPhone (Raccourci « Hyrox Santé » ou application Health Auto Export).
 // Fonctions pures (testées dans tests/healthsync.test.js).
 
-type Sample = [number, number]               // [ms epoch, bpm]
-type SleepRec = { a: number; b: number; v: string }
+export type Sample = [number, number]               // [ms epoch, bpm]
+export type SleepRec = { a: number; b: number; v: string }
 
 // Fuseau de l'utilisateur (minutes), pour les dates sans fuseau écrites « à la française » par Raccourcis
 let LOCAL_TZ = 60
-function setLocalTz(min: number) { LOCAL_TZ = min }
+export function setLocalTz(min: number) { LOCAL_TZ = min }
 const MOIS: Record<string, number> = { janv: 1, jan: 1, janvier: 1, fevr: 2, févr: 2, fev: 2, fév: 2, fevrier: 2, février: 2, mars: 3, avr: 4, avril: 4, mai: 5, juin: 6, juil: 7, juillet: 7, aout: 8, août: 8, sept: 9, septembre: 9, oct: 10, octobre: 10, nov: 11, novembre: 11, dec: 12, déc: 12, decembre: 12, décembre: 12 }
 /** « 19 nov. 2026 à 07:05 », « 19 novembre 2026 à 07:05:12 », « 19/11/2026 07:05 » (heure locale) */
 function parseFr(s: string): number | null {
@@ -28,7 +27,7 @@ function parseFr(s: string): number | null {
 }
 
 /** Dates acceptées : ISO 8601, « 2026-11-19 18:01:02 +0100 », format français, secondes ou millisecondes epoch */
-function parseDate(x: unknown): number | null {
+export function parseDate(x: unknown): number | null {
   if (x == null || x === '') return null
   if (typeof x === 'number') return x > 1e11 ? x : x * 1000
   const s = String(x).trim().replace(/\u202f|\u00a0/g, ' ')
@@ -43,7 +42,7 @@ const list = (x: unknown): unknown[] => Array.isArray(x) ? x : typeof x === 'str
 /** Noms de champs tolérants (majuscules, accents, espaces, singulier/français) : « Starts », « start », « début », « Valeur »… */
 const FIELD_ALIASES: Record<string, string> = { start: 'starts', starts: 'starts', startdate: 'starts', startdates: 'starts', debut: 'starts', debuts: 'starts', datededebut: 'starts',
   end: 'ends', ends: 'ends', enddate: 'ends', enddates: 'ends', fin: 'ends', fins: 'ends', datedefin: 'ends', value: 'values', values: 'values', valeur: 'values', valeurs: 'values', date: 'dates', dates: 'dates' }
-function normBody(body: any): any {
+export function normBody(body: any): any {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body
   const out: any = {}
   for (const k of Object.keys(body)) {
@@ -54,7 +53,7 @@ function normBody(body: any): any {
   return out
 }
 /** Résumé de ce qui a été reçu (pour diagnostiquer un raccourci) : nom du champ → nombre d'éléments */
-function received(body: any): Record<string, number | string> {
+export function received(body: any): Record<string, number | string> {
   const r: Record<string, number | string> = {}
   for (const k of Object.keys(body || {})) { if (k === 'token') continue; const v = body[k]; r[k] = v && typeof v === 'object' && !Array.isArray(v) ? 'objet' : list(v).length }
   return r
@@ -62,7 +61,7 @@ function received(body: any): Record<string, number | string> {
 const num = (x: unknown) => { const v = parseFloat(String(x).replace(',', '.').replace(/[^\d.\-]/g, '')); return isFinite(v) ? v : null }
 
 /** Extrait les mesures de FC et les plages de sommeil, quel que soit l'expéditeur */
-function extract(body: any): { hr: Sample[]; sleep: SleepRec[]; sleepNights: any[]; source: string } {
+export function extract(body: any): { hr: Sample[]; sleep: SleepRec[]; sleepNights: any[]; source: string } {
   const hr: Sample[] = [], sleep: SleepRec[] = [], sleepNights: any[] = []
   let source = 'Raccourci iPhone'
   // 1) Health Auto Export : {data:{metrics:[{name:'heart_rate', data:[{date, Avg|qty}]}, {name:'sleep_analysis', data:[…]}]}}
@@ -93,7 +92,7 @@ function extract(body: any): { hr: Sample[]; sleep: SleepRec[]; sleepNights: any
   return { hr: spreadMinutes(hr.filter(([, v]) => v > 25 && v < 250)), sleep, sleepNights, source }
 }
 /** Dates à la minute (Raccourcis sans « Formater la date ») : on répartit les mesures d'une même minute sur les 60 s */
-function spreadMinutes(hr: Sample[]): Sample[] {
+export function spreadMinutes(hr: Sample[]): Sample[] {
   if (!hr.length || hr.some(([t]) => t % 60000 !== 0)) return hr
   const L = [...hr].sort((a, b) => a[0] - b[0]), out: Sample[] = []
   for (let i = 0; i < L.length;) { let j = i; while (j < L.length && L[j][0] === L[i][0]) j++; const n = j - i; for (let k = 0; k < n; k++) out.push([L[i][0] + Math.round(k * 60000 / n), L[i + k][1]]); i = j }
@@ -101,7 +100,7 @@ function spreadMinutes(hr: Sample[]): Sample[] {
 }
 
 /** Catégorie d'une plage de sommeil (valeurs anglaises ou françaises de Santé) */
-function sleepKind(v: string): 'deep' | 'rem' | 'core' | 'asleep' | 'awake' | 'inbed' {
+export function sleepKind(v: string): 'deep' | 'rem' | 'core' | 'asleep' | 'awake' | 'inbed' {
   const s = String(v ?? '').toLowerCase().trim()
   if (/^\d+$/.test(s)) { const n = +s; return n === 0 ? 'inbed' : n === 2 ? 'awake' : n === 3 ? 'core' : n === 4 ? 'deep' : n === 5 ? 'rem' : 'asleep' }   // codes HealthKit
   if (/awake|éveil|eveil/.test(s)) return 'awake'
@@ -113,7 +112,7 @@ function sleepKind(v: string): 'deep' | 'rem' | 'core' | 'asleep' | 'awake' | 'i
 }
 
 /** Nuits (jour du réveil, heure locale donnée par tzMin) à partir des plages ; doublons iPhone/montre fusionnés */
-function nights(recs: SleepRec[], tzMin = 60) {
+export function nights(recs: SleepRec[], tzMin = 60) {
   const N: Record<string, any> = {}
   const loc = (t: number) => new Date(t + tzMin * 6e4).toISOString()
   for (const { a, b, v } of recs) {
@@ -136,7 +135,7 @@ function nights(recs: SleepRec[], tzMin = 60) {
 }
 
 /** Nuits déjà agrégées (Health Auto Export) */
-function nightsFromAggregates(list: any[], tzMin = 60) {
+export function nightsFromAggregates(list: any[], tzMin = 60) {
   const loc = (t: number) => new Date(t + tzMin * 6e4).toISOString()
   return list.map(n => {
     const end = n.end ?? parseDate(n.date), day = end ? loc(end).slice(0, 10) : String(n.date).slice(0, 10)
@@ -145,18 +144,18 @@ function nightsFromAggregates(list: any[], tzMin = 60) {
 }
 
 /** Répartit les mesures par jour UTC : {day: Map(sec → bpm)} */
-function byDay(hr: Sample[]) {
+export function byDay(hr: Sample[]) {
   const out: Record<string, Map<number, number>> = {}
   for (const [t, v] of hr) { const d = new Date(t).toISOString().slice(0, 10), s = Math.round((t - Date.parse(d + 'T00:00:00Z')) / 1000); (out[d] || (out[d] = new Map())).set(s, Math.round(v)) }
   return out
 }
 /** Fusionne une journée existante {t, bpm} avec de nouvelles mesures */
-function mergeDay(old: { t: number[]; bpm: number[] } | null, add: Map<number, number>) {
+export function mergeDay(old: { t: number[]; bpm: number[] } | null, add: Map<number, number>) {
   const m = new Map<number, number>(); if (old) old.t.forEach((x, i) => m.set(x, old.bpm[i])); add.forEach((v, k) => m.set(k, v))
   const t = [...m.keys()].sort((a, b) => a - b); return { t, bpm: t.map(k => m.get(k) as number) }
 }
 /** Série d'une séance (secondes depuis le départ) à partir des journées */
-function sessionSeries(days: { day: string; t: number[]; bpm: number[] }[], startMs: number, endMs: number) {
+export function sessionSeries(days: { day: string; t: number[]; bpm: number[] }[], startMs: number, endMs: number) {
   const pts: Sample[] = []
   for (const d of days) { const base = Date.parse(d.day + 'T00:00:00Z'); d.t.forEach((s, i) => { const ms = base + s * 1000; if (ms >= startMs - 60e3 && ms <= endMs + 120e3) pts.push([ms, d.bpm[i]]) }) }
   pts.sort((a, b) => a[0] - b[0])
@@ -166,7 +165,7 @@ function sessionSeries(days: { day: string; t: number[]; bpm: number[] }[], star
 
 // ------------------------------------------------------------------ autres données de Santé
 // Mesures du jour : poids, masse grasse, FC au repos, VFC, VO2max, pas, énergie active, fréquence respiratoire, règles
-type Metrics = Record<string, Sample[]>
+export type Metrics = Record<string, Sample[]>
 const ALIASES: Record<string, string[]> = {
   weight: ['weight_body_mass', 'body_mass', 'weight', 'poids'], fat: ['body_fat_percentage', 'body_fat', 'masse_grasse', 'fat'],
   rhr: ['resting_heart_rate', 'rhr', 'fc_repos'], hrv: ['heart_rate_variability', 'heart_rate_variability_sdnn', 'hrv', 'vfc'],
@@ -183,7 +182,7 @@ function conv(key: string, v: number, unit = '') {
   return v
 }
 const flowVal = (v: unknown) => { const s = String(v ?? '').toLowerCase(); if (/none|aucun|^0$/.test(s)) return 0; const n = num(v); return n != null ? n : s ? 1 : 0 }
-function extractMetrics(body: any): Metrics {
+export function extractMetrics(body: any): Metrics {
   const out: Metrics = {}
   const push = (k: string, t: number | null, v: number | null) => { if (t == null || v == null || !isFinite(v)) return; (out[k] = out[k] || []).push([t, v]) }
   const metrics = body && body.data && Array.isArray(body.data.metrics) ? body.data.metrics : null
@@ -214,7 +213,7 @@ function extractMetrics(body: any): Metrics {
 }
 /** Mesures en double : deux types différents avec exactement les mêmes dates et valeurs = variable mal reliée dans le raccourci
  *  (ex. « weight_values » qui lit la recherche « FC au repos »). On les écarte au lieu d'enregistrer un poids de 52 kg. */
-function dropDuplicates(m: Record<string, [number, number][]>): string[] {
+export function dropDuplicates(m: Record<string, [number, number][]>): string[] {
   const keys = Object.keys(m).filter(k => k !== 'flow' && m[k].length), sig = (k: string) => JSON.stringify([...m[k]].sort((a, b) => a[0] - b[0]))
   const bad = new Set<string>()
   for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) if (sig(keys[i]) === sig(keys[j])) { bad.add(keys[i]); bad.add(keys[j]) }
@@ -223,7 +222,7 @@ function dropDuplicates(m: Record<string, [number, number][]>): string[] {
 }
 const dayOf = (t: number, tzMin: number) => new Date(t + tzMin * 6e4).toISOString().slice(0, 10)
 /** Agrégat par jour local : pas et énergie additionnés, poids/VO2 = dernière valeur, FC repos = min, VFC/resp = moyenne */
-function vitalsByDay(m: Metrics, tzMin = 60) {
+export function vitalsByDay(m: Metrics, tzMin = 60) {
   const days: Record<string, any> = {}
   const acc: Record<string, Record<string, number[]>> = {}
   for (const k of Object.keys(m)) for (const [t, v] of [...m[k]].sort((a, b) => a[0] - b[0])) { if (k === 'flow') continue; const d = dayOf(t, tzMin); ((acc[d] = acc[d] || {})[k] = acc[d][k] || []).push(v) }
@@ -242,7 +241,7 @@ function vitalsByDay(m: Metrics, tzMin = 60) {
   return days
 }
 /** Jours de règles consécutifs (1 jour d'écart toléré) → périodes {start, end} */
-function periods(m: Metrics, tzMin = 60) {
+export function periods(m: Metrics, tzMin = 60) {
   const D = [...new Set((m.flow || []).map(([t]) => dayOf(t, tzMin)))].sort()
   const out: { start: string; end: string }[] = []
   const gap = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5)
@@ -251,8 +250,8 @@ function periods(m: Metrics, tzMin = 60) {
 }
 
 // Entraînements enregistrés par la montre → activités de l'app (si aucune séance chronométrée ne les couvre)
-type Workout = { name: string; a: number; b: number; km: number | null; kcal: number | null; hr: number | null }
-function extractWorkouts(body: any): Workout[] {
+export type Workout = { name: string; a: number; b: number; km: number | null; kcal: number | null; hr: number | null }
+export function extractWorkouts(body: any): Workout[] {
   const out: Workout[] = []
   const W = body && body.data && Array.isArray(body.data.workouts) ? body.data.workouts : null
   const q = (x: any) => x == null ? null : typeof x === 'object' ? num(x.qty) : num(x)
@@ -270,9 +269,10 @@ function extractWorkouts(body: any): Workout[] {
 const ACT: [RegExp, string][] = [[/run|course|jog/i, 'run'], [/cycl|vélo|velo|bike|spin/i, 'bike'], [/row|aviron|rameur/i, 'row'], [/swim|natation|nage/i, 'swim'], [/hik|rando/i, 'hike'], [/walk|marche/i, 'walk'],
   [/ellipt/i, 'elliptical'], [/stair|escalier/i, 'stairs'], [/yoga|pilates/i, 'yoga'], [/tennis|padel|squash|badminton|racket|raquette/i, 'racket'], [/soccer|football|basket|hand|rugby|volley|team|collectif/i, 'teamsport'],
   [/climb|escalade/i, 'climbing'], [/box|martial|kick|combat|judo|karat/i, 'combat'], [/ski|snow|surf des neiges/i, 'winter'], [/strength|renfo|muscu|functional|fonctionnel|cross|hiit|core|training|circuit/i, 'strength']]
-const activityOf = (name: string) => (ACT.find(([r]) => r.test(name)) || [null, 'other'])[1]
+export const activityOf = (name: string) => (ACT.find(([r]) => r.test(name)) || [null, 'other'])[1]
 
-// ---- serveur ----
+// ---- fonction ----
+
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sync-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 async function sha(s: string) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); return [...h].map(x => x.toString(16).padStart(2, '0')).join('') }
@@ -352,8 +352,12 @@ Deno.serve(async req => {
   if (WK.length) {
     const from = new Date(Math.min(...WK.map(w => w.a)) - 864e5).toISOString().slice(0, 10), to = new Date(Math.max(...WK.map(w => w.b)) + 864e5).toISOString().slice(0, 10)
     const { data: ss } = await db.from('sessions').select('id,data,session_date').or(`athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte('session_date', from).lte('session_date', to)
+    // Entraînements supprimés dans l'app : ne pas les réimporter
+    const { data: ign } = await db.from('journal').select('data').eq('user_id', uid).eq('kind', 'hk-ignore')
+    const ignored = new Set((ign || []).map((x: any) => x.data && x.data.extId).filter(Boolean))
     for (const w of WK) {
       const ext = 'hk-' + w.a + '-' + w.name.slice(0, 20)
+      if (ignored.has(ext)) continue
       const ex = activityOf(w.name), dur = Math.round((w.b - w.a) / 1000), date = new Date(w.a + tz * 6e4).toISOString().slice(0, 10)
       const covered = (ss || []).some(s => { const d = s.data || {}; if (d.extId === ext) return true
         if (d.quick && !d.auto && s.session_date === date && d.steps && d.steps[0] && d.steps[0].ex === ex) return true   // déjà saisie à la main
@@ -399,14 +403,22 @@ Deno.serve(async req => {
       const st = s.data && (s.data.startedAt || s.data.startMs); if (!st || st < minT - 4 * 36e5 || st > maxT) continue
       const cps = [...(s.data.cp || []), ...((s.data.steps || []).map((x: any) => x.e))].filter((v: number | null) => v != null)   // séance Hyrox ou spécialisée
       const end = st + (cps.length ? Math.max(...cps) : 3 * 36e5)
-      const { data: cur } = await db.from('hr_series').select('source').eq('session_id', s.id).eq('user_id', uid).maybeSingle()
-      if (cur && !String(cur.source || '').startsWith('Santé (auto)')) continue   // un import manuel garde la priorité
+      const { data: cur } = await db.from('hr_series').select('source,t,bpm').eq('session_id', s.id).eq('user_id', uid).maybeSingle()
+      const fromWatch = cur && String(cur.source || '').startsWith('Montre')
+      if (cur && !fromWatch && !String(cur.source || '').startsWith('Santé (auto)')) continue   // un import manuel garde la priorité
       // Toutes les journées utiles (y compris déjà stockées)
       const need = [new Date(st).toISOString().slice(0, 10), new Date(end).toISOString().slice(0, 10)]
       const { data: dd } = await db.from('hr_samples').select('day,t,bpm').eq('user_id', uid).in('day', [...new Set(need)])
       const ser = sessionSeries(dd || merged, st, end)
       if (ser.t.length < 10) continue
-      await db.from('hr_series').upsert({ session_id: s.id, user_id: uid, t: ser.t, bpm: ser.bpm, source: 'Santé (auto) · ' + source, offset_s: 0, updated_at: new Date().toISOString() })
+      if (fromWatch) {
+        // Cardio déjà envoyé en direct par la montre : on comble seulement ses trous (montre hors ligne un moment)
+        const m = new Map<number, number>(); cur.t.forEach((x: number, i: number) => m.set(x, cur.bpm[i]))
+        const n0 = m.size; ser.t.forEach((x: number, i: number) => { if (!m.has(x) && ![-2, -1, 1, 2].some(d => m.has(x + d))) m.set(x, ser.bpm[i]) })
+        if (m.size === n0) continue
+        const t = [...m.keys()].sort((a, b) => a - b)
+        await db.from('hr_series').update({ t, bpm: t.map(k => m.get(k)), updated_at: new Date().toISOString() }).eq('session_id', s.id).eq('user_id', uid)
+      } else await db.from('hr_series').upsert({ session_id: s.id, user_id: uid, t: ser.t, bpm: ser.bpm, source: 'Santé (auto) · ' + source, offset_s: 0, updated_at: new Date().toISOString() })
       out.sessions.push(s.id)
     }
   }
