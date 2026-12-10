@@ -182,9 +182,11 @@ export function ToastHost({ children }) {
 export function useLoad(fn, deps) {
   const [st, set] = useState({ data: null, error: null, loading: true })
   const [n, setN] = useState(0)
+  // Données rafraîchies quand l'app revient au premier plan (synchro Santé, coéquipier…) : évènement « hx-refresh »
+  useEffect(() => { const f = () => setN(x => x + 1); window.addEventListener('hx-refresh', f); return () => window.removeEventListener('hx-refresh', f) }, [])
   useEffect(() => {
     let live = true
-    set(s => ({ ...s, loading: true }))
+    set(s => ({ ...s, loading: s.data == null }))   // pendant un rechargement, on garde l'affichage précédent
     Promise.resolve().then(fn).then(data => live && set({ data, error: null, loading: false }), error => live && set({ data: null, error, loading: false }))
     return () => { live = false }
   }, [...deps, n])

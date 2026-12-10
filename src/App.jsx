@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, createContext, useContext, Component } from 'react'
+import React, { useEffect, useState, useCallback, useRef, createContext, useContext, Component } from 'react'
 import { api, configured, isDemo } from './lib/api.js'
 import { Icon, ToastHost, trackNav, HubCtx, AccountCtx, Sheet, List, Row } from './ui.jsx'
 import { TrainSheet } from './pages/Train.jsx'
@@ -21,7 +21,7 @@ import { StretchPage } from './pages/Body.jsx'
 import { Program } from './pages/Plan.jsx'
 import { LevelPage } from './pages/Level.jsx'
 import { logError, bugCtx, bugShot } from './lib/bugs.js'
-import { isNative, setupNativeHealth } from './lib/native.js'
+import { isNative, setupNativeHealth, nativeHealthSyncNow } from './lib/native.js'
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -160,7 +160,28 @@ export default function App() {
   }, [])
   useEffect(() => { if (user && profile) reload().catch(e => logError(e.message)) }, [user && user.id, !!profile])
   // App iPhone : synchro Santé automatique (le module natif prend ensuite le relais, même app fermée)
-  useEffect(() => { if (isNative() && profile && profile.consent_health) setupNativeHealth(profile).then(r => r && r.status === 200 && reload(['sessions'])).catch(e => logError('santé native : ' + e.message)) }, [profile && profile.id, profile && profile.consent_health])
+  useEffect(() => { if (isNative() && profile && profile.consent_health) setupNativeHealth(profile).then(() => refreshAll()).catch(e => logError('santé native : ' + e.message)) }, [profile && profile.id, profile && profile.consent_health])
+  // Retour au premier plan (et toutes les 15 min app ouverte) : synchro Santé de l'iPhone, puis données de l'app rechargées,
+  // sans avoir à fermer et rouvrir l'app (FC au repos, sommeil, séances du coéquipier…)
+  const lastRefresh = useRef(0)
+  const refreshAll = useCallback(async () => {
+    lastRefresh.current = Date.now()
+    try { await reload() } catch {}
+    window.dispatchEvent(new Event('hx-refresh'))
+  }, [reload])
+  useEffect(() => {
+    if (!user || !profile) return
+    const native = isNative() && profile.consent_health
+    async function go() {
+      if (document.visibilityState !== 'visible' || Date.now() - lastRefresh.current < 30e3) return
+      lastRefresh.current = Date.now()
+      if (native) { try { await Promise.race([nativeHealthSyncNow(), new Promise(r => setTimeout(r, 25e3))]) } catch (e) { logError('santé native : ' + e.message) } }
+      refreshAll()
+    }
+    document.addEventListener('visibilitychange', go)
+    const iv = setInterval(go, 15 * 60e3)
+    return () => { document.removeEventListener('visibilitychange', go); clearInterval(iv) }
+  }, [user && user.id, !!profile, profile && profile.consent_health])
 
   if (!configured && !isDemo()) return <SetupPage />
   if (user === undefined) return <div className="auth"><img className="logo" src="/icon.svg" alt="" /></div>

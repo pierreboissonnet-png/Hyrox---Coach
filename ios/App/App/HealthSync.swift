@@ -11,7 +11,8 @@ final class HealthSync {
     let store = HKHealthStore()
     private let defaults = UserDefaults.standard
     private let kEndpoint = "hx.health.endpoint", kToken = "hx.health.token", kLast = "hx.health.lastSync"
-    private var running = false
+    private var current: Task<[String: Any], Error>?
+    private let lock = NSLock()
 
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
     var isConfigured: Bool { defaults.string(forKey: kEndpoint) != nil && defaults.string(forKey: kToken) != nil }
@@ -65,11 +66,19 @@ final class HealthSync {
 
     // MARK: Synchronisation
     /// Lit tout ce qui est arrivé depuis la dernière synchro (14 jours la première fois) et l'envoie au serveur
+    /// Une synchro déjà en cours (ouverture de l'app, arrière-plan) : on attend son résultat au lieu de répondre « déjà en cours »,
+    /// pour que l'app web sache quand recharger les données
     @discardableResult
     func sync() async throws -> [String: Any] {
+        lock.lock()
+        if let t = current { lock.unlock(); return try await t.value }
+        let t = Task { try await self.runSync() }
+        current = t; lock.unlock()
+        defer { lock.lock(); current = nil; lock.unlock() }
+        return try await t.value
+    }
+    private func runSync() async throws -> [String: Any] {
         guard isAvailable, let endpoint = defaults.string(forKey: kEndpoint), let token = defaults.string(forKey: kToken), let url = URL(string: endpoint) else { return ["skipped": "non configuré"] }
-        if running { return ["skipped": "déjà en cours"] }
-        running = true; defer { running = false }
         let now = Date()
         // Un peu de recouvrement : le serveur fusionne les doublons
         let since = (lastSync ?? now.addingTimeInterval(-14 * 86400)).addingTimeInterval(-3 * 3600)
