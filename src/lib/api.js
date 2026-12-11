@@ -62,7 +62,7 @@ const supaApi = {
   },
   // Séance en direct avec l'Apple Watch (tables du script supabase/montre-live.sql)
   live: {
-    publish: async (sid, view) => ok(await sb.from('live_view').upsert({ session_id: sid, view, updated_at: new Date().toISOString() })),
+    publish: async (sid, view, by) => ok(await sb.from('live_view').upsert({ session_id: sid, view, by, updated_at: new Date().toISOString() })),
     hr: async sid => ok(await sb.from('live_hr').select('user_id,bpm,zone,at').eq('session_id', sid)),
     pendingTaps: async sid => ok(await sb.from('live_taps').select('*').eq('session_id', sid).is('done_by', null).gte('created_at', new Date(Date.now() - 60e3).toISOString()).order('id')),
     /** Réserve un tap avant de l'appliquer : un seul téléphone l'applique (null si déjà pris) */

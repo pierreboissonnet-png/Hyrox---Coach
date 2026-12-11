@@ -1,0 +1,141 @@
+// Fonction « watch-live » : lien entre l'Apple Watch (ou l'app iPhone) et la séance en cours.
+// Authentification : le jeton personnel de l'app iPhone (en-tête « x-sync-token »), comme health-sync.
+// À déployer SANS vérification JWT : supabase functions deploy watch-live --no-verify-jwt
+//
+// op « sessions » : séances du jour où l'utilisateur est athlète (pour les choisir sur la montre)
+// op « tick »     : FC du moment + boutons touchés sur la montre ; renvoie l'écran à afficher (live_view)
+// op « end »      : fin de séance sur la montre (efface la FC en direct)
+import { createClient } from 'npm:@supabase/supabase-js@2'
+// Logique du chrono de l'app (même code) : regroupée dans index.ts par outils/build-watch-live.mjs
+import { buildLive, applyTaps } from '../../../src/lib/serverlive.js'
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sync-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+async function sha(s: string) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); return [...h].map(x => x.toString(16).padStart(2, '0')).join('') }
+
+// Mêmes zones que l'app (src/lib/hr.js) : FC de début des zones 2 à 5
+function zonesOf(p: any) {
+  const z = p && p.hr_zones
+  if (z && z.length === 5 && z[1] > 0) return z
+  const m = (p && p.hr_max) || (p && p.birth_year ? Math.round(208 - 0.7 * (new Date().getFullYear() - p.birth_year)) : 190)
+  return [0, Math.round(m * 0.69), Math.round(m * 0.76), Math.round(m * 0.83), Math.round(m * 0.9)]
+}
+const zoneOf = (z: number[], v: number) => { let k = 1; for (let i = 1; i < 5; i++) if (v >= z[i]) k = i + 1; return k }
+const slotOf = (s: any, uid: string) => s.athletes && s.athletes.A === uid ? 'A' : s.athletes && s.athletes.B === uid ? 'B' : null
+function finished(d: any) {
+  if (!d) return false
+  if (d.format === 'custom') return d.startedAt != null && (d.steps || []).length > 0 && (d.steps || []).every((x: any) => x.e != null)
+  return Array.isArray(d.cp) && d.cp.length > 0 && d.cp[d.cp.length - 1] != null
+}
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  if (req.method !== 'POST') return json({ error: 'POST attendu' }, 405)
+  let body: any
+  try { body = await req.json() } catch { return json({ error: 'JSON invalide' }, 400) }
+  const raw = String(req.headers.get('x-sync-token') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || '').trim()
+  if (!raw || raw.length < 20) return json({ error: 'Jeton manquant' }, 401)
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const { data: tok } = await db.from('health_tokens').select('id,user_id').eq('token_hash', await sha(raw)).maybeSingle()
+  if (!tok) return json({ error: 'Jeton inconnu ou révoqué' }, 401)
+  const uid = tok.user_id
+  const { data: prof } = await db.from('profiles').select('display_name,consent_health,hr_zones,hr_max,birth_year').eq('id', uid).single()
+  if (!prof || !prof.consent_health) return json({ error: "Activez « Données de santé » dans l'app" }, 403)
+  const zones = zonesOf(prof)
+  const op = body.op || 'tick'
+
+  if (op === 'sessions') {
+    const from = new Date(Date.now() - 36 * 3600e3).toISOString().slice(0, 10), to = new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10)
+    const { data: list, error } = await db.from('sessions').select('id,name,kind,session_date,data,athletes,owner,updated_at')
+      .or(`owner.eq.${uid},athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte('session_date', from).lte('session_date', to).order('updated_at', { ascending: false }).limit(20)
+    if (error) return json({ error: error.message }, 500)
+    const open = (list || []).filter(s => !finished(s.data))
+    const { data: views } = open.length ? await db.from('live_view').select('session_id,updated_at').in('session_id', open.map(s => s.id)) : { data: [] }
+    const recent = new Set((views || []).filter(v => Date.now() - Date.parse(v.updated_at) < 15 * 60e3).map(v => v.session_id))
+    return json({ me: prof.display_name, zones, sessions: open.map(s => ({ id: s.id, name: s.name, date: s.session_date, started: s.data && s.data.startedAt != null, live: recent.has(s.id), slot: slotOf(s, uid) })).sort((a, b) => Number(b.live) - Number(a.live)) })
+  }
+
+  const sid = String(body.session_id || '')
+  if (!/^[0-9a-f-]{36}$/.test(sid)) return json({ error: 'Séance manquante' }, 400)
+  const { data: s } = await db.from('sessions').select('id,athletes,owner,timekeeper,startedAt:data->startedAt').eq('id', sid).maybeSingle()
+  if (!s) return json({ error: 'Séance introuvable' }, 404)
+  if (!slotOf(s, uid) && s.owner !== uid && s.timekeeper !== uid) return json({ error: "Vous n'êtes pas dans cette séance" }, 403)
+
+  if (op === 'end') { await db.from('live_hr').delete().eq('session_id', sid).eq('user_id', uid); return json({ ok: true }) }
+
+  const bpm = Math.round(Number(body.bpm) || 0)
+  const taps = Array.isArray(body.taps) ? body.taps.slice(0, 20) : []
+  const rows = taps.filter((t: any) => t && typeof t.a === 'string' && t.a.length < 80 && Number(t.at) > 1.6e12).map((t: any) => ({ session_id: sid, user_id: uid, action: t.a, at_ms: Math.round(Number(t.at)) }))
+  // Taps et FC du moment en parallèle (latence : chaque aller-retour compte)
+  const [, ins] = await Promise.all([
+    bpm >= 30 && bpm <= 240 ? db.from('live_hr').upsert({ session_id: sid, user_id: uid, bpm, zone: zoneOf(zones, bpm), at: new Date().toISOString() }) : null,
+    rows.length ? db.from('live_taps').insert(rows).select('id,action,at_ms') : null,
+  ])
+  if (ins && ins.error) return json({ error: ins.error.message }, 500)
+
+  // FC seconde par seconde → cardio de la séance (hr_series), traité APRÈS la réponse pour ne pas retarder la montre
+  let hrOk: number | null = null
+  const pts = Array.isArray(body.hr) ? body.hr.filter((p: any) => Array.isArray(p) && Number(p[0]) > 1.6e12 && Number(p[1]) >= 30 && Number(p[1]) <= 240) : []
+  const st = Number(s.startedAt) || null
+  if (pts.length && st && slotOf(s, uid)) {
+    hrOk = Math.max(...pts.map((p: any) => Number(p[0])))
+    const merge = (async () => {
+      const { data: cur } = await db.from('hr_series').select('t,bpm,source').eq('session_id', sid).eq('user_id', uid).maybeSingle()
+      const src = String((cur && cur.source) || '')
+      if (cur && !src.startsWith('Montre') && !src.startsWith('Santé (auto)')) return     // un import manuel garde la priorité
+      const m = new Map<number, number>()
+      if (cur && src.startsWith('Montre')) cur.t.forEach((x: number, i: number) => m.set(x, cur.bpm[i]))
+      for (const [ms, b] of pts) { const k = Math.round((Number(ms) - st) / 1000); if (k >= -60 && k < 6 * 3600) m.set(k, Math.round(Number(b))) }
+      const t = [...m.keys()].sort((a, b) => a - b)
+      if (t.length) await db.from('hr_series').upsert({ session_id: sid, user_id: uid, t, bpm: t.map(k => m.get(k)), source: 'Montre (direct)', offset_s: 0, updated_at: new Date().toISOString() })
+    })()
+    const ER = (globalThis as any).EdgeRuntime
+    if (ER && ER.waitUntil) ER.waitUntil(merge); else await merge
+  }
+
+  // ---- Personne ne pointe (aucun téléphone n'a le chrono ouvert) : le serveur applique lui-même les taps
+  // de la montre (boutons ou relais automatiques) et publie l'écran, avec la même logique que le chrono de l'app.
+  const { data: lv0 } = await db.from('live_view').select('view,updated_at,by').eq('session_id', sid).maybeSingle()
+  const pointer = !!(lv0 && lv0.by && Date.now() - Date.parse(lv0.updated_at) < 75e3)
+  const mine = (ins && ins.data) || []
+  if (mine.length && pointer) {
+    // un téléphone pointe : il a 2,5 s pour appliquer ; passé ce délai (écran en veille…), le serveur s'en charge
+    await new Promise(r => setTimeout(r, 2500))
+  }
+  if (mine.length || !pointer) await autonomous(db, sid, uid, mine.map((t: any) => t.id), lv0, pointer)
+
+  // Écran à afficher. Après un tap, « wait » = écran au moment du tap : on attend (≤ 4 s) que le téléphone
+  // qui pointe l'ait appliqué, pour renvoyer tout de suite le nouvel écran (au lieu du prochain envoi dans 3 s).
+  const wait = typeof body.wait === 'string' ? body.wait : null
+  const t0 = Date.now()
+  let v: any = null
+  for (;;) {
+    const { data } = await db.from('live_view').select('view,updated_at').eq('session_id', sid).maybeSingle()
+    v = data
+    if (!wait || (v && v.view && v.view.k !== wait) || Date.now() - t0 > 4000) break
+    await new Promise(r => setTimeout(r, 200))
+  }
+  return json({ slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() })
+})
+
+/** Applique les taps non réclamés par un téléphone et (re)publie l'écran montre calculé par le serveur */
+async function autonomous(db: any, sid: string, uid: string, ids: number[], lv0: any, pointer: boolean) {
+  const { data: s } = await db.from('sessions').select('id,team_id,athletes,names,owner,plan,data').eq('id', sid).single()
+  if (!s) return
+  let teamPlan = null
+  if (s.team_id) { const { data: t } = await db.from('teams').select('plan').eq('id', s.team_id).maybeSingle(); teamPlan = t ? t.plan : null }
+  const ath = [s.athletes && s.athletes.A, s.athletes && s.athletes.B].filter(Boolean)
+  const { data: profs } = ath.length ? await db.from('profiles').select('id,display_name').in('id', ath) : { data: [] }
+  const who = (w: string) => { const u = s.athletes && s.athletes[w]; const p = (profs || []).find((x: any) => x.id === u); return (p && p.display_name) || (s.names && s.names[w]) || w }
+  let data = s.data
+  if (ids.length) {
+    const { data: claimed } = await db.from('live_taps').update({ done_by: uid }).in('id', ids).is('done_by', null).select('id,action,at_ms')
+    if (claimed && claimed.length) {
+      const nd = applyTaps(s, teamPlan, who, claimed)
+      if (nd) { data = nd; await db.from('sessions').update({ data: nd, updated_at: new Date().toISOString() }).eq('id', sid) }
+    }
+  }
+  if (pointer) return   // le téléphone qui pointe republiera l'écran en recevant la séance mise à jour
+  const v = buildLive({ ...s, data }, teamPlan, who).view
+  if (!lv0 || JSON.stringify(lv0.view) !== JSON.stringify(v) || lv0.by) await db.from('live_view').upsert({ session_id: sid, view: v, by: null, updated_at: new Date().toISOString() })
+}

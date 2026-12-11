@@ -13,6 +13,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate {
 
     func activate() {
         if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
+        Task { await self.uploadMotion() }
         HealthSync.shared.store.workoutSessionMirroringStartHandler = { [weak self] session in
             guard let self else { return }
             session.delegate = self
@@ -56,6 +57,47 @@ final class WatchBridge: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate {
         URLSession.shared.dataTask(with: req) { data, _, error in
             if let data, !data.isEmpty { replyHandler(data) } else { fail("iPhone : " + (error?.localizedDescription ?? "réseau indisponible")) }
         }.resume()
+    }
+
+    // MARK: Mouvements du poignet (montre → iPhone → serveur, fonction « motion-upload »)
+    private var motionDir: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("motion", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    /// Fichier reçu de la montre : copié tout de suite (le système le supprime au retour), puis envoyé au serveur
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        let dest = motionDir.appendingPathComponent(file.fileURL.lastPathComponent)
+        try? FileManager.default.removeItem(at: dest)
+        guard (try? FileManager.default.copyItem(at: file.fileURL, to: dest)) != nil else { return }
+        if let meta = file.metadata, let j = try? JSONSerialization.data(withJSONObject: meta) { try? j.write(to: dest.appendingPathExtension("json")) }
+        Task { await uploadMotion() }
+    }
+    /// Envoie au serveur les enregistrements en attente (aussi relancé à chaque ouverture de l'app)
+    func uploadMotion() async {
+        guard let base = UserDefaults.standard.string(forKey: "hx.health.endpoint"), let url = URL(string: base.replacingOccurrences(of: "health-sync", with: "motion-upload")), let token = HXLive.token else { return }
+        let files = ((try? FileManager.default.contentsOfDirectory(at: motionDir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "hxm" }
+        for f in files {
+            guard let body = try? Data(contentsOf: f) else { continue }
+            let meta = (try? JSONSerialization.jsonObject(with: Data(contentsOf: f.appendingPathExtension("json")))) as? [String: Any] ?? [:]
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            req.setValue(token, forHTTPHeaderField: "x-sync-token")
+            req.setValue(f.lastPathComponent, forHTTPHeaderField: "x-file")
+            if let sid = meta["sid"] as? String { req.setValue(sid, forHTTPHeaderField: "x-session-id") }
+            if let st = meta["start_ms"] as? Double { req.setValue(String(Int(st)), forHTTPHeaderField: "x-start-ms") }
+            if let n = meta["n"] as? Int { req.setValue(String(n), forHTTPHeaderField: "x-count") }
+            req.setValue((meta["zlib"] as? Bool ?? true) ? "zlib" : "none", forHTTPHeaderField: "x-encoding")
+            req.httpBody = body
+            req.timeoutInterval = 120
+            guard let res = try? await URLSession.shared.data(for: req) else { continue }
+            let code = (res.1 as? HTTPURLResponse)?.statusCode ?? 0
+            // Envoyé, ou refusé pour de bon (séance supprimée, pas d'accord Santé) : on ne garde pas le fichier
+            if code == 200 || code == 403 || code == 404 {
+                try? FileManager.default.removeItem(at: f); try? FileManager.default.removeItem(at: f.appendingPathExtension("json"))
+            }
+        }
     }
 
     // MARK: Séance miroir (montre → iPhone)

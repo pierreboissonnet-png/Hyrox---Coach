@@ -64,11 +64,26 @@ struct SessionListView: View {
                 }
                 if !m.loading && m.sessions.isEmpty { Text("Aucune séance aujourd'hui. Créez-la dans l'app, puis ouvrez son chrono.").font(.footnote).foregroundStyle(.secondary) }
                 Button { Task { await m.start(nil) } } label: { Label("Cardio seul", systemImage: "heart") }
+                MotionToggle()
                 if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red) }
             }
             .navigationTitle("Hyrox")
             .refreshable { await m.loadSessions() }
             .task { await m.loadSessions() }
+        }
+    }
+}
+
+/// Accord pour l'enregistrement des mouvements (détection automatique des exercices, à venir)
+struct MotionToggle: View {
+    @State private var on = MotionRecorder.enabled
+    @State private var auto = AutoRelay.enabled
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle("Mouvements", isOn: $on).onChange(of: on) { _, v in MotionRecorder.enabled = v }
+            Text("Enregistre les gestes du poignet pendant les séances pointées, pour apprendre à reconnaître les exercices. Privé, comme le cardio.").font(.system(size: 10)).foregroundStyle(.secondary)
+            Toggle("Relais auto", isOn: $auto).onChange(of: auto) { _, v in AutoRelay.enabled = v }
+            Text("En duo, quand vous repartez après votre récupération, la montre pointe le relais toute seule. Le clic reste possible. Utile sans personne pour pointer.").font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
 }

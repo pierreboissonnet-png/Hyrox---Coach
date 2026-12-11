@@ -336,3 +336,13 @@ test('montre : tap envoyé sur un écran dépassé (hors ligne) appliqué si pos
   const rox = v1.view.btn.find(b => b.id.startsWith('rox:')).id
   assert.ok(applyTap(v1, d, v0.view.k + '|' + rox, d.startedAt + 262_000))         // tap fait hors ligne sur l'ancien écran : appliqué
 })
+
+test('montre sans pointeur : le serveur applique les taps avec la logique du chrono', async () => {
+  const { buildLive, applyTaps } = await import('../src/lib/serverlive.js')
+  const s = { id: 'x', athletes: { A: 'a', B: 'b' }, names: {}, plan: null, data: emptyData(1) }, who = w => w
+  assert.equal(buildLive(s, defaultPlan(), who).view.k, 'start')
+  const t0 = 1_800_000_000_000
+  const d = applyTaps(s, defaultPlan(), who, [{ action: 'start|start', at_ms: t0 }, { action: 'start|end', at_ms: t0 + 240_000 }])
+  assert.equal(d.startedAt, t0); assert.equal(d.cp[0], 240_000)
+  assert.equal(applyTaps(s, defaultPlan(), who, [{ action: 'zz|inconnu', at_ms: t0 }]), null)
+})

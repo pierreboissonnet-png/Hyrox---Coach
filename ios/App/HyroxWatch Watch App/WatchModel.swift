@@ -49,6 +49,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var offline = false
 
     let workout = WorkoutManager()
+    let motion = MotionHub()
     private var endpoint: URL? { UserDefaults.standard.string(forKey: "endpoint").flatMap(URL.init(string:)) }
     private var token: String? { UserDefaults.standard.string(forKey: "token") }
     private var hrBuffer: [(Double, Int)] = []        // (ms, bpm), une mesure par seconde au plus
@@ -76,6 +77,10 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         let ctx = session.receivedApplicationContext
         Task { @MainActor in if !ctx.isEmpty { self.store(ctx) } else { self.askPhone() } }
+    }
+    /// Mouvements bien arrivés sur l'iPhone : le fichier de la montre peut être supprimé
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        if error == nil { try? FileManager.default.removeItem(at: fileTransfer.file.fileURL) }
     }
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         Task { @MainActor in self.store(applicationContext) }
@@ -129,6 +134,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     func loadSessions() async {
         loading = true; defer { loading = false }
         await flushPending()   // fin de séance restée hors ligne
+        retryMotion()
         do {
             let r = try await call(["op": "sessions"])
             sessions = (r["sessions"] as? [[String: Any]] ?? []).compactMap { o in
@@ -145,6 +151,11 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         current = s; view = nil; pendingK = nil; pending = nil; slot = s?.slot; hrBuffer = []; taps = []; active = true
         await workout.requestAuthorization()
         do { try await workout.start() } catch { self.error = "Séance impossible : \(error.localizedDescription)" }
+        if let s {   // capteurs du poignet : enregistrement (option « Mouvements ») et/ou relais automatiques
+            motion.onIntensity = { [weak self] t, v in Task { @MainActor in self?.autoRelayTick(at: t, intensity: v) } }
+            motion.start(sessionId: s.id, detect: AutoRelay.enabled)
+        }
+        auto = AutoRelay()
         WKInterfaceDevice.current().play(.start)
         loop?.cancel()
         loop = Task { [weak self] in
@@ -160,6 +171,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         loop?.cancel(); loop = nil
         hapticTimer?.invalidate(); hapticTimer = nil
         let all = await workout.end()
+        // Mouvements enregistrés : envoyés à l'iPhone (transfert garanti, même plus tard), qui les dépose sur le serveur
+        if let r = motion.stop(), WCSession.default.activationState == .activated { WCSession.default.transferFile(r.0, metadata: r.1) }
+        motion.onIntensity = nil
         WKInterfaceDevice.current().play(.stop)
         active = false
         guard let s = current else { return }
@@ -170,6 +184,22 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         UserDefaults.standard.set(["sid": s.id, "hr": pts, "taps": taps], forKey: "pendingUpload")
         current = nil; view = nil; bpm = 0; pending = nil
         await flushPending()
+    }
+
+    /// Mouvements pas encore arrivés sur l'iPhone (transfert échoué) : renvoyés
+    func retryMotion() {
+        let wc = WCSession.default
+        guard wc.activationState == .activated else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("motion", isDirectory: true)
+        let busy = Set(wc.outstandingFileTransfers.map { $0.file.fileURL.lastPathComponent })
+        for f in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where f.pathExtension == "hxm" && !busy.contains(f.lastPathComponent) {
+            // nom : motion-<séance>-<début en ms>.hxm
+            var name = f.deletingPathExtension().lastPathComponent
+            guard name.hasPrefix("motion-"), let dash = name.lastIndex(of: "-") else { continue }
+            let start = Double(name[name.index(after: dash)...]) ?? 0
+            name = String(name[name.index(name.startIndex, offsetBy: 7)..<dash])
+            wc.transferFile(f, metadata: ["sid": name, "start_ms": start, "zlib": true])
+        }
     }
 
     /// Envoi différé de la fin de séance (montre restée hors ligne)
@@ -203,9 +233,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     /// Tap : l'écran change tout de suite sur la montre (sans attendre le réseau), le tap part immédiatement
     /// et la réponse arrive dès que le téléphone qui pointe l'a appliqué. Hors ligne, il part plus tard
     /// avec son heure exacte, et la montre continue d'afficher temps et objectifs.
-    func tap(_ b: WButton) {
+    func tap(_ b: WButton, at: Double? = nil) {
         guard let v = view else { return }
-        let now = (Date().timeIntervalSince1970 * 1000).rounded()
+        let now = (at ?? Date().timeIntervalSince1970 * 1000).rounded()
         taps.append(["a": v.k + "|" + b.id, "at": now])
         WKInterfaceDevice.current().play(.click)
         pending = b.label
@@ -306,5 +336,19 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if let rest = v.rest { cue("rest\(Int(rest))", end: rest / 1000, total: nil, mid: false) }
         if v.countdown == true, let s0 = v.seg0, let T = v.segT { cue("auto\(Int(s0))", end: s0 / 1000 + T, total: T, mid: true) }
         if fired.count > 400 { fired.removeAll() }
+    }
+
+    // MARK: Relais automatiques (option « Relais auto ») : détection par les mouvements du poignet
+    // Pendant le relais du partenaire, si j'ai d'abord récupéré (poignet calme quelques secondes) puis que je repars
+    // franchement pendant 4 s, la montre pointe « Relais → moi », à l'heure où l'effort a commencé.
+    // Le clic reste possible à tout moment ; seuls les changements de relais sont automatiques.
+    var auto = AutoRelay()
+    private func autoRelayTick(at t: Double, intensity v: Double) {
+        guard AutoRelay.enabled, let view, let me = slot, let rel = view.rel, rel.w != me,
+              let b = view.btn.first(where: { $0.id == "swap:" + me }) else { auto.reset(); return }
+        if let at = auto.feed(relayStart: rel.s / 1000, t: t, v: v) {
+            WKInterfaceDevice.current().play(.notification)
+            tap(b, at: at * 1000)
+        }
     }
 }

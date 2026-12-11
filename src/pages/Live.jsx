@@ -21,7 +21,7 @@ export function useWatchLink(s, cur, d, commit, me) {
   useEffect(() => {
     if (!sid || !cur || api.demo || off.current) return
     // Table absente (script SQL pas encore lancé) : on s'arrête sans bruit ; tout autre refus est signalé
-    const push = () => api.live.publish(sid, cur.view).catch(e => { if (/does not exist|schema cache/i.test(e.message)) off.current = true; else { off.current = true; logError('montre (écran) : ' + e.message) } })
+    const push = () => api.live.publish(sid, cur.view, me && me.id).catch(e => { if (/does not exist|schema cache/i.test(e.message)) off.current = true; else { off.current = true; logError('montre (écran) : ' + e.message) } })
     const h = setTimeout(() => { if (last.current !== key) { last.current = key; push() } }, 40)
     const iv = setInterval(push, 60e3)
     return () => { clearTimeout(h); clearInterval(iv) }
