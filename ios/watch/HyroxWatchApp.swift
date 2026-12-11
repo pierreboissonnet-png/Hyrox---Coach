@@ -182,7 +182,8 @@ struct LiveScreen: View {
                 }
             }
         }
-        hrLine(total: v.t0 == nil ? nil : (v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total))
+        let shownTotal: Double? = v.t0 == nil ? nil : (v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total)
+        hrLine(total: shownTotal)
         let two = !small && v.btn.count >= 2
         if !two, !small, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
         Spacer(minLength: 0)

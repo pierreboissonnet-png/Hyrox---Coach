@@ -27,6 +27,11 @@ struct StartHyroxIntent: StartWorkoutIntent {
     }
 }
 
+/// Pendant la séance, le bouton Action fait « Relais suivant » (appelé au démarrage de chaque séance)
+func donateNextStepAction() {
+    Task { try? await StartHyroxIntent().donate(result: .result(actionButtonIntent: NextStepIntent())) }
+}
+
 /// Pressions suivantes : bouton principal du chrono
 struct NextStepIntent: AppIntent {
     static let title: LocalizedStringResource = "Relais suivant"

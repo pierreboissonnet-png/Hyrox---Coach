@@ -9,6 +9,7 @@ import Combine
 import WatchConnectivity
 import WatchKit
 import SwiftUI
+import AppIntents
 
 struct WButton: Codable, Hashable, Identifiable { var id: String; var label: String; var tone: String?; var sub: String? }
 struct WRelay: Codable, Hashable { var w: String; var s: Double; var T: Double?; var amt: String? }
@@ -152,7 +153,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         await workout.requestAuthorization()
         do { try await workout.start() } catch { self.error = "Séance impossible : \(error.localizedDescription)" }
         // Bouton Action (Ultra) : pendant la séance, chaque pression = « Relais suivant »
-        Task { try? await StartHyroxIntent().donate(result: .result(actionButtonIntent: NextStepIntent())) }
+        donateNextStepAction()
         if let s {   // capteurs du poignet : enregistrement (option « Mouvements ») et/ou relais automatiques
             motion.onIntensity = { [weak self] t, v in Task { @MainActor in self?.autoRelayTick(at: t, intensity: v) } }
             motion.start(sessionId: s.id, detect: AutoRelay.enabled)
