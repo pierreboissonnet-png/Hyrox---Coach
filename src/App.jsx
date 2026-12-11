@@ -6,6 +6,8 @@ import { useTodayPlan } from './pages/Plan.jsx'
 import { AuthPage, Onboarding, SetupPage, NewPassword } from './pages/Auth.jsx'
 import Home from './pages/Home.jsx'
 import Races, { RaceDetail } from './pages/Races.jsx'
+import SoloPlanPage from './pages/SoloPlan.jsx'
+import { Guide, guideSeen } from './pages/Guide.jsx'
 import SearchPage from './pages/Search.jsx'
 import { StatsPage } from './pages/Stats.jsx'
 import { DrillsPage, DrillPage } from './pages/Drills.jsx'
@@ -84,7 +86,7 @@ const HUBS = {
 /** « + » : séance du jour, nouvelle séance, activité déjà faite, pointer */
 function PlusSheet({ onClose }) { const tp = useTodayPlan(); return <TrainSheet tp={tp} onClose={onClose} /> }
 /** Feuille « Mon compte » ouverte par l'avatar */
-function AccountSheet({ onClose }) {
+function AccountSheet({ onClose, onGuide }) {
   const { profile } = useApp()
   const age = profile.birth_year ? new Date().getFullYear() - profile.birth_year : null
   return <Sheet title="Mon compte" onClose={onClose}>
@@ -108,6 +110,7 @@ function AccountSheet({ onClose }) {
         <Row icon="upload" color="#0a84ff" title="Importer" sub="Chrono Hyrox Duo, cardio" href="#/moi/import" />
         <Row icon="gear" color="#8e8e93" title="Réglages" sub="Apparence, accords, coach IA" href="#/moi/reglages" />
         <Row icon="bug" color="#ff453a" title="Signalements" sub="Suivre les corrections" href="#/moi/bugs" />
+        <Row icon="spark" color="#ff9f0a" title="Guide de l’app" sub="Revoir la présentation en une minute" onClick={onGuide} chev />
         <Row icon="chev" color="#8e8e93" title="Tout le menu" href="#/moi" />
       </List>
     </div>
@@ -183,6 +186,9 @@ export default function App() {
     return () => { document.removeEventListener('visibilitychange', go); clearInterval(iv) }
   }, [user && user.id, !!profile, profile && profile.consent_health])
 
+  // Premier démarrage (profil rempli) : guide de l'app, une seule fois par appareil
+  const ready = !!(user && profile && profile.sex && profile.birth_year && profile.weight_kg)
+  useEffect(() => { if (ready && !guideSeen()) setSheet(x => x || 'guide') }, [ready])
   if (!configured && !isDemo()) return <SetupPage />
   if (user === undefined) return <div className="auth"><img className="logo" src="/icon.svg" alt="" /></div>
   if (hash.startsWith('#/nouveau-mot-de-passe') && user) return <ToastHost><NewPassword /></ToastHost>
@@ -207,6 +213,7 @@ export default function App() {
   else if (a === 'plan' && !b) page = <Program />
   else if (a === 'plan' && b === 'historique') page = <Sessions />
   else if (a === 'plan' && b === 'courses') page = <Races />
+  else if (a === 'plan' && b === 'solo') page = <SoloPlanPage />
   else if (a === 'progres' && !b) page = <SuiviPage />
   else if (a === 'progres' && b === 'niveau') page = <LevelPage />
   else if (a === 'progres' && b === 'ateliers' && c) page = <DrillPage st={c} />
@@ -235,7 +242,8 @@ export default function App() {
         const [h, i, l, roots] = T; return <a key={h} href={h} aria-current={roots.includes(a || '') ? 'page' : undefined}><Icon name={i} />{l}</a> })}
     </nav>
     {sheet === 'plus' && <PlusSheet onClose={() => setSheet(null)} />}
-    {sheet === 'account' && <AccountSheet onClose={() => setSheet(null)} />}
+    {sheet === 'account' && <AccountSheet onClose={() => setSheet(null)} onGuide={() => setSheet('guide')} />}
+    {sheet === 'guide' && <Guide onClose={() => setSheet(null)} />}
     {bug && <BugSheet {...bug} onClose={() => setBug(null)} />}
   </ToastHost></Ctx.Provider>
 }

@@ -1,3 +1,4 @@
+import { useSoloPlan } from './SoloPlan.jsx'
 import React, { useMemo, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api } from '../lib/api.js'
@@ -95,7 +96,8 @@ export function NewSession() {
   const [P, setP] = useState({ t: {}, rox: '', total: '', rpe: 8, hr: '', start: '10:00', note: '' })
   const after = mode === 'after'
   const team = f.format === 'duo' ? mine.find(t => t.id === f.team) : null
-  const plan = normPlan(team && team.plan)
+  const solo = useSoloPlan()
+  const plan = normPlan((team && team.plan) || (solo.data && solo.data.plan) || null)
   const athletes = team ? slotsOf(team) : { A: user.id, B: null }
   async function create() {
     setErr('')
@@ -116,7 +118,7 @@ export function NewSession() {
       const s = await api.sessions.save({
         owner: user.id, team_id: team ? team.id : null, kind: f.kind, session_date: f.date,
         name: f.name.trim() || (f.kind === 'course' ? 'Course' : f.kind === 'simulation' ? 'Simulation' : 'Entraînement') + (team ? ' duo' : ' solo') + ' du ' + frDate(f.date).slice(0, 5),
-        athletes, data: past || emptyData(+f.runKm || plan.runKm), plan: team ? plan : null,
+        athletes, data: past || emptyData(+f.runKm || plan.runKm), plan: team ? plan : (solo.data && solo.data.plan) || null,
         names: { A: nm('A'), B: team ? nm('B') : null, ...(keeperName ? { keeper: keeperName } : {}) }, timekeeper: f.keeper,
       })
       await reload(['sessions']); toast(past ? 'Hyrox enregistré' : f.keeper ? `${keeperName} peut enregistrer vos temps` : 'Séance créée'); window.__hxReplace = true; location.replace('#/seance/' + s.id + (past ? '/stats' : '/chrono'))
@@ -141,7 +143,7 @@ export function NewSession() {
     {after ? <PastTimes P={P} setP={setP} /> : <>
     <h2 className="sec">Qui enregistre les temps ?</h2>
     <KeeperPicker value={f.keeper} onChange={k => setF({ ...f, keeper: k })} exclude={Object.values(athletes).filter(Boolean)} />
-    <p className="foot">{team ? 'Le pointage suit la stratégie de relais du plan du duo. ' : 'En solo, pas de relais : on pointe la fin de chaque segment. '}Les temps arrivent en direct sur tous les téléphones. La personne qui pointe ne voit ni le cardio ni les données de santé.</p></>}
+    <p className="foot">{team ? 'Le pointage suit la stratégie de relais du plan du duo. ' : <>En solo, pas de relais : on pointe la fin de chaque segment. Objectifs : <a className="link" href="#/plan/solo">{solo.data && solo.data.plan ? 'mon plan solo' : 'créer mon plan solo'}</a>. </>}Les temps arrivent en direct sur tous les téléphones. La personne qui pointe ne voit ni le cardio ni les données de santé.</p></>}
     {err && <p className="err">{err}</p>}
     <button className="btn block" style={{ marginTop: 16 }} onClick={create}>{after ? <><Icon name="check" size={18} />Enregistrer ce Hyrox</> : <><Icon name="play" size={18} />Ouvrir le chrono</>}</button>
   </Page>

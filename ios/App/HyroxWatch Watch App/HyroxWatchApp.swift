@@ -1,5 +1,6 @@
 // Hyrox Coach sur Apple Watch : choisir la séance, suivre le chrono, pointer les relais, FC en direct.
 import SwiftUI
+import WatchKit
 
 @main
 struct HyroxWatchApp: App {
@@ -87,33 +88,49 @@ struct LiveTabs: View {
 struct ControlsView: View {
     @EnvironmentObject var m: WatchModel
     var body: some View {
-        VStack(spacing: 10) {
-            Text(m.current?.name ?? "Cardio seul").font(.headline).lineLimit(2).multilineTextAlignment(.center)
-            Button(role: .destructive) { Task { await m.finish() } } label: { Label("Terminer", systemImage: "xmark") }
-                .tint(.red)
-            Text("Enregistré dans Activité (renforcement fonctionnel)").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        ScrollView {
+            VStack(spacing: 8) {
+                Text(m.current?.name ?? "Cardio seul").font(.headline).lineLimit(2).multilineTextAlignment(.center)
+                // Autres boutons du chrono (Sortie atelier, Pause…) : ici sur toutes les montres
+                if let v = m.view, v.btn.count > 1 {
+                    ForEach(v.btn.dropFirst()) { b in
+                        Button { m.tap(b) } label: { Text(b.label).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity) }
+                            .tint(toneColor(b.tone)).buttonStyle(.borderedProminent)
+                    }
+                }
+                Button(role: .destructive) { Task { await m.finish() } } label: { Label("Terminer", systemImage: "xmark") }
+                    .tint(.red)
+                Text("Enregistré dans Activité (renforcement fonctionnel)").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
         }
     }
 }
 
-/// Écran principal pendant la séance (voir les maquettes : relais, changement, récup)
+/// Taille d'écran : 1 sur Ultra (205 pt de large), ~0,86 sur 41 mm, 0,8 sur 40 mm
+let screenW = WKInterfaceDevice.current().screenBounds.width
+let ks = min(1.0, max(0.8, screenW / 205))
+let small = screenW < 190
+
+/// Écran principal pendant la séance (voir les maquettes : relais, changement, récup).
+/// Tout tient sans défiler : le bouton principal reste en bas ; les autres boutons sont en dessous
+/// sur les grandes montres, et sur l'écran de gauche (glisser) sur les petites.
 struct LiveScreen: View {
     @EnvironmentObject var m: WatchModel
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
             let now = ctx.date.timeIntervalSince1970
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let v = m.view { content(v, now: now) }
-                    else {
-                        Text(m.current == nil ? "Cardio" : "En attente du chrono…").font(.headline)
-                        if m.current != nil { Text("Ouvrez le chrono de la séance sur le téléphone qui pointe.").font(.caption2).foregroundStyle(.secondary) }
-                        hrRow
-                    }
-                    if let p = m.pending { Label(p + (m.offline ? " · en attente du réseau" : " · envoyé"), systemImage: m.offline ? "icloud.slash" : "checkmark.circle").font(.caption2).foregroundStyle(m.offline ? .orange : .green) }
-                    if let e = m.error { Text(e).font(.caption2).foregroundStyle(.orange) }
+            VStack(alignment: .leading, spacing: small ? 2 : 4) {
+                if let v = m.view { content(v, now: now) }
+                else {
+                    Text(m.current == nil ? "Cardio" : "En attente du chrono…").font(.system(size: 16 * ks, weight: .semibold))
+                    if m.current != nil { Text("Ouvrez le chrono de la séance sur le téléphone qui pointe.").font(.system(size: 12 * ks)).foregroundStyle(.secondary) }
+                    hrRow
+                    Spacer(minLength: 0)
                 }
+                if let p = m.pending { Label(p + (m.offline ? " · hors ligne" : " · envoyé"), systemImage: m.offline ? "icloud.slash" : "checkmark.circle").font(.system(size: 11 * ks)).foregroundStyle(m.offline ? .orange : .green).lineLimit(1) }
+                else if m.offline { Label("Hors ligne · tout est gardé", systemImage: "icloud.slash").font(.system(size: 11 * ks)).foregroundStyle(.orange).lineLimit(1) }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -121,62 +138,69 @@ struct LiveScreen: View {
         let total = v.t0.map { now - $0 / 1000 } ?? 0
         let relMine = v.rel != nil && v.rel?.w == m.slot
         let tint: Color = v.rel != nil ? toneColor(v.rel?.w) : .green
+        let big = 40 * ks
         HStack {
-            Text(v.title ?? "").font(.system(size: 15, weight: .bold)).foregroundStyle(tint).lineLimit(1)
-            Spacer()
-            if v.t0 != nil { Text(mmss(v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total)).font(.system(size: 15, weight: .semibold).monospacedDigit()) }
+            Text(v.title ?? "").font(.system(size: 15 * ks, weight: .bold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 2)
+            if v.t0 != nil { Text(mmss(v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total)).font(.system(size: 14 * ks, weight: .semibold).monospacedDigit()) }
         }
-        if let s = v.sub { Text(s).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
         if let r = v.rel {
-            // Relais en cours : temps du relais / objectif
             let e = now - r.s / 1000
-            Text(relMine ? "À toi\(r.amt.map { " · " + $0 } ?? "")" : "\(v.name(r.w))\(r.amt.map { " · " + $0 } ?? "")").font(.caption).foregroundStyle(.secondary)
+            Text(relMine ? "À toi\(r.amt.map { " · " + $0 } ?? "")" : "\(v.name(r.w))\(r.amt.map { " · " + $0 } ?? "")").font(.system(size: 12 * ks)).foregroundStyle(.secondary).lineLimit(1)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(mmss(e)).font(.system(size: 40, weight: .heavy).monospacedDigit())
-                if let T = r.T, T > 0 { Text("/ " + mmss(T)).font(.footnote).foregroundStyle(.secondary) }
+                Text(mmss(e)).font(.system(size: big, weight: .heavy).monospacedDigit())
+                if let T = r.T, T > 0 { Text("/ " + mmss(T)).font(.system(size: 13 * ks)).foregroundStyle(.secondary) }
             }
             if let T = r.T, T > 0 {
                 let left = T - e
-                if left <= 5 && left > -2 { Text(left > 0 ? "Changement dans \(Int(left.rounded(.up)))" : "Changement !").font(.headline).foregroundStyle(.orange) }
-                ProgressView(value: min(1, max(0, e / T))).tint(tint)
+                if left <= 5 && left > -2 { Text(left > 0 ? "Changement dans \(Int(left.rounded(.up)))" : "Changement !").font(.system(size: 14 * ks, weight: .bold)).foregroundStyle(.orange) }
+                else { ProgressView(value: min(1, max(0, e / T))).tint(tint) }
             }
         } else if let rest = v.rest, rest / 1000 > now {
-            Text("Récup").font(.caption).foregroundStyle(.green)
-            Text(mmss(rest / 1000 - now)).font(.system(size: 40, weight: .heavy).monospacedDigit())
+            Text("Récup").font(.system(size: 12 * ks)).foregroundStyle(.green)
+            Text(mmss(rest / 1000 - now)).font(.system(size: big, weight: .heavy).monospacedDigit())
         } else if let s0 = v.seg0 {
             let e = now - s0 / 1000
-            if v.countdown == true, let T = v.segT { Text(mmss(T - e)).font(.system(size: 40, weight: .heavy).monospacedDigit()); Text("restant").font(.caption2).foregroundStyle(.secondary) }
+            if v.countdown == true, let T = v.segT { Text(mmss(T - e)).font(.system(size: big, weight: .heavy).monospacedDigit()) }
             else {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(mmss(e)).font(.system(size: 36, weight: .heavy).monospacedDigit())
-                    if let T = v.segT, T > 0 { Text("/ " + mmss(T)).font(.footnote).foregroundStyle(.secondary) }
+                    Text(mmss(e)).font(.system(size: 36 * ks, weight: .heavy).monospacedDigit())
+                    if let T = v.segT, T > 0 { Text("/ " + mmss(T)).font(.system(size: 13 * ks)).foregroundStyle(.secondary) }
                 }
             }
         }
         hrRow
-        if let n = v.next { Text(n).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
-        ForEach(v.btn) { b in
-            Button { m.tap(b) } label: {
-                VStack(spacing: 0) {
-                    Text(b.label).font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                    if let s = b.sub { Text(s).font(.system(size: 11)).opacity(0.75).lineLimit(1) }
-                }.frame(maxWidth: .infinity)
-            }
-            .tint(toneColor(b.tone))
-            .buttonStyle(.borderedProminent)
+        if !small, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
+        Spacer(minLength: 0)
+        if let b = v.btn.first { actionButton(b, primary: true) }
+        if !small { ForEach(v.btn.dropFirst().prefix(1)) { b in actionButton(b, primary: false) } }
+    }
+
+    @ViewBuilder func actionButton(_ b: WButton, primary: Bool) -> some View {
+        let btn = Button { m.tap(b) } label: {
+            VStack(spacing: 0) {
+                Text(b.label).font(.system(size: (primary ? 16 : 14) * ks, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                if primary, !small, let s = b.sub { Text(s).font(.system(size: 10 * ks)).opacity(0.75).lineLimit(1) }
+            }.frame(maxWidth: .infinity)
         }
+        .tint(toneColor(b.tone))
+        .buttonStyle(.borderedProminent)
+        // Double tape des doigts (Series 9, Ultra 2 et plus récentes) = bouton principal
+        if primary {
+            if #available(watchOS 11.0, *) { btn.handGestureShortcut(.primaryAction) } else { btn }
+        } else { btn }
     }
 
     var hrRow: some View {
         HStack(spacing: 6) {
-            Text(m.bpm > 0 ? "\(m.bpm)" : "--").font(.system(size: 30, weight: .heavy).monospacedDigit()).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .primary)
+            Text(m.bpm > 0 ? "\(m.bpm)" : "--").font(.system(size: 26 * ks, weight: .heavy).monospacedDigit()).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .primary)
             VStack(alignment: .leading, spacing: 0) {
-                Text(m.zone > 0 ? "♥ Zone \(m.zone)" : "♥").font(.caption).bold().foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .secondary)
-                if m.zone > 0 { Text(zoneNames[m.zone - 1]).font(.caption2).foregroundStyle(.secondary) }
+                Text(m.zone > 0 ? "♥ Zone \(m.zone)" : "♥").font(.system(size: 12 * ks, weight: .bold)).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .secondary)
+                if m.zone > 0, !small { Text(zoneNames[m.zone - 1]).font(.system(size: 11 * ks)).foregroundStyle(.secondary) }
             }
             Spacer()
             HStack(alignment: .bottom, spacing: 2) {
-                ForEach(1...5, id: \.self) { z in RoundedRectangle(cornerRadius: 2).fill(z == m.zone ? zoneColors[z - 1] : Color(white: 0.25)).frame(width: 6, height: CGFloat(6 + z * 4)) }
+                ForEach(1...5, id: \.self) { z in RoundedRectangle(cornerRadius: 2).fill(z == m.zone ? zoneColors[z - 1] : Color(white: 0.25)).frame(width: 5 * ks, height: CGFloat(5 + z * 3) * ks) }
             }
         }
     }

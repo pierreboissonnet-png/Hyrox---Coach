@@ -21,6 +21,7 @@ export default function Races() {
     value={r.result_seconds ? fmt(r.result_seconds) : r.race_date >= todayISO() ? 'J−' + daysUntil(r.race_date) : r.goal_seconds ? fmt(r.goal_seconds) : ''} />
   return <Page title="Courses" actions={<button className="icon-btn glass" onClick={() => setEdit(blank)} aria-label="Ajouter une course"><Icon name="plus" /></button>}>
     {teams.length > 0 && <Chips value={filter} onChange={setFilter} label="Filtrer" options={[['all', 'Toutes'], ...teams.map(t => [t.id, t.name]), ['solo', 'Solo']]} />}
+    <List><Row icon="flag" color="#ff9f0a" title="Mon plan de course solo" sub="Objectifs par course, Rox et atelier pour mes Hyrox en solo" href="#/plan/solo" chev /></List>
     <Sec title="À venir" foot="Programmez autant de Hyrox que vous voulez, en solo ou avec chacun de vos duos. La plus proche alimente le compte à rebours ; l’objectif principal (A) pilote le programme d’entraînement.">
       {up.length ? <List>{up.map(item)}</List> : <div className="glass card"><Empty icon="flag">Aucune course prévue.<br /><button className="btn small" style={{ marginTop: 12 }} onClick={() => setEdit(blank)}>Ajouter une course</button></Empty></div>}
     </Sec>

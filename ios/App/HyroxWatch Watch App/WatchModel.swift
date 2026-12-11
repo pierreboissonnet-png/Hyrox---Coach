@@ -56,8 +56,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     private var loop: Task<Void, Never>?
     private var hapticTimer: Timer?
 
+    /// Pour le bouton Action (NextStepIntent)
+    static weak var shared: WatchModel?
+
     override init() {
         super.init()
+        WatchModel.shared = self
         configured = endpoint != nil && token != nil
         if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
         workout.onHR = { [weak self] v, d in Task { @MainActor in self?.receive(bpm: v, at: d) } }
@@ -162,6 +166,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if let l = hrBuffer.last, abs(l.0 - ms) < 900 { return }
         hrBuffer.append((ms, b))
         if hrBuffer.count > 4000 { hrBuffer.removeFirst(hrBuffer.count - 4000) }
+    }
+
+    /// Bouton principal de l'écran (bouton Action de l'Ultra, double tape des doigts)
+    func tapPrimary() {
+        guard active, let b = view?.btn.first else { WKInterfaceDevice.current().play(.failure); return }
+        tap(b)
     }
 
     /// Tap : l'écran change tout de suite sur la montre (sans attendre le réseau), le tap part immédiatement

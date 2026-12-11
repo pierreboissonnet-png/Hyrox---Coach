@@ -318,3 +318,38 @@ html:not(:has(.tabbar))::before, html:not(:has(.tabbar)) body::after { display: 
 .done-pill { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink-2); border: 1.5px solid var(--sep); cursor: pointer }
 .done-pill.on { color: var(--good, #30d158); border-color: transparent; background: color-mix(in srgb, var(--good, #30d158) 16%, transparent) }
 .done-pill input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer }
+
+/* Petits iPhone (SE, mini, anciens modèles) : tout tient à l'écran sans défiler pendant le chrono */
+@media (max-width: 360px) {
+  .hide-xs { display: none }
+  .nav .actions { gap: 6px }
+  .nav { margin-left: -12px; margin-right: -12px; padding-left: 12px; padding-right: 12px }
+  .page { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)) }
+  .pad .btn { font-size: 16px; padding: 0 10px }
+  .seg button, .seg a { font-size: 13px }
+}
+@media (max-height: 720px) {
+  .clock { font-size: clamp(48px, 14vw, 72px); margin: 2px 0 0 }
+  .cur { font-size: 17px }
+  .cur-sub { font-size: 13.5px; margin-bottom: 10px }
+  .pad { gap: 8px }
+  .pad .btn { min-height: 60px; border-radius: 20px }
+  .glass.card { padding-top: 12px; padding-bottom: 12px }
+}
+@media (max-height: 620px) {
+  .clock { font-size: 52px }
+  .pad .btn { min-height: 54px; font-size: 16px }
+}
+
+/* Guide de l'app (premier démarrage) */
+.guide-bg { z-index: 80; align-items: center; padding: 16px }
+.guide { border-radius: 28px; max-width: 460px; padding: 16px 18px calc(18px + env(safe-area-inset-bottom)) }
+.guide-step { text-align: center; padding: 6px 4px 4px; min-height: 300px; animation: fade .25s }
+.guide-step h2 { font-size: 23px; margin: 14px 0 8px; letter-spacing: -.01em }
+.guide-step p { font-size: 15.5px; line-height: 1.45; color: var(--ink-2); margin: 0 0 12px }
+.guide-step .guide-tip { font-size: 14px; color: var(--ink); background: var(--fill); border-radius: 14px; padding: 10px 12px; text-align: left; display: flex; gap: 8px; align-items: flex-start }
+.guide-ico { width: 72px; height: 72px; border-radius: 22px; display: inline-grid; place-items: center; color: #fff; box-shadow: 0 10px 24px rgba(0,0,0,.18) }
+.guide-dots { display: flex; justify-content: center; gap: 6px; margin: 6px 0 14px }
+.guide-dots i { width: 7px; height: 7px; border-radius: 99px; background: var(--fill-2); cursor: pointer; transition: width .2s }
+.guide-dots i.on { width: 20px; background: var(--accent) }
+@media (max-height: 640px) { .guide-step { min-height: 0 } .guide-ico { width: 56px; height: 56px; border-radius: 18px } .guide-step h2 { font-size: 20px } }

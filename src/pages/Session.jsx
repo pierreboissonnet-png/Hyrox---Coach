@@ -16,6 +16,7 @@ import { CustomChrono, CustomResults, CustomStats, hrBySteps } from './Custom.js
 import { StretchSuggest } from './Body.jsx'
 import { localCoach } from '../lib/coachLocal.js'
 import { hyroxView } from '../lib/live.js'
+import { useSoloPlan } from './SoloPlan.jsx'
 import { appleAI, appleAIWrite } from '../lib/native.js'
 import { useWatchLink, LiveHR } from './Live.jsx'
 import { readHRFile, series, zonesOf, ZONE_NAMES, seriesFromSamples } from '../lib/hr.js'
@@ -53,7 +54,8 @@ export default function SessionPage({ id, tab: tab0 }) {
   })), [id])
   const [editing, setEditing] = useState(null)
   const team = s && teams.find(t => t.id === s.team_id)
-  const plan = useMemo(() => normPlan((s && s.plan) || (team && team.plan)), [team, s && s.plan])
+  const solo = useSoloPlan()   // séance solo sans objectifs propres : mon plan solo
+  const plan = useMemo(() => normPlan((s && s.plan) || (team && team.plan) || (s && !s.team_id && solo.data && solo.data.plan) || null), [team, s && s.plan, solo.data])
   if (!s) return <Page back="#/plan/historique" title="Séance">{missing ? <div className="glass card"><Empty icon="timer">Séance introuvable : elle a peut-être été supprimée.</Empty><a className="btn glass block" href="#/plan/historique">Voir mes séances</a></div> : <p className="muted">Chargement…</p>}</Page>
   const d = normData(s.data)
   const duo = hasB(s)
@@ -91,7 +93,7 @@ export default function SessionPage({ id, tab: tab0 }) {
   const SUB = [['chrono', 'Chrono'], ['temps', custom ? 'Réalisé' : 'Temps']]
 
   const canEdit = !keeperOnly && (s.owner === profile.id || isAthlete(s, profile.id))
-  const editBtn = canEdit && <button className="btn glass small" onClick={() => isQuick(s) ? setEditing('quick') : isPlanned(s) ? (location.hash = '#/seance/specifique?edit=' + s.id) : setEditing('info')}><Icon name="gear" size={14} />Modifier</button>
+  const editBtn = canEdit && <button className="btn glass small" onClick={() => isQuick(s) ? setEditing('quick') : isPlanned(s) ? (location.hash = '#/seance/specifique?edit=' + s.id) : setEditing('info')}><Icon name="gear" size={14} /><span className="hide-xs">Modifier</span></button>
   const plannedS = custom && isPlanned(s)
   return <Page back="#/plan/historique" title={tab === 'chrono' && !plannedS ? null : s.name} actions={editBtn} subtitle={tab === 'chrono' && !plannedS ? null : `${frDate(s.session_date)} · ${KIND[s.kind]}${team ? ' · ' + team.name : duo ? ' · duo' : ' · solo'}`}>
     {editing === 'quick' && <QuickSheet session={s} onClose={ok => { setEditing(null); if (ok) api.sessions.get(s.id).then(x => x && setS(x)) }} />}
