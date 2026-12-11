@@ -154,11 +154,9 @@ struct LiveScreen: View {
         let relMine = v.rel != nil && v.rel?.w == m.slot
         let tint: Color = v.rel != nil ? toneColor(v.rel?.w) : .green
         let big = 40 * ks
-        HStack {
-            Text(v.title ?? "").font(.system(size: 15 * ks, weight: .bold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer(minLength: 2)
-            if v.t0 != nil { Text(mmss(v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total)).font(.system(size: 14 * ks, weight: .semibold).monospacedDigit()) }
-        }
+        // En haut à droite, l'heure de la montre : le titre s'arrête avant, le temps total passe sur la ligne de la FC
+        Text(v.title ?? "").font(.system(size: 15 * ks, weight: .bold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.trailing, 62 * ks)
         if let r = v.rel {
             let e = now - r.s / 1000
             Text(relMine ? "À toi\(r.amt.map { " · " + $0 } ?? "")" : "\(v.name(r.w))\(r.amt.map { " · " + $0 } ?? "")").font(.system(size: 12 * ks)).foregroundStyle(.secondary).lineLimit(1)
@@ -184,18 +182,24 @@ struct LiveScreen: View {
                 }
             }
         }
-        hrRow
-        if !small, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
+        hrLine(total: v.t0 == nil ? nil : (v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total))
+        let two = !small && v.btn.count >= 2
+        if !two, !small, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
         Spacer(minLength: 0)
-        if let b = v.btn.first { actionButton(b, primary: true) }
-        if !small { ForEach(v.btn.dropFirst().prefix(1)) { b in actionButton(b, primary: false) } }
+        // Deux boutons (ex. « Départ Laurent » / « Départ Pierre ») : côte à côte, le principal plus large
+        if two {
+            HStack(spacing: 6) {
+                actionButton(v.btn[0], primary: true, compact: true).frame(maxWidth: .infinity).layoutPriority(1)
+                actionButton(v.btn[1], primary: false, compact: true).frame(maxWidth: .infinity)
+            }
+        } else if let b = v.btn.first { actionButton(b, primary: true) }
     }
 
-    @ViewBuilder func actionButton(_ b: WButton, primary: Bool) -> some View {
+    @ViewBuilder func actionButton(_ b: WButton, primary: Bool, compact: Bool = false) -> some View {
         let btn = Button { m.tap(b) } label: {
             VStack(spacing: 0) {
-                Text(b.label).font(.system(size: (primary ? 16 : 14) * ks, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-                if primary, !small, let s = b.sub { Text(s).font(.system(size: 10 * ks)).opacity(0.75).lineLimit(1) }
+                Text(b.label).font(.system(size: (primary ? 16 : 14) * ks, weight: .bold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.6)
+                if primary, !small, !compact, let s = b.sub { Text(s).font(.system(size: 10 * ks)).opacity(0.75).lineLimit(1) }
             }.frame(maxWidth: .infinity)
         }
         .tint(toneColor(b.tone))
@@ -206,7 +210,8 @@ struct LiveScreen: View {
         } else { btn }
     }
 
-    var hrRow: some View {
+    var hrRow: some View { hrLine(total: nil) }
+    func hrLine(total: Double?) -> some View {
         HStack(spacing: 6) {
             Text(m.bpm > 0 ? "\(m.bpm)" : "--").font(.system(size: 26 * ks, weight: .heavy).monospacedDigit()).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .primary)
             VStack(alignment: .leading, spacing: 0) {
@@ -214,8 +219,11 @@ struct LiveScreen: View {
                 if m.zone > 0, !small { Text(zoneNames[m.zone - 1]).font(.system(size: 11 * ks)).foregroundStyle(.secondary) }
             }
             Spacer()
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(1...5, id: \.self) { z in RoundedRectangle(cornerRadius: 2).fill(z == m.zone ? zoneColors[z - 1] : Color(white: 0.25)).frame(width: 5 * ks, height: CGFloat(5 + z * 3) * ks) }
+            if let total { Text(mmss(total)).font(.system(size: 15 * ks, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary) }   // temps total de la séance
+            else {
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(1...5, id: \.self) { z in RoundedRectangle(cornerRadius: 2).fill(z == m.zone ? zoneColors[z - 1] : Color(white: 0.25)).frame(width: 5 * ks, height: CGFloat(5 + z * 3) * ks) }
+                }
             }
         }
     }

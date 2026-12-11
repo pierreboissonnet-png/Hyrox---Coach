@@ -151,6 +151,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         current = s; view = nil; pendingK = nil; pending = nil; slot = s?.slot; hrBuffer = []; taps = []; active = true
         await workout.requestAuthorization()
         do { try await workout.start() } catch { self.error = "Séance impossible : \(error.localizedDescription)" }
+        // Bouton Action (Ultra) : pendant la séance, chaque pression = « Relais suivant »
+        Task { try? await StartHyroxIntent().donate(result: .result(actionButtonIntent: NextStepIntent())) }
         if let s {   // capteurs du poignet : enregistrement (option « Mouvements ») et/ou relais automatiques
             motion.onIntensity = { [weak self] t, v in Task { @MainActor in self?.autoRelayTick(at: t, intensity: v) } }
             motion.start(sessionId: s.id, detect: AutoRelay.enabled)
@@ -222,6 +224,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if let l = hrBuffer.last, abs(l.0 - ms) < 900 { return }
         hrBuffer.append((ms, b))
         if hrBuffer.count > 4000 { hrBuffer.removeFirst(hrBuffer.count - 4000) }
+    }
+
+    /// 1re pression du bouton Action : la séance dont le chrono est ouvert, sinon la plus récente du jour, sinon cardio seul
+    func startFromActionButton() async {
+        await loadSessions()
+        await start(sessions.first(where: { $0.live }) ?? sessions.first)
     }
 
     /// Bouton principal de l'écran (bouton Action de l'Ultra, double tape des doigts)
