@@ -32,7 +32,9 @@ export default function Home() {
   const weekDone = useMemo(() => { if (!tp) return { n: 0, done: 0 }; const w = tp.week.days.filter(d => d.key !== 'repos'); return { n: w.length, done: w.filter(d => tp.doneOn(d.date)).length, extra: tp.extraOn ? [...new Set(tp.week.days.map(d => d.date))].reduce((a, x) => a + tp.extraOn(x), 0) : 0 } }, [tp && tp.week, sessions])
   const focus = tp && (tp.gaps || []).find(g => g.kind !== 'test')
   const tl = useMemo(() => trainingLoad(sessions, profile.id), [sessions])
-  const rhr = useMemo(() => { const L = (tp && tp.vitals) || []; const e = L.find(x => x.data && x.data.rhr != null); if (!e) return null; const xs = L.filter(x => x !== e && x.data && x.data.rhr != null).slice(0, 28).map(x => x.data.rhr); return { v: e.data.rhr, avg: xs.length >= 3 ? xs.reduce((a, b) => a + b, 0) / xs.length : null } }, [tp && tp.vitals])
+  // Mesures de Santé chargées ici (et pas seulement via le programme : sans programme, la FC au repos restait vide)
+  const vitals = useLoad(() => profile.consent_health ? api.journal.list('vitals') : [], [profile.consent_health])
+  const rhr = useMemo(() => { const L = (vitals.data && vitals.data.length ? vitals.data : (tp && tp.vitals)) || []; const e = L.find(x => x.data && x.data.rhr != null); if (!e) return null; const xs = L.filter(x => x !== e && x.data && x.data.rhr != null).slice(0, 28).map(x => x.data.rhr); return { v: e.data.rhr, avg: xs.length >= 3 ? xs.reduce((a, b) => a + b, 0) / xs.length : null } }, [tp && tp.vitals, vitals.data])
   const wb = useLoad(() => profile.consent_health ? api.journal.list('wellbeing') : [], [])
   const wToday = (wb.data || []).find(e => e.day === todayISO()), wn = wToday ? wellNorm(wToday) : null
   const formeScore = wn ? Math.max(wn.fatigue || 0, wn.soreness || 0, 5 - (wn.sleep ?? 5)) : null

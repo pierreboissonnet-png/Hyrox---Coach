@@ -43,6 +43,20 @@ final class WatchBridge: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate {
     func sessionWatchStateDidChange(_ session: WCSession) { pushConfig() }
     /// La montre demande la configuration (première ouverture)
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) { replyHandler(config ?? [:]) }
+    /// La montre passe par l'iPhone pour joindre le serveur (watch-live) : on relaie la requête telle quelle
+    func session(_ session: WCSession, didReceiveMessageData messageData: Data, replyHandler: @escaping (Data) -> Void) {
+        let fail: (String) -> Void = { msg in replyHandler((try? JSONSerialization.data(withJSONObject: ["error": msg])) ?? Data()) }
+        guard let url = HXLive.endpoint, let token = HXLive.token else { fail("Ouvrez Hyrox Coach sur l'iPhone et activez la synchro Santé"); return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(token, forHTTPHeaderField: "x-sync-token")
+        req.httpBody = messageData
+        req.timeoutInterval = 12
+        URLSession.shared.dataTask(with: req) { data, _, error in
+            if let data, !data.isEmpty { replyHandler(data) } else { fail("iPhone : " + (error?.localizedDescription ?? "réseau indisponible")) }
+        }.resume()
+    }
 
     // MARK: Séance miroir (montre → iPhone)
     func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {

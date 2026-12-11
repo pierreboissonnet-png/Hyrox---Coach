@@ -86,7 +86,22 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     // MARK: Serveur
+    /// Appel au serveur. iPhone à portée : la requête passe par l'app iPhone (plus fiable : la montre seule
+    /// peut échouer, par ex. « erreur TLS » sur un Wi-Fi d'entreprise ou filtré). Sinon, ou en cas d'échec,
+    /// la montre appelle le serveur elle-même (Wi-Fi, 4G).
     private func call(_ body: [String: Any]) async throws -> [String: Any] {
+        let s = WCSession.default
+        if s.activationState == .activated && s.isReachable {
+            do { return try await viaPhone(body) } catch { }
+        }
+        do { return try await direct(body) }
+        catch {
+            guard error is URLError else { throw error }
+            if s.activationState == .activated && s.isReachable { return try await viaPhone(body) }
+            throw NSError(domain: "HX", code: 2, userInfo: [NSLocalizedDescriptionKey: "Réseau de la montre indisponible : rapprochez l'iPhone"])
+        }
+    }
+    private func direct(_ body: [String: Any]) async throws -> [String: Any] {
         guard let url = endpoint, let token else { throw URLError(.userAuthenticationRequired) }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -98,6 +113,17 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let code = (resp as? HTTPURLResponse)?.statusCode, code >= 400 { throw NSError(domain: "HX", code: code, userInfo: [NSLocalizedDescriptionKey: o["error"] as? String ?? "Erreur \(code)"]) }
         return o
+    }
+    /// Relais par l'iPhone (WatchConnectivity) : l'app iPhone fait l'appel et renvoie la réponse telle quelle
+    private func viaPhone(_ body: [String: Any]) async throws -> [String: Any] {
+        let data = try JSONSerialization.data(withJSONObject: body)
+        return try await withCheckedThrowingContinuation { cont in
+            WCSession.default.sendMessageData(data, replyHandler: { reply in
+                let o = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] ?? [:]
+                if let err = o["error"] as? String { cont.resume(throwing: NSError(domain: "HX", code: 1, userInfo: [NSLocalizedDescriptionKey: err])) }
+                else { cont.resume(returning: o) }
+            }, errorHandler: { cont.resume(throwing: $0) })
+        }
     }
 
     func loadSessions() async {
