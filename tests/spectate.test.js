@@ -1,0 +1,59 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { eta, splitRows, workShare, zoneTimes, recovery, encAllowed, encBanner, progress } from '../src/lib/spectate.js'
+import { normPlan, SEGS } from '../src/lib/hyrox.js'
+import { emptyData } from '../src/lib/session.js'
+
+const plan = normPlan({ obj: Object.fromEntries(SEGS.map(g => [g.id, g.type === 'run' ? 300 : g.type === 'st' ? 240 : 30])) })
+const T0 = 1_800_000_000_000
+
+test('spectateur : arrivée estimée = plan au départ, corrigée du rythme ensuite', () => {
+  const d = emptyData(1); d.startedAt = T0
+  const e0 = eta(d, plan, T0)
+  assert.equal(Math.round(e0.total), e0.planTotal)
+  // course 1 faite en 330 s au lieu de 300 (+10 %) : les déplacements restants sont projetés 10 % plus lents
+  d.cp[0] = 330_000
+  const e1 = eta(d, plan, T0 + 331_000)
+  assert.ok(e1.total > e0.planTotal + 30, 'plus lent que le plan : ' + e1.total)
+  assert.ok(e1.spread > 10 && e1.spread < 300)
+  assert.equal(e1.proj[0], 330)
+  // terminé : temps réel
+  SEGS.forEach((g, i) => { d.cp[i] = (i + 1) * 100_000 })
+  const e2 = eta(d, plan, T0 + 1e7)
+  assert.ok(e2.done); assert.equal(e2.total, SEGS.length * 100); assert.equal(e2.spread, 0)
+})
+
+test('spectateur : temps par segment, Roxzone à part, partage du travail', () => {
+  const d = emptyData(1); d.startedAt = T0
+  d.cp[0] = 290_000; d.cp[1] = 320_000; d.cp[2] = 560_000
+  d.relays.ski = [{ w: 'A', s: 320_000, e: 350_000 }, { w: 'B', s: 350_000, e: 410_000 }]
+  const { rows, rox } = splitRows(d, plan, eta(d, plan, T0 + 600_000))
+  assert.equal(rows[0].t, 290); assert.equal(rows[0].diff, -10); assert.equal(rows[0].kmh, 12.4)
+  assert.equal(rows[1].id, 'ski'); assert.equal(rows[1].t, 240); assert.equal(rox, 30)
+  assert.ok(rows[2].est > 560, 'cumul estimé de la course 2')
+  const w = workShare(d); assert.equal(w.pA, 33); assert.equal(w.relays, 2)
+  assert.equal(progress(d).stations, 1)
+})
+
+test('spectateur : zones et récupération', () => {
+  const t = [], bpm = []
+  for (let k = 0; k <= 120; k++) { t.push(300 + k); bpm.push(k < 60 ? 175 : 150) }
+  const z = zoneTimes({ t, bpm }, [0, 120, 135, 150, 165])
+  assert.equal(z[4], 60); assert.equal(z[3], 60)
+  const d = emptyData(1); d.relays.ski = [{ w: 'B', s: 345_000, e: 400_000 }]
+  assert.equal(recovery({ t, bpm }, d, 'A'), -25)
+})
+
+test('encouragements : seulement en course ou en pause, jamais au travail', () => {
+  const now = T0 + 600_000
+  const base = { k: '3:1:1', t0: T0, ph: 'st' }
+  assert.equal(encAllowed({ ...base, ph: 'run', rel: null }, 'A', now, 0), true)
+  assert.equal(encAllowed({ ...base, ph: 'rox', rel: null }, 'A', now, 0), false)
+  assert.equal(encAllowed({ ...base, rel: { w: 'A', s: now - 10_000, T: 30 } }, 'A', now, 0), false)        // au travail
+  assert.equal(encAllowed({ ...base, rel: { w: 'B', s: now - 10_000, T: 30 } }, 'A', now, 0), true)         // en pause
+  assert.equal(encAllowed({ ...base, rel: { w: 'B', s: now - 25_000, T: 30 } }, 'A', now, 0), false)        // 5 s avant le changement
+  assert.equal(encAllowed({ ...base, ph: 'run' }, 'A', now, now - 4000), false)                               // juste après un appui
+  assert.equal(encAllowed({ k: 'start', ph: 'run' }, 'A', now, 0), false)
+  const b = encBanner([{ id: 1, name: 'Marine', body: 'Go 💪' }, { id: 2, name: 'Julie' }, { id: 3, name: 'Tom' }, { id: 4, name: 'Marine' }])
+  assert.equal(b.title, "Marine t'encourage"); assert.equal(b.more, '+ Julie et 1 autre'); assert.deepEqual(b.ids, [1, 2, 3, 4])
+})

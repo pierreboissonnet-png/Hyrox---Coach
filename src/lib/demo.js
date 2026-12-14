@@ -74,6 +74,32 @@ try { user = localStorage.getItem('hx-demo-auth') ? { id: ME, email: 'demo@exemp
 
 export const demoApi = {
   demo: true,
+  // Mode spectateur (démo) : lien fictif, encouragements et tchat d'exemple sur les séances terminées
+  spectate: (() => {
+    const links = {}
+    const sample = sid => {
+      const t = Date.now() - 3 * 3600e3, at = m => new Date(t + m * 60e3).toISOString()
+      return [
+        { id: 1, session_id: sid, kind: 'enc', viewer: 'v1', name: 'Papa', body: 'Bonne course mon grand ❤️🏁', to_slot: 'AB', seg: 'Avant le départ', race_s: null, shown: { A: at(6) }, hidden: false, created_at: at(0) },
+        { id: 2, session_id: sid, kind: 'enc', viewer: 'v2', name: 'Thomas', body: 'Les bras 😂😂', to_slot: 'B', seg: 'Sled Pull', race_s: 1610, shown: { B: at(29) }, hidden: false, created_at: at(28) },
+        { id: 3, session_id: sid, kind: 'enc', viewer: 'v3', name: 'Julie', body: 'Vous êtes au top 👏', to_slot: 'AB', seg: 'Burpees Broad Jump', race_s: 2120, shown: { A: at(37), B: at(37) }, hidden: false, created_at: at(36) },
+        { id: 4, session_id: sid, kind: 'enc', viewer: 'v4', name: 'Marine', body: 'Allez les chatons, on lâche rien ! 🔥💪', to_slot: 'AB', seg: 'Course 5', race_s: 2290, shown: { A: at(40) }, hidden: false, created_at: at(39) },
+        { id: 5, session_id: sid, kind: 'chat', viewer: 'v3', name: 'Julie', body: "Je les vois passer en Roxzone, Pierre a l'air frais 😄", seg: 'Course 4', race_s: 1852, hidden: false, created_at: at(31) },
+        { id: 6, session_id: sid, kind: 'chat', viewer: 'v2', name: 'Thomas', body: 'Quelle poussée 🚀', seg: 'Sled Push', race_s: 1100, hidden: false, created_at: at(19) },
+        { id: 7, session_id: sid, kind: 'chat', viewer: 'v1', name: 'Papa', body: 'BRAVO !!! 🏁❤️', seg: 'Arrivée', race_s: 4541, hidden: false, created_at: at(76) },
+      ]
+    }
+    const msgs = {}
+    return {
+      get: sid => wait(links[sid] || null),
+      create: sid => { links[sid] = { session_id: sid, token: 'demoSuiviEnDirect2026', revoked: false, opts: { hr: true, plan: true, enc: true, chat: true } }; return wait(links[sid]) },
+      update: (sid, patch) => { Object.assign(links[sid], patch); return wait(links[sid]) },
+      msgs: sid => { const s = D().sessions.find(x => x.id === sid), d = s && s.data, done = d && Array.isArray(d.cp) && d.cp[d.cp.length - 1] != null; msgs[sid] = msgs[sid] || (done ? sample(sid) : []); return wait(msgs[sid]) },
+      hide: (id, hidden) => { Object.values(msgs).forEach(L => L.forEach(m => { if (m.id === id) m.hidden = hidden })); return wait({ id, hidden }) },
+      viewers: () => wait([{ name: 'Marine', seen_at: new Date().toISOString() }, { name: 'Julie', seen_at: new Date().toISOString() }]),
+      urls: () => wait({}),
+    }
+  })(),
   reset() { db = initial(); commit() },
   auth: {
     user: async () => user,

@@ -19,6 +19,7 @@ import { hyroxView } from '../lib/live.js'
 import { useSoloPlan } from './SoloPlan.jsx'
 import { appleAI, appleAIWrite } from '../lib/native.js'
 import { useWatchLink, LiveHR } from './Live.jsx'
+import Fans from './Fans.jsx'
 import { readHRFile, series, zonesOf, ZONE_NAMES, seriesFromSamples } from '../lib/hr.js'
 import { KIND, plansOf, profileOf, nameOf, isKeeperOnly, isAthlete, athleteNames } from './common.js'
 import { KeeperPicker } from './Sessions.jsx'
@@ -89,7 +90,7 @@ export default function SessionPage({ id, tab: tab0 }) {
   const top = tab === 'chrono' || tab === 'temps' ? 'seance' : tab === 'cardio' ? 'stats' : tab
   const go = t => { window.__hxReplace = true; location.replace('#/seance/' + id + '/' + t) }
   const goTop = t => go(t === 'seance' ? (finished ? 'temps' : 'chrono') : t)
-  const MAIN = [['seance', 'Séance'], ['stats', 'Analyse'], ['coach', 'Coach']]
+  const MAIN = [['seance', 'Séance'], ['stats', 'Analyse'], ['coach', 'Coach'], ...(isQuick(s) ? [] : [['fans', 'Suivi']])]
   const SUB = [['chrono', 'Chrono'], ['temps', custom ? 'Réalisé' : 'Temps']]
 
   const canEdit = !keeperOnly && (s.owner === profile.id || isAthlete(s, profile.id))
@@ -112,6 +113,7 @@ export default function SessionPage({ id, tab: tab0 }) {
       {!isQuick(s) && <a className="btn glass block" style={{ marginTop: 14 }} href={'#/comparer?a=' + s.id}><Icon name="compare" size={18} />Comparer avec une autre séance</a>}
     </>}
     {tab === 'coach' && !keeperOnly && <Coach {...ctx} />}
+    {tab === 'fans' && !keeperOnly && <Fans s={s} finished={!!finished} who={who} duo={duo} />}
   </Page>
 }
 

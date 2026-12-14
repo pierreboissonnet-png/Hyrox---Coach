@@ -353,3 +353,63 @@ html:not(:has(.tabbar))::before, html:not(:has(.tabbar)) body::after { display: 
 .guide-dots i { width: 7px; height: 7px; border-radius: 99px; background: var(--fill-2); cursor: pointer; transition: width .2s }
 .guide-dots i.on { width: 20px; background: var(--accent) }
 @media (max-height: 640px) { .guide-step { min-height: 0 } .guide-ico { width: 56px; height: 56px; border-radius: 18px } .guide-step h2 { font-size: 20px } }
+
+/* ===================== Mode spectateur (page publique #/suivre/…) ===================== */
+.spx { position: fixed; inset: 0; overflow-y: auto; background: #000; color: #fff; color-scheme: dark; font-variant-numeric: tabular-nums; -webkit-overflow-scrolling: touch }
+.sp-wrap { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 20px); display: flex; flex-direction: column; gap: 10px; min-height: 100% }
+.spx a { color: #0a84ff; cursor: pointer }
+.sp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px }
+.sp-h1 { font-size: 21px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sp-h2 { font-size: 17px; font-weight: 800 }
+.sp-mut { color: #8e8e93 } .sp-s11 { font-size: 11px } .sp-s12 { font-size: 12px } .sp-s13 { font-size: 13px }
+.spx .o { color: #ff9f0a } .spx .g { color: #30d158 }
+.sp-live { display: inline-flex; align-items: center; gap: 5px; background: rgba(255,69,58,.15); color: #ff453a; font-weight: 700; font-size: 11px; padding: 4px 9px; border-radius: 20px; white-space: nowrap }
+.sp-live i { width: 7px; height: 7px; border-radius: 50%; background: #ff453a; animation: sp-pulse 1.4s infinite }
+@keyframes sp-pulse { 50% { opacity: .3 } }
+.sp-badge { background: #1c1c1e; color: #8e8e93; font-weight: 700; font-size: 11px; padding: 4px 9px; border-radius: 20px; white-space: nowrap }
+.sp-tabs { display: flex; background: #1c1c1e; border-radius: 11px; padding: 3px; gap: 3px; position: sticky; top: 0; z-index: 3 }
+.sp-tabs button { flex: 1; font-size: 13px; font-weight: 600; padding: 7px 0; border-radius: 9px; color: #8e8e93; position: relative }
+.sp-tabs button.on { background: #3a3a3c; color: #fff }
+.sp-dot { position: absolute; top: 2px; right: 8px; background: #ff453a; color: #fff; font-size: 10px; border-radius: 9px; padding: 0 5px; line-height: 16px }
+.sp-card { background: #1c1c1e; border-radius: 16px; padding: 13px 14px }
+.sp-mini { padding: 10px 12px }
+.sp-center { text-align: center; margin-top: 30vh } .sp-center h2 { margin: 8px 0 4px }
+.sp-row { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.sp-k { font-size: 11px; color: #8e8e93; font-weight: 600; letter-spacing: .02em }
+.sp-big { font-size: 44px; font-weight: 800; letter-spacing: -1.5px; line-height: 1.05 }
+.sp-gap { font-size: 22px; font-weight: 800 }
+.sp-segs { display: flex; gap: 2px; margin-top: 12px } .sp-segs span { flex: 1; height: 8px; border-radius: 2px; background: #2c2c2e }
+.sp-eta { background: linear-gradient(135deg, #ff9f0a, #ff6a00); color: #000 } .sp-eta .sp-k { color: rgba(0,0,0,.6) }
+.sp-etat { font-size: 32px; font-weight: 800; letter-spacing: -1px }
+.sp-t { font-size: 19px; font-weight: 800; white-space: nowrap }
+.sp-bar { height: 6px; border-radius: 3px; background: #2c2c2e; overflow: hidden; margin-top: 8px } .sp-bar i { display: block; height: 100% }
+.sp-d { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px }
+.sp-hr { font-size: 22px; font-weight: 800 }
+.sp-zbar { display: flex; gap: 3px; margin-top: 8px; height: 6px } .sp-zbar span { border-radius: 3px; height: 100%; min-width: 3px }
+.sp-actions { display: flex; gap: 8px; margin-top: 4px }
+.sp-btn { flex: 1; background: #1c1c1e; border-radius: 12px; padding: 12px; font-weight: 700; font-size: 15px }
+.sp-foot { text-align: center; color: #636366; font-size: 11px; margin: 6px 0 0; line-height: 1.5 }
+.sp-icon { width: 36px; height: 36px; border-radius: 10px; background: #2c2c2e; font-size: 17px; flex: none; display: inline-flex; align-items: center; justify-content: center }
+.sp-icon.on { background: #ff9f0a } .sp-icon.send { background: #0a84ff; font-weight: 800 }
+.sp-tab { width: 100%; border-collapse: collapse; font-size: 12.5px } .sp-tab td { padding: 7px 0 7px 7px; border-bottom: 1px solid #2a2a2c; text-align: right; white-space: nowrap }
+.sp-tab td:first-child { text-align: left; padding-left: 0; white-space: normal } .sp-tab thead td { color: #8e8e93; font-size: 11px }
+.sp-tab tr.sp-cur { background: rgba(255,159,10,.08) } .sp-tab tr.sp-fut td { color: #8e8e93 }
+.sp-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 18px); background: #2c2c2e; color: #fff; padding: 11px 16px; border-radius: 14px; font-size: 13.5px; max-width: 92vw; box-shadow: 0 8px 30px rgba(0,0,0,.5); z-index: 20; text-align: center }
+.sp-sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 10; display: flex; align-items: flex-end; justify-content: center }
+.sp-sheet { background: #1c1c1e; width: 100%; max-width: 520px; border-radius: 22px 22px 0 0; padding: 10px 16px calc(env(safe-area-inset-bottom) + 18px); max-height: 92vh; overflow-y: auto }
+.sp-grab { width: 36px; height: 5px; border-radius: 3px; background: #48484a; margin: 0 auto 10px }
+.sp-x { color: #8e8e93; font-size: 17px; padding: 4px 8px }
+.sp-in { width: 100%; background: #2c2c2e; border: 0; border-radius: 12px; padding: 11px 13px; font-size: 16px; color: #fff; outline: none }
+.sp-cta { width: 100%; margin-top: 10px; background: #ff9f0a; color: #000; font-weight: 800; border-radius: 12px; padding: 13px; font-size: 16px } .sp-cta:disabled { opacity: .45 }
+.sp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 } .sp-chips button { background: #2c2c2e; border-radius: 14px; padding: 6px 11px; font-size: 13px } .sp-chips button.on { background: #ff9f0a; color: #000; font-weight: 700 }
+.sp-emo { display: flex; flex-wrap: wrap; gap: 6px } .sp-emo button { width: 38px; height: 38px; border-radius: 10px; background: #2c2c2e; font-size: 19px }
+.sp-err { color: #ff453a; font-size: 13px; margin: 8px 0 0 }
+.sp-chat { display: flex; flex-direction: column; flex: 1; min-height: 60vh }
+.sp-msgs { flex: 1; display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px }
+.sp-m.me { align-self: flex-end } .sp-m.me .sp-bub { background: #0a84ff; border-radius: 16px 16px 4px 16px }
+.sp-who { font-size: 11px; color: #8e8e93; margin: 6px 0 2px 34px } .sp-who span { color: #636366 }
+.sp-mrow { display: flex; gap: 8px; align-items: flex-end }
+.sp-av { width: 26px; height: 26px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #000 }
+.sp-bub { background: #2c2c2e; border-radius: 16px 16px 16px 4px; padding: 8px 11px; font-size: 14px; max-width: 78vw; line-height: 1.35; word-wrap: break-word; white-space: pre-wrap }
+.sp-media { display: block; max-width: min(260px, 70vw); max-height: 320px; border-radius: 14px; margin-bottom: 3px; background: #111 }
+.sp-compose { display: flex; gap: 8px; align-items: center; position: sticky; bottom: 0; background: #000; padding: 8px 0 calc(env(safe-area-inset-bottom) + 4px) }

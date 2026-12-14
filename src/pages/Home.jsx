@@ -18,6 +18,7 @@ import { plansOf, upcoming, RACE_TYPE, KIND, activeTeams, partnerOf, isKeeperOnl
 import { normData } from '../lib/session.js'
 import { isCustom, customSummary, exLabel, isPlanned, isQuick } from '../lib/custom.js'
 import { useTodayPlan } from './Plan.jsx'
+import { LiveNow } from './Fans.jsx'
 import { TrainSheet } from './Train.jsx'
 import { todayISO } from '../lib/hyrox.js'
 
@@ -73,6 +74,7 @@ export default function Home() {
     </a> : <a href="#/plan/courses" className="glass card" style={{ display: 'block', color: 'inherit' }}><b>Aucune course prévue</b><div className="small muted">Ajoutez votre prochain Hyrox pour construire le plan →</div></a>
   return <Page title="Aujourd’hui" subtitle={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')}>
     {demoBar}
+    <LiveNow sessions={sessions} me={profile.id} />
     <div className="glass card" style={{ borderLeft: '4px solid var(--accent)', marginTop: 0 }}>
       <div className="tiny" style={{ color: 'var(--accent)', fontWeight: 700, letterSpacing: '.04em' }}>AUJOURD’HUI{tp ? ' · ' + tp.phase.label.toUpperCase() : ''}</div>
       {plannedToday.length > 0 ? <>

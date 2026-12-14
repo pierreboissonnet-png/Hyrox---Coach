@@ -342,6 +342,7 @@ function hyroxView(s, d, plan, who, duo, actions2) {
     rel: relInfo,
     pass,
     gap,
+    ph: g.type,
     next: nx ? "Ensuite : " + nm(nx.w) + " " + nx.label : SEGS[i + 1] ? "Ensuite : " + SEGS[i + 1].label : null,
     btn: B
   }, run };
@@ -409,6 +410,7 @@ function customView(s, who, { stepLabel: stepLabel2, exLabel: exLabel2, relaysOf
     countdown: !!(st.auto && st.target && st.target.time),
     rel: open ? { w: open.w, s: d.startedAt + open.s, T: T2 || null } : null,
     rest,
+    ph: st.s == null ? rest ? "rest" : "trans" : st.ex === "run" ? "run" : "st",
     next: steps[cur + 1] ? "Ensuite : " + stepLabel2(steps[cur + 1]) : null,
     btn: B
   }, run };
@@ -531,6 +533,7 @@ Deno.serve(async (req) => {
     if (ER && ER.waitUntil) ER.waitUntil(merge);
     else await merge;
   }
+  const encP = encouragements(db, sid, slotOf(s, uid), body);
   const { data: lv0 } = await db.from("live_view").select("view,updated_at,by").eq("session_id", sid).maybeSingle();
   const pointer = !!(lv0 && lv0.by && Date.now() - Date.parse(lv0.updated_at) < 75e3);
   const mine = ins && ins.data || [];
@@ -547,8 +550,23 @@ Deno.serve(async (req) => {
     if (!wait || v && v.view && v.view.k !== wait || Date.now() - t0 > 4e3) break;
     await new Promise((r) => setTimeout(r, 200));
   }
-  return json({ slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() });
+  const enc = await encP;
+  return json({ enc, slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() });
 });
+async function encouragements(db, sid, slot, body) {
+  if (!slot) return [];
+  try {
+    const seen = Array.isArray(body.enc_seen) ? body.enc_seen.map(Number).filter((x) => x > 0).slice(0, 50) : [];
+    if (seen.length) await db.rpc("spectate_seen", { sid, ids: seen, slot });
+    if (body.enc === false) return [];
+    const { data: sp } = await db.from("spectate").select("opts,revoked").eq("session_id", sid).maybeSingle();
+    if (!sp || sp.revoked || sp.opts && sp.opts.enc === false) return [];
+    const { data: L } = await db.from("spectate_msgs").select("id,name,body,shown,created_at").eq("session_id", sid).eq("kind", "enc").eq("hidden", false).in("to_slot", [slot, "AB"]).gt("created_at", new Date(Date.now() - 5 * 6e4).toISOString()).order("id").limit(20);
+    return (L || []).filter((m) => !(m.shown && m.shown[slot]) && !seen.includes(m.id)).slice(0, 10).map((m) => ({ id: m.id, name: m.name, body: m.body || "", at: Date.parse(m.created_at) }));
+  } catch (_) {
+    return [];
+  }
+}
 async function autonomous(db, sid, uid, ids, lv0, pointer) {
   const { data: s } = await db.from("sessions").select("id,team_id,athletes,names,owner,plan,data").eq("id", sid).single();
   if (!s) return;

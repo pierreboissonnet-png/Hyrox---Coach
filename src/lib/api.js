@@ -11,6 +11,9 @@ export const isDemo = () => { try { return localStorage.getItem('hx-mode') === '
 export const setDemo = on => { try { on ? localStorage.setItem('hx-mode', 'demo') : localStorage.removeItem('hx-mode') } catch {} location.hash = '#/'; location.reload() }
 
 const sb = configured ? createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null
+// Mode spectateur (page publique, sans compte) : appel direct des fonctions et envoi des photos/vidéos par lien signé
+export const SB_URL = URL_, SB_KEY = KEY
+export const sbClient = () => sb
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data }
 
 const supaApi = {
@@ -74,6 +77,20 @@ const supaApi = {
         .subscribe()
       return () => sb.removeChannel(ch)
     },
+  },
+  // Mode spectateur (supabase/spectateur.sql) : lien de suivi, encouragements et tchat
+  spectate: {
+    get: async sid => ok(await sb.from('spectate').select('*').eq('session_id', sid).maybeSingle()),
+    async create(sid, uid) {
+      const a = new Uint8Array(18); crypto.getRandomValues(a)
+      const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', token = Array.from(a, b => A[b % A.length]).join('')
+      return ok(await sb.from('spectate').insert({ session_id: sid, token, created_by: uid }).select().single())
+    },
+    update: async (sid, patch) => ok(await sb.from('spectate').update(patch).eq('session_id', sid).select().single()),
+    msgs: async sid => ok(await sb.from('spectate_msgs').select('*').eq('session_id', sid).order('id')),
+    hide: async (id, hidden) => ok(await sb.from('spectate_msgs').update({ hidden }).eq('id', id).select('id,hidden').single()),
+    viewers: async sid => ok(await sb.from('spectate_viewers').select('name,seen_at').eq('session_id', sid)),
+    async urls(paths) { if (!paths.length) return {}; const r = ok(await sb.storage.from('spectate').createSignedUrls(paths, 3600)); const o = {}; (r || []).forEach(x => { if (x.signedUrl) o[x.path] = x.signedUrl }); return o },
   },
   hr: {
     list: async sid => ok(await sb.from('hr_series').select('*').eq('session_id', sid)),

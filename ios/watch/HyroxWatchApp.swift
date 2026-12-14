@@ -65,6 +65,7 @@ struct SessionListView: View {
                 if !m.loading && m.sessions.isEmpty { Text("Aucune séance aujourd'hui. Créez-la dans l'app, puis ouvrez son chrono.").font(.footnote).foregroundStyle(.secondary) }
                 Button { Task { await m.start(nil) } } label: { Label("Cardio seul", systemImage: "heart") }
                 MotionToggle()
+                EncToggle()
                 if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red) }
             }
             .navigationTitle("Hyrox")
@@ -84,6 +85,19 @@ struct MotionToggle: View {
             Text("Enregistre les gestes du poignet pendant les séances pointées, pour apprendre à reconnaître les exercices. Privé, comme le cardio.").font(.system(size: 10)).foregroundStyle(.secondary)
             Toggle("Relais auto", isOn: $auto).onChange(of: auto) { _, v in AutoRelay.enabled = v }
             Text("En duo, quand vous repartez après votre récupération, la montre pointe le relais toute seule. Le clic reste possible. Utile sans personne pour pointer.").font(.system(size: 10)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Encouragements des spectateurs (mode spectateur) : affichés en course ou en pause seulement
+struct EncToggle: View {
+    @AppStorage("encOn") private var on = true
+    @AppStorage("encHaptic") private var haptic = true
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle("Encouragements", isOn: $on)
+            if on { Toggle("Vibrer", isOn: $haptic) }
+            Text("Les mots de vos spectateurs s'affichent 5 s, seulement en course ou pendant votre pause, jamais pendant l'effort.").font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
 }
@@ -157,6 +171,7 @@ struct LiveScreen: View {
         // En haut à droite, l'heure de la montre : le titre s'arrête avant, le temps total passe sur la ligne de la FC
         Text(v.title ?? "").font(.system(size: 15 * ks, weight: .bold)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
             .padding(.trailing, 62 * ks)
+        if let e = m.encBanner { encView(e) }
         if let r = v.rel {
             let e = now - r.s / 1000
             Text(relMine ? "À toi\(r.amt.map { " · " + $0 } ?? "")" : "\(v.name(r.w))\(r.amt.map { " · " + $0 } ?? "")").font(.system(size: 12 * ks)).foregroundStyle(.secondary).lineLimit(1)
@@ -185,8 +200,8 @@ struct LiveScreen: View {
         let shownTotal: Double? = v.t0 == nil ? nil : (v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total)
         hrLine(total: shownTotal)
         let two = !small && v.btn.count >= 2
-        if !small, let p = v.pass, p > 0 { planLine(p, gap: v.gap) }
-        if !two, !small, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
+        if !small, m.encBanner == nil, let p = v.pass, p > 0 { planLine(p, gap: v.gap) }
+        if !two, !small, m.encBanner == nil, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
         Spacer(minLength: 0)
         // Deux boutons (ex. « Départ Laurent » / « Départ Pierre ») : côte à côte, le principal plus large
         if two {
@@ -213,6 +228,19 @@ struct LiveScreen: View {
     }
 
     var hrRow: some View { hrLine(total: nil) }
+    /// Encouragement d'un spectateur : bandeau discret de 5 s (ne cache ni le chrono ni les boutons)
+    func encView(_ e: EncBanner) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            (Text("💪 ") + Text(e.title).foregroundColor(.orange).bold()).font(.system(size: 12 * ks)).lineLimit(1)
+            if !e.body.isEmpty { Text(e.body).font(.system(size: 12 * ks)).lineLimit(small ? 1 : 2) }
+            if !small, let more = e.more { Text(more).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
+        }
+        .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.18)))
+        .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(Color.orange).frame(width: 3) }
+        .transition(.opacity)
+    }
     /// Plan de passage : « Prévu 11:19 » (fin du segment) et l'écart au dernier pointage
     func planLine(_ p: Double, gap: Double?) -> some View {
         HStack(spacing: 6) {

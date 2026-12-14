@@ -93,6 +93,10 @@ Deno.serve(async req => {
     if (ER && ER.waitUntil) ER.waitUntil(merge); else await merge
   }
 
+  // Encouragements des spectateurs pour cet athlète (mode spectateur) : la montre choisit le bon moment
+  // pour les afficher (en course ou en pause) et renvoie ceux qu'elle a montrés dans « enc_seen »
+  const encP = encouragements(db, sid, slotOf(s, uid), body)
+
   // ---- Personne ne pointe (aucun téléphone n'a le chrono ouvert) : le serveur applique lui-même les taps
   // de la montre (boutons ou relais automatiques) et publie l'écran, avec la même logique que le chrono de l'app.
   const { data: lv0 } = await db.from('live_view').select('view,updated_at,by').eq('session_id', sid).maybeSingle()
@@ -115,8 +119,25 @@ Deno.serve(async req => {
     if (!wait || (v && v.view && v.view.k !== wait) || Date.now() - t0 > 4000) break
     await new Promise(r => setTimeout(r, 200))
   }
-  return json({ slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() })
+  const enc = await encP
+  return json({ enc, slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() })
 })
+
+/** Encouragements à afficher (5 dernières minutes, pas encore vus) ; marque comme vus ceux renvoyés par la montre */
+async function encouragements(db: any, sid: string, slot: string | null, body: any) {
+  if (!slot) return []
+  try {
+    const seen: number[] = Array.isArray(body.enc_seen) ? body.enc_seen.map(Number).filter((x: number) => x > 0).slice(0, 50) : []
+    if (seen.length) await db.rpc('spectate_seen', { sid, ids: seen, slot })
+    if (body.enc === false) return []
+    const { data: sp } = await db.from('spectate').select('opts,revoked').eq('session_id', sid).maybeSingle()
+    if (!sp || sp.revoked || (sp.opts && sp.opts.enc === false)) return []
+    const { data: L } = await db.from('spectate_msgs').select('id,name,body,shown,created_at').eq('session_id', sid).eq('kind', 'enc').eq('hidden', false)
+      .in('to_slot', [slot, 'AB']).gt('created_at', new Date(Date.now() - 5 * 60e3).toISOString()).order('id').limit(20)
+    return (L || []).filter((m: any) => !(m.shown && m.shown[slot]) && !seen.includes(m.id)).slice(0, 10)
+      .map((m: any) => ({ id: m.id, name: m.name, body: m.body || '', at: Date.parse(m.created_at) }))
+  } catch (_) { return [] }
+}
 
 /** Applique les taps non réclamés par un téléphone et (re)publie l'écran montre calculé par le serveur */
 async function autonomous(db: any, sid: string, uid: string, ids: number[], lv0: any, pointer: boolean) {

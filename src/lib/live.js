@@ -11,6 +11,7 @@ const other = w => w === 'A' ? 'B' : 'A'
  * Écran montre d'une séance Hyrox (même logique que les boutons du chrono).
  * Renvoie { view, run } : view est envoyé à la montre, run[id](d, tRel) applique un bouton.
  */
+// ph (phase, pour la montre) : 'run' course, 'rox' Roxzone, 'st' atelier, 'rest' récupération, 'trans' avant une étape
 export function hyroxView(s, d, plan, who, duo, actions) {
   const names = { A: who('A') || 'A', B: duo ? who('B') || 'B' : null }
   const base = { v: 1, names, t0: d.startedAt || null }
@@ -52,7 +53,7 @@ export function hyroxView(s, d, plan, who, duo, actions) {
   const cum = j => SEGS.slice(0, j).reduce((a, x) => a + (+plan.obj[x.id] || 0), 0)
   const pass = cum(i + 1) || null, gap = i > 0 && cum(i) ? Math.round(segStart(d, i) / 1000 - cum(i)) : null
   return { view: { ...base, k, since, title: g.label, sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
-    seg0: d.startedAt + segStart(d, i), segT: plan.obj[g.id] || null, rel: relInfo, pass, gap,
+    seg0: d.startedAt + segStart(d, i), segT: plan.obj[g.id] || null, rel: relInfo, pass, gap, ph: g.type,
     next: nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
     btn: B }, run }
 }
@@ -89,6 +90,7 @@ export function customView(s, who, { stepLabel, exLabel, relaysOf, team }) {
   return { view: { ...base, k, since, title: stepLabel(st), sub: (duo ? (st.w === 'AB' ? 'Les deux' : names[st.w]) + ' · ' : '') + 'étape ' + (cur + 1) + '/' + steps.length,
     seg0: st.s != null ? d.startedAt + st.s : null, segT: (st.target && st.target.time) || null, countdown: !!(st.auto && st.target && st.target.time),
     rel: open ? { w: open.w, s: d.startedAt + open.s, T: T || null } : null, rest,
+    ph: st.s == null ? (rest ? 'rest' : 'trans') : st.ex === 'run' ? 'run' : 'st',
     next: steps[cur + 1] ? 'Ensuite : ' + stepLabel(steps[cur + 1]) : null, btn: B }, run }
 }
 

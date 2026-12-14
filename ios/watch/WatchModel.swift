@@ -31,8 +31,12 @@ struct WView: Codable, Hashable {
     var end: Double?
     var pass: Double?   // plan de passage : temps cumulé prévu à la fin du segment (s)
     var gap: Double?    // écart au dernier pointage (s) : + retard, - avance
+    var ph: String?     // phase : run, rox, st, rest, trans (encouragements : seulement en course ou en pause)
     func name(_ w: String) -> String { (names?[w] ?? nil) ?? w }
 }
+/// Encouragement d'un spectateur (mode spectateur) et bandeau affiché
+struct WEnc { var id: Int; var name: String; var body: String; var at: Double }
+struct EncBanner: Equatable { var title: String; var body: String; var more: String? }
 struct WSession: Identifiable, Hashable { var id: String; var name: String; var live: Bool; var started: Bool; var slot: String? }
 
 @MainActor
@@ -152,6 +156,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     func start(_ s: WSession?) async {
         await flushPending()
         current = s; view = nil; pendingK = nil; pending = nil; slot = s?.slot; hrBuffer = []; taps = []; active = true
+        encQueue = []; encDone = []; encBanner = nil; lastBannerAt = nil; lastTapAt = nil
         await workout.requestAuthorization()
         do { try await workout.start() } catch { self.error = "Séance impossible : \(error.localizedDescription)" }
         // Bouton Action (Ultra) : pendant la séance, chaque pression = « Relais suivant »
@@ -249,6 +254,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         let now = (at ?? Date().timeIntervalSince1970 * 1000).rounded()
         taps.append(["a": v.k + "|" + b.id, "at": now])
         WKInterfaceDevice.current().play(.click)
+        lastTapAt = Date(); encBanner = nil
         pending = b.label
         if pendingK == nil { pendingK = v.k }
         pendingUntil = Date().addingTimeInterval(15)
@@ -302,6 +308,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             }
             workout.sendToPhone(["sid": s.id, "name": s.name, "view": v, "bpm": bpm, "zone": zone])
         }
+        receiveEnc(r); maybeShowEnc()
         lastOK = Date(); error = nil; offline = false
     }
     private var pendingK: String?
@@ -315,12 +322,76 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         let sentHR = hrBuffer
         var body: [String: Any] = ["op": "tick", "session_id": s.id, "hr": sentHR.map { [$0.0, Double($0.1)] }]
         if bpm > 0 { body["bpm"] = bpm }
+        let acks = encAcks
+        body["enc"] = Self.encOn
+        if !acks.isEmpty { body["enc_seen"] = acks }
         do {
             let r = try await call(body)
+            encAcks.removeAll { acks.contains($0) }
             if let ok = r["hr_ok"] as? Double { hrBuffer.removeAll { $0.0 <= ok } }
             else if r["started_at"] is NSNull || r["started_at"] == nil { let lim = Date().timeIntervalSince1970 * 1000 - 60_000; hrBuffer.removeAll { $0.0 < lim } }
             apply(r, s)
         } catch { offline = true; self.error = "Hors ligne : la séance continue, tout partira à la reconnexion" }
+    }
+
+    // MARK: Encouragements des spectateurs (mode spectateur)
+    // Reçus avec chaque envoi ; affichés seulement en course ou en pause (le partenaire travaille), jamais pendant l'effort,
+    // ni en Roxzone, ni dans les 8 s avant un changement, ni dans les 10 s après un appui. Un bandeau de 5 s toutes les
+    // 2 minutes au plus, qui regroupe les messages en attente. Ceux affichés sont renvoyés au serveur (« vu à … »).
+    @Published var encBanner: EncBanner?
+    private var encQueue: [WEnc] = []
+    private var encAcks: [Int] = []
+    private var encDone = Set<Int>()
+    private var lastTapAt: Date?
+    private var lastBannerAt: Date?
+    private var encCheck = 0
+    static var encOn: Bool { UserDefaults.standard.object(forKey: "encOn") as? Bool ?? true }
+    static var encHaptic: Bool { UserDefaults.standard.object(forKey: "encHaptic") as? Bool ?? true }
+
+    private func receiveEnc(_ r: [String: Any]) {
+        guard let list = r["enc"] as? [[String: Any]] else { return }
+        for o in list {
+            guard let id = (o["id"] as? NSNumber)?.intValue else { continue }
+            if encDone.contains(id) || encQueue.contains(where: { $0.id == id }) { continue }
+            let at = (o["at"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970 * 1000
+            encQueue.append(WEnc(id: id, name: o["name"] as? String ?? "", body: o["body"] as? String ?? "", at: at))
+        }
+    }
+    /// Même règle que src/lib/spectate.js (encAllowed)
+    private func encAllowed(_ v: WView, now: Double) -> Bool {
+        if v.done == true || v.k == "start" || v.t0 == nil { return false }
+        if let t = lastTapAt, Date().timeIntervalSince(t) < 10 { return false }
+        if pending != nil { return false }
+        if let r = v.rel {
+            if r.w == slot { return false }
+            if let T = r.T, T > 0, r.s / 1000 + T - now <= 8 { return false }
+            return true
+        }
+        if let rest = v.rest, rest / 1000 > now { return true }
+        return v.ph == "run" || v.ph == "rest"
+    }
+    func maybeShowEnc() {
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        encQueue.removeAll { nowMs - $0.at > 5 * 60_000 }
+        guard Self.encOn, !encQueue.isEmpty, encBanner == nil, let v = view else { return }
+        if let b = lastBannerAt, Date().timeIntervalSince(b) < 120 { return }
+        guard encAllowed(v, now: nowMs / 1000) else { return }
+        let list = encQueue
+        encQueue = []
+        var names: [String] = []
+        for e in list where !names.contains(e.name) { names.append(e.name) }
+        let more = names.count - 1
+        var moreTxt: String? = nil
+        if more > 0 { moreTxt = "+ " + names[1] + (more > 1 ? " et \(more - 1) autre" + (more - 1 > 1 ? "s" : "") : "") }
+        let banner = EncBanner(title: (names.first ?? "") + " t'encourage", body: list[0].body, more: moreTxt)
+        encBanner = banner
+        lastBannerAt = Date()
+        for e in list { encDone.insert(e.id); encAcks.append(e.id) }
+        if Self.encHaptic { WKInterfaceDevice.current().play(.click) }
+        Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if self.encBanner == banner { self.encBanner = nil }
+        }
     }
 
     // MARK: Vibrations (comme les bips du chrono)
@@ -335,6 +406,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         hapticTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in Task { @MainActor in self?.hapticTick() } }
     }
     private func hapticTick() {
+        encCheck += 1
+        if encCheck % 4 == 0 { maybeShowEnc() }   // une fois par seconde
         guard let v = view else { return }
         let now = Date().timeIntervalSince1970
         func cue(_ key: String, end: Double, total: Double?, mid: Bool) {
