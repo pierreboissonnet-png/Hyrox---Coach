@@ -2,9 +2,10 @@
 // Authentification : le jeton personnel de l'app iPhone (en-tête « x-sync-token »), comme health-sync.
 // À déployer SANS vérification JWT : supabase functions deploy watch-live --no-verify-jwt
 //
-// op « sessions » : séances du jour où l'utilisateur est athlète (pour les choisir sur la montre)
+// op « sessions » : séances du moment où l'utilisateur est athlète (chrono ouvert, commencée depuis moins de 6 h, ou prévue aujourd'hui)
 // op « tick »     : FC du moment + boutons touchés sur la montre ; renvoie l'écran à afficher (live_view)
 // op « end »      : fin de séance sur la montre (efface la FC en direct)
+// op « delete »   : suppression d'une séance pas terminée (glisser sur la liste de la montre)
 import { createClient } from 'npm:@supabase/supabase-js@2'
 // Logique du chrono de l'app (même code) : regroupée dans index.ts par outils/build-watch-live.mjs
 import { buildLive, applyTaps } from '../../../src/lib/serverlive.js'
@@ -49,14 +50,34 @@ Deno.serve(async req => {
     const { data: list, error } = await db.from('sessions').select('id,name,kind,session_date,data,athletes,owner,updated_at')
       .or(`owner.eq.${uid},athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte('session_date', from).lte('session_date', to).order('updated_at', { ascending: false }).limit(20)
     if (error) return json({ error: error.message }, 500)
-    const open = (list || []).filter(s => !finished(s.data))
-    const { data: views } = open.length ? await db.from('live_view').select('session_id,updated_at').in('session_id', open.map(s => s.id)) : { data: [] }
+    const unfinished = (list || []).filter(s => !finished(s.data))
+    const { data: views } = unfinished.length ? await db.from('live_view').select('session_id,updated_at').in('session_id', unfinished.map(s => s.id)) : { data: [] }
     const recent = new Set((views || []).filter(v => Date.now() - Date.parse(v.updated_at) < 15 * 60e3).map(v => v.session_id))
-    return json({ me: prof.display_name, zones, sessions: open.map(s => ({ id: s.id, name: s.name, date: s.session_date, started: s.data && s.data.startedAt != null, live: recent.has(s.id), slot: slotOf(s, uid) })).sort((a, b) => Number(b.live) - Number(a.live)) })
+    // Seulement les séances utiles maintenant : chrono ouvert, commencée il y a moins de 6 h, ou prévue aujourd'hui.
+    // Les essais d'hier jamais terminés ou jamais lancés ne reviennent plus sur la montre.
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(String(body.today || '')) ? String(body.today) : new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' })
+    const startedAt = (s: any) => s.data && s.data.startedAt != null ? Number(s.data.startedAt) : null
+    const open = unfinished.filter(s => recent.has(s.id) || (startedAt(s) != null ? Date.now() - startedAt(s)! < 6 * 3600e3 : s.session_date === today))
+    const rank = (s: any) => recent.has(s.id) ? 0 : startedAt(s) != null ? 1 : 2
+    return json({ me: prof.display_name, zones, sessions: open.sort((a, b) => rank(a) - rank(b)).map(s => ({ id: s.id, name: s.name, date: s.session_date, started: startedAt(s) != null, live: recent.has(s.id), slot: slotOf(s, uid) })) })
   }
 
   const sid = String(body.session_id || '')
   if (!/^[0-9a-f-]{36}$/.test(sid)) return json({ error: 'Séance manquante' }, 400)
+
+  // Suppression depuis la montre (glisser sur une séance de la liste) : séance pas terminée, mêmes droits que l'app
+  // (créateur de la séance, athlète de la séance ou membre actif du duo)
+  if (op === 'delete') {
+    const { data: x } = await db.from('sessions').select('id,owner,team_id,athletes,data').eq('id', sid).maybeSingle()
+    if (!x) return json({ ok: true })
+    let allowed = x.owner === uid || !!slotOf(x, uid)
+    if (!allowed && x.team_id) { const { data: m } = await db.from('team_members').select('user_id').eq('team_id', x.team_id).eq('user_id', uid).is('left_at', null).maybeSingle(); allowed = !!m }
+    if (!allowed) return json({ error: 'Suppression refusée' }, 403)
+    if (finished(x.data)) return json({ error: "Séance terminée : à supprimer depuis l'app" }, 409)
+    const { error } = await db.from('sessions').delete().eq('id', sid)
+    if (error) return json({ error: error.message }, 500)
+    return json({ ok: true })
+  }
   const { data: s } = await db.from('sessions').select('id,athletes,owner,timekeeper,startedAt:data->startedAt').eq('id', sid).maybeSingle()
   if (!s) return json({ error: 'Séance introuvable' }, 404)
   if (!slotOf(s, uid) && s.owner !== uid && s.timekeeper !== uid) return json({ error: "Vous n'êtes pas dans cette séance" }, 403)

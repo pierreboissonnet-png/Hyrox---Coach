@@ -143,13 +143,29 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         await flushPending()   // fin de séance restée hors ligne
         retryMotion()
         do {
-            let r = try await call(["op": "sessions"])
+            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
+            let r = try await call(["op": "sessions", "today": f.string(from: Date())])   // date du jour sur la montre
             sessions = (r["sessions"] as? [[String: Any]] ?? []).compactMap { o in
                 guard let id = o["id"] as? String else { return nil }
                 return WSession(id: id, name: o["name"] as? String ?? "Séance", live: o["live"] as? Bool ?? false, started: o["started"] as? Bool ?? false, slot: o["slot"] as? String)
             }
             error = nil
         } catch { self.error = error.localizedDescription }
+    }
+
+    /// Suppression d'une séance pas terminée (glisser sur la liste)
+    func deleteSession(_ s: WSession) async {
+        let before = sessions
+        sessions.removeAll { $0.id == s.id }
+        do {
+            _ = try await call(["op": "delete", "session_id": s.id])
+            WKInterfaceDevice.current().play(.success)
+            error = nil
+        } catch {
+            sessions = before
+            self.error = "Suppression impossible : " + error.localizedDescription
+            WKInterfaceDevice.current().play(.failure)
+        }
     }
 
     // MARK: Séance

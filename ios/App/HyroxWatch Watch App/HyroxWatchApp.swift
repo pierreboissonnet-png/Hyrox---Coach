@@ -47,6 +47,8 @@ struct SetupView: View {
 
 struct SessionListView: View {
     @EnvironmentObject var m: WatchModel
+    @Environment(\.scenePhase) private var phase
+    @State private var toDelete: WSession?
     var body: some View {
         NavigationStack {
             List {
@@ -61,6 +63,10 @@ struct SessionListView: View {
                             }
                         }
                     }
+                    // Glisser vers la gauche : croix rouge pour supprimer la séance (confirmation demandée)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button { toDelete = s } label: { Image(systemName: "xmark") }.tint(.red)
+                    }
                 }
                 if !m.loading && m.sessions.isEmpty { Text("Aucune séance aujourd'hui. Créez-la dans l'app, puis ouvrez son chrono.").font(.footnote).foregroundStyle(.secondary) }
                 Button { Task { await m.start(nil) } } label: { Label("Cardio seul", systemImage: "heart") }
@@ -71,6 +77,12 @@ struct SessionListView: View {
             .navigationTitle("Hyrox")
             .refreshable { await m.loadSessions() }
             .task { await m.loadSessions() }
+            // Retour sur l'app (elle reste en mémoire) : liste rechargée, jamais celle de la dernière ouverture
+            .onChange(of: phase) { _, p in if p == .active { Task { await m.loadSessions() } } }
+            .confirmationDialog(toDelete.map { "Supprimer « \($0.name) » ?" } ?? "", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
+                Button("Supprimer", role: .destructive) { if let s = toDelete { Task { await m.deleteSession(s) } }; toDelete = nil }
+                Button("Annuler", role: .cancel) { toDelete = nil }
+            } message: { Text(toDelete?.started == true ? "Les temps déjà pointés seront perdus." : "La séance sera retirée de l'app.") }
         }
     }
 }

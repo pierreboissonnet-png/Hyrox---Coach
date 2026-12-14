@@ -489,13 +489,31 @@ Deno.serve(async (req) => {
     const from = new Date(Date.now() - 36 * 36e5).toISOString().slice(0, 10), to = new Date(Date.now() + 36 * 36e5).toISOString().slice(0, 10);
     const { data: list, error } = await db.from("sessions").select("id,name,kind,session_date,data,athletes,owner,updated_at").or(`owner.eq.${uid},athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte("session_date", from).lte("session_date", to).order("updated_at", { ascending: false }).limit(20);
     if (error) return json({ error: error.message }, 500);
-    const open = (list || []).filter((s2) => !finished(s2.data));
-    const { data: views } = open.length ? await db.from("live_view").select("session_id,updated_at").in("session_id", open.map((s2) => s2.id)) : { data: [] };
+    const unfinished = (list || []).filter((s2) => !finished(s2.data));
+    const { data: views } = unfinished.length ? await db.from("live_view").select("session_id,updated_at").in("session_id", unfinished.map((s2) => s2.id)) : { data: [] };
     const recent = new Set((views || []).filter((v2) => Date.now() - Date.parse(v2.updated_at) < 15 * 6e4).map((v2) => v2.session_id));
-    return json({ me: prof.display_name, zones, sessions: open.map((s2) => ({ id: s2.id, name: s2.name, date: s2.session_date, started: s2.data && s2.data.startedAt != null, live: recent.has(s2.id), slot: slotOf(s2, uid) })).sort((a, b) => Number(b.live) - Number(a.live)) });
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(String(body.today || "")) ? String(body.today) : (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    const startedAt = (s2) => s2.data && s2.data.startedAt != null ? Number(s2.data.startedAt) : null;
+    const open = unfinished.filter((s2) => recent.has(s2.id) || (startedAt(s2) != null ? Date.now() - startedAt(s2) < 6 * 36e5 : s2.session_date === today));
+    const rank = (s2) => recent.has(s2.id) ? 0 : startedAt(s2) != null ? 1 : 2;
+    return json({ me: prof.display_name, zones, sessions: open.sort((a, b) => rank(a) - rank(b)).map((s2) => ({ id: s2.id, name: s2.name, date: s2.session_date, started: startedAt(s2) != null, live: recent.has(s2.id), slot: slotOf(s2, uid) })) });
   }
   const sid = String(body.session_id || "");
   if (!/^[0-9a-f-]{36}$/.test(sid)) return json({ error: "S\xE9ance manquante" }, 400);
+  if (op === "delete") {
+    const { data: x } = await db.from("sessions").select("id,owner,team_id,athletes,data").eq("id", sid).maybeSingle();
+    if (!x) return json({ ok: true });
+    let allowed = x.owner === uid || !!slotOf(x, uid);
+    if (!allowed && x.team_id) {
+      const { data: m } = await db.from("team_members").select("user_id").eq("team_id", x.team_id).eq("user_id", uid).is("left_at", null).maybeSingle();
+      allowed = !!m;
+    }
+    if (!allowed) return json({ error: "Suppression refus\xE9e" }, 403);
+    if (finished(x.data)) return json({ error: "S\xE9ance termin\xE9e : \xE0 supprimer depuis l'app" }, 409);
+    const { error } = await db.from("sessions").delete().eq("id", sid);
+    if (error) return json({ error: error.message }, 500);
+    return json({ ok: true });
+  }
   const { data: s } = await db.from("sessions").select("id,athletes,owner,timekeeper,startedAt:data->startedAt").eq("id", sid).maybeSingle();
   if (!s) return json({ error: "S\xE9ance introuvable" }, 404);
   if (!slotOf(s, uid) && s.owner !== uid && s.timekeeper !== uid) return json({ error: "Vous n'\xEAtes pas dans cette s\xE9ance" }, 403);
