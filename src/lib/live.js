@@ -48,8 +48,11 @@ export function hyroxView(s, d, plan, who, duo, actions) {
   const relInfo = open ? { w: open.w, s: d.startedAt + open.s, T: relObj(d, plan, st.id, rels.length - 1, open) || null, amt: open.a != null ? fmtU(open.a, u) + ' → ' + fmtU(open.b, u) : null } : null
   const nx = open ? pr[rels.length] : null
   const since = relInfo ? relInfo.s : d.startedAt + segStart(d, i)
+  // Plan de passage : temps cumulé prévu à la fin du segment en cours, et avance (-) / retard (+) au dernier pointage
+  const cum = j => SEGS.slice(0, j).reduce((a, x) => a + (+plan.obj[x.id] || 0), 0)
+  const pass = cum(i + 1) || null, gap = i > 0 && cum(i) ? Math.round(segStart(d, i) / 1000 - cum(i)) : null
   return { view: { ...base, k, since, title: g.label, sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
-    seg0: d.startedAt + segStart(d, i), segT: plan.obj[g.id] || null, rel: relInfo,
+    seg0: d.startedAt + segStart(d, i), segT: plan.obj[g.id] || null, rel: relInfo, pass, gap,
     next: nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
     btn: B }, run }
 }

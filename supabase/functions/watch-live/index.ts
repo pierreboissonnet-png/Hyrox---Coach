@@ -329,6 +329,8 @@ function hyroxView(s, d, plan, who, duo, actions2) {
   const relInfo = open ? { w: open.w, s: d.startedAt + open.s, T: relObj(d, plan, st.id, rels.length - 1, open) || null, amt: open.a != null ? fmtU(open.a, u) + " \u2192 " + fmtU(open.b, u) : null } : null;
   const nx = open ? pr[rels.length] : null;
   const since = relInfo ? relInfo.s : d.startedAt + segStart(d, i);
+  const cum = (j) => SEGS.slice(0, j).reduce((a, x) => a + (+plan.obj[x.id] || 0), 0);
+  const pass = cum(i + 1) || null, gap = i > 0 && cum(i) ? Math.round(segStart(d, i) / 1e3 - cum(i)) : null;
   return { view: {
     ...base,
     k,
@@ -338,6 +340,8 @@ function hyroxView(s, d, plan, who, duo, actions2) {
     seg0: d.startedAt + segStart(d, i),
     segT: plan.obj[g.id] || null,
     rel: relInfo,
+    pass,
+    gap,
     next: nx ? "Ensuite : " + nm(nx.w) + " " + nx.label : SEGS[i + 1] ? "Ensuite : " + SEGS[i + 1].label : null,
     btn: B
   }, run };

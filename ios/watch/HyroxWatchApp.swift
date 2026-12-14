@@ -185,6 +185,7 @@ struct LiveScreen: View {
         let shownTotal: Double? = v.t0 == nil ? nil : (v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total)
         hrLine(total: shownTotal)
         let two = !small && v.btn.count >= 2
+        if !small, let p = v.pass, p > 0 { planLine(p, gap: v.gap) }
         if !two, !small, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
         Spacer(minLength: 0)
         // Deux boutons (ex. « Départ Laurent » / « Départ Pierre ») : côte à côte, le principal plus large
@@ -212,6 +213,14 @@ struct LiveScreen: View {
     }
 
     var hrRow: some View { hrLine(total: nil) }
+    /// Plan de passage : « Prévu 11:19 » (fin du segment) et l'écart au dernier pointage
+    func planLine(_ p: Double, gap: Double?) -> some View {
+        HStack(spacing: 6) {
+            Text("Prévu " + mmss(p)).foregroundStyle(.secondary)
+            if let g = gap, abs(g) >= 1 { Text((g > 0 ? "+" : "−") + mmss(abs(g))).fontWeight(.semibold).foregroundStyle(g > 0 ? Color.orange : Color.green) }
+        }
+        .font(.system(size: 12 * ks).monospacedDigit()).lineLimit(1)
+    }
     func hrLine(total: Double?) -> some View {
         HStack(spacing: 6) {
             Text(m.bpm > 0 ? "\(m.bpm)" : "--").font(.system(size: 26 * ks, weight: .heavy).monospacedDigit()).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .primary)

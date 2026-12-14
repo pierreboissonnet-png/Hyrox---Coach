@@ -29,6 +29,8 @@ struct WView: Codable, Hashable {
     var btn: [WButton]
     var done: Bool?
     var end: Double?
+    var pass: Double?   // plan de passage : temps cumulé prévu à la fin du segment (s)
+    var gap: Double?    // écart au dernier pointage (s) : + retard, - avance
     func name(_ w: String) -> String { (names?[w] ?? nil) ?? w }
 }
 struct WSession: Identifiable, Hashable { var id: String; var name: String; var live: Bool; var started: Bool; var slot: String? }
@@ -268,7 +270,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             n.t0 = at; n.seg0 = at; n.title = "C'est parti"; n.btn = []
         } else {
             // fin de segment, sortie d'atelier, étape terminée : nouveau segment qui démarre maintenant
-            n.rel = nil; n.seg0 = at; n.segT = nil; n.countdown = nil; n.title = v.next.map { $0.replacingOccurrences(of: "Ensuite : ", with: "") } ?? "Suivant"; n.sub = nil; n.btn = []
+            n.rel = nil; n.seg0 = at; n.segT = nil; n.countdown = nil; n.pass = nil; n.gap = nil; n.title = v.next.map { $0.replacingOccurrences(of: "Ensuite : ", with: "") } ?? "Suivant"; n.sub = nil; n.btn = []
         }
         return n
     }
