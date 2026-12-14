@@ -408,6 +408,7 @@ html:not(:has(.tabbar))::before, html:not(:has(.tabbar)) body::after { display: 
 .sp-msgs { flex: 1; display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px }
 .sp-m.me { align-self: flex-end } .sp-m.me .sp-bub { background: #0a84ff; border-radius: 16px 16px 4px 16px }
 .sp-who { font-size: 11px; color: #8e8e93; margin: 6px 0 2px 34px } .sp-who span { color: #636366 }
+.sp-who.me { text-align: right; margin: 6px 4px 2px 0 }
 .sp-mrow { display: flex; gap: 8px; align-items: flex-end }
 .sp-av { width: 26px; height: 26px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #000 }
 .sp-bub { background: #2c2c2e; border-radius: 16px 16px 16px 4px; padding: 8px 11px; font-size: 14px; max-width: 78vw; line-height: 1.35; word-wrap: break-word; white-space: pre-wrap }

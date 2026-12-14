@@ -318,7 +318,7 @@ function Chat({ token, viewer, name, needName, chat, onSent, setToast }) {
     <div className="sp-msgs">
       {chat.length === 0 && <p className="sp-mut sp-s13" style={{ textAlign: 'center', marginTop: 30 }}>Soyez le premier à écrire 👋</p>}
       {chat.map((m, k) => <div key={m.id} className={'sp-m' + (m.me ? ' me' : '')}>
-        {!m.me && (k === 0 || chat[k - 1].name !== m.name || chat[k - 1].me) && <div className="sp-who">{m.name}{m.seg ? <span> · {m.seg}{m.race_s != null ? ' ' + fmt(m.race_s) : ''}</span> : null}</div>}
+        {(k === 0 || chat[k - 1].name !== m.name || chat[k - 1].me !== m.me) && <div className={'sp-who' + (m.me ? ' me' : '')}>{m.me ? m.name + ' (vous)' : m.name}{m.seg ? <span> · {m.seg}{m.race_s != null ? ' ' + fmt(m.race_s) : ''}</span> : null}</div>}
         <div className="sp-mrow">{!m.me && <span className="sp-av" style={{ background: avColor(m.name) }}>{(m.name || '?')[0].toUpperCase()}</span>}
           <div>{m.media && (m.media_type === 'video' ? <video className="sp-media" src={m.media} controls playsInline preload="metadata" /> : <img className="sp-media" src={m.media} alt="" loading="lazy" onClick={() => window.open(m.media, '_blank')} />)}
             {m.body && <div className="sp-bub">{m.body}</div>}</div></div>
