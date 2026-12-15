@@ -24,7 +24,9 @@ final class WatchBridge: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate {
 
     private var config: [String: Any]? {
         guard let e = HXLive.endpoint, let t = HXLive.token else { return nil }
-        return ["endpoint": e.absoluteString, "token": t]
+        var c: [String: Any] = ["endpoint": e.absoluteString, "token": t]
+        if let p = UserDefaults.standard.dictionary(forKey: "hx.watch.prefs") { c["prefs"] = p }
+        return c
     }
     /// À appeler dès que la synchro Santé est configurée (nouveau jeton)
     func pushConfig() {
@@ -42,6 +44,12 @@ final class WatchBridge: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate {
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { WCSession.default.activate() }
     func sessionWatchStateDidChange(_ session: WCSession) { pushConfig() }
+    /// Réglages de la montre (Mouvements, Relais auto…) : copie gardée ici, rendue à la montre après une réinstallation
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        guard let p = userInfo["prefs"] as? [String: Any] else { return }
+        UserDefaults.standard.set(p, forKey: "hx.watch.prefs")
+        pushConfig()
+    }
     /// La montre demande la configuration (première ouverture)
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) { replyHandler(config ?? [:]) }
     /// La montre passe par l'iPhone pour joindre le serveur (watch-live) : on relaie la requête telle quelle

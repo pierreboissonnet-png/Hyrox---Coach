@@ -80,13 +80,17 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     // MARK: Configuration (envoyée par l'app iPhone)
     private func store(_ c: [String: Any]) {
+        if let p = c["prefs"] as? [String: Any] { WatchPrefs.restore(p) }
         guard let e = c["endpoint"] as? String, let t = c["token"] as? String else { return }
         UserDefaults.standard.set(e, forKey: "endpoint"); UserDefaults.standard.set(t, forKey: "token")
         configured = true
     }
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         let ctx = session.receivedApplicationContext
-        Task { @MainActor in if !ctx.isEmpty { self.store(ctx) } else { self.askPhone() } }
+        Task { @MainActor in
+            if !ctx.isEmpty { self.store(ctx) } else { self.askPhone() }
+            if WatchPrefs.isSet { WatchPrefs.send() }   // l'iPhone garde une copie des réglages
+        }
     }
     /// Mouvements bien arrivés sur l'iPhone : le fichier de la montre peut être supprimé
     nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
@@ -456,5 +460,30 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             WKInterfaceDevice.current().play(.notification)
             tap(b, at: at * 1000)
         }
+    }
+}
+
+/// Réglages de la montre (Mouvements, Relais auto, Encouragements, Vibrer) recopiés sur l'iPhone :
+/// une mise à jour qui réinstalle l'app montre efface ses données, l'iPhone les lui rend alors au démarrage.
+enum WatchPrefs {
+    static let keys = [MotionRecorder.enabledKey, AutoRelay.key, "encOn", "encHaptic"]
+    private static let setKey = "hx.prefs.set"
+    static var isSet: Bool { UserDefaults.standard.bool(forKey: setKey) }
+    static func snapshot() -> [String: Bool] {
+        var r: [String: Bool] = [:]
+        for k in keys { if let v = UserDefaults.standard.object(forKey: k) as? Bool { r[k] = v } }
+        return r
+    }
+    /// Après un changement fait sur la montre
+    static func changed() { UserDefaults.standard.set(true, forKey: setKey); send() }
+    static func send() {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        WCSession.default.transferUserInfo(["prefs": snapshot()])
+    }
+    /// Réglages gardés par l'iPhone : appliqués seulement si la montre n'en a pas (app fraîchement installée)
+    static func restore(_ p: [String: Any]) {
+        guard !isSet, !p.isEmpty else { return }
+        for k in keys { if let v = p[k] as? Bool { UserDefaults.standard.set(v, forKey: k) } }
+        UserDefaults.standard.set(true, forKey: setKey)
     }
 }

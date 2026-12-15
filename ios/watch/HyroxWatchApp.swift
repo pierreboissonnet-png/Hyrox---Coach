@@ -90,13 +90,14 @@ struct SessionListView: View {
 
 /// Accord pour l'enregistrement des mouvements (détection automatique des exercices, à venir)
 struct MotionToggle: View {
-    @State private var on = MotionRecorder.enabled
-    @State private var auto = AutoRelay.enabled
+    // Lus directement dans les réglages : la vue suit aussi ceux rendus par l'iPhone après une réinstallation
+    @AppStorage(MotionRecorder.enabledKey) private var on = false
+    @AppStorage(AutoRelay.key) private var auto = false
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Toggle("Mouvements", isOn: $on).onChange(of: on) { _, v in MotionRecorder.enabled = v }
+            Toggle("Mouvements", isOn: $on).onChange(of: on) { _, _ in WatchPrefs.changed() }
             Text("Enregistre les gestes du poignet pendant les séances pointées, pour apprendre à reconnaître les exercices. Privé, comme le cardio.").font(.system(size: 10)).foregroundStyle(.secondary)
-            Toggle("Relais auto", isOn: $auto).onChange(of: auto) { _, v in AutoRelay.enabled = v }
+            Toggle("Relais auto", isOn: $auto).onChange(of: auto) { _, _ in WatchPrefs.changed() }
             Text("En duo, quand vous repartez après votre récupération, la montre pointe le relais toute seule. Le clic reste possible. Utile sans personne pour pointer.").font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
@@ -108,8 +109,8 @@ struct EncToggle: View {
     @AppStorage("encHaptic") private var haptic = true
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Toggle("Encouragements", isOn: $on)
-            if on { Toggle("Vibrer", isOn: $haptic) }
+            Toggle("Encouragements", isOn: $on).onChange(of: on) { _, _ in WatchPrefs.changed() }
+            if on { Toggle("Vibrer", isOn: $haptic).onChange(of: haptic) { _, _ in WatchPrefs.changed() } }
             Text("Les mots de vos spectateurs s'affichent 5 s, seulement en course ou pendant votre pause, jamais pendant l'effort.").font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
