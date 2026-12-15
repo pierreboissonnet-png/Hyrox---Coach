@@ -167,6 +167,7 @@ export const demoApi = {
     update(id, patch) { const r = D().journal.find(j => j.id === id); Object.assign(r, patch); commit(); return wait(r) },
     remove(id) { D().journal = D().journal.filter(j => j.id !== id); commit(); return wait(null) },
   },
+  strava: { async call(b) { if (b.op === 'status') return { connected: false, exports: [], app: null }; throw new Error('Strava n’est pas disponible en mode démo') } },
   health: {
     endpoint: () => location.origin + '/functions/v1/health-sync (démo : non disponible)',
     tokens: () => wait(D().health_tokens || []),

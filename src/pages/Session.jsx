@@ -133,7 +133,7 @@ function StravaExport({ s }) {
   }
   return <List><div className="row">
     <span className="ico" style={{ background: '#fc4c02' }}><Icon name="upload" size={18} stroke={2} /></span>
-    <span className="label"><span className="t">{done ? 'Sur Strava' : 'Exporter vers Strava'}</span><span className="s">{!x.connected ? 'Reliez d’abord votre compte (Réglages › Strava)' : done ? 'Hybrid Racing · tours et cardio' : 'En « Hybrid Racing », avec les tours et votre cardio'}</span></span>
+    <span className="label"><span className="t">{done ? 'Sur Strava' : 'Exporter vers Strava'}</span><span className="s">{!x.connected ? 'Reliez d’abord votre compte (Moi › Strava)' : done ? 'Hybrid Racing · tours et cardio' : 'En « Hybrid Racing », avec les tours et votre cardio'}</span></span>
     {!x.connected ? <a className="btn small glass" href="#/moi/strava">Relier</a> : done ? <a className="btn small glass" href={done} target="_blank" rel="noreferrer">Voir</a> : <button className="btn small" style={{ background: '#fc4c02' }} disabled={busy} onClick={send}>{busy ? 'Envoi…' : 'Exporter'}</button>}
   </div></List>
 }

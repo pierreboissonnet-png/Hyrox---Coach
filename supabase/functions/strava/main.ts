@@ -1,11 +1,15 @@
 // Fonction « strava » : liaison du compte Strava et export d'une séance en « Hybrid Racing ».
-// À déployer AVEC vérification JWT (appelée par l'app connectée). Index généré : node outils/build-strava.mjs
-// Secrets Supabase (Edge Functions › Secrets) : STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET
-// (application Strava créée sur strava.com/settings/api), facultatif STRAVA_SPORT_TYPE (défaut HybridRacing).
+// À déployer SANS vérification JWT (le retour de Strava peut arriver dans Safari/Chrome sans session) :
+// l'utilisateur est vérifié ici. Index généré : node outils/build-strava.mjs
+// Application Strava : celle que chaque utilisateur saisit dans l'app (table strava_apps, conseillé : pas de
+// limite d'athlètes), sinon l'application partagée des secrets STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET (facultatifs).
+// Facultatif : STRAVA_SPORT_TYPE (défaut HybridRacing).
 //
-// op « config »     : identifiant public de l'application Strava (pour la page d'autorisation)
-// op « connect »    : échange le code d'autorisation contre les jetons Strava (gardés côté serveur)
-// op « status »     : compte Strava relié ? + séances déjà exportées
+// op « status »     : application Strava disponible ? compte relié ? séances déjà exportées
+// op « setapp »     : enregistre l'application Strava de l'utilisateur (Client ID + secret, vérifiés auprès de Strava)
+// op « clearapp »   : retire cette application (et la liaison qui en dépend)
+// op « begin »      : prépare la page d'autorisation Strava (client_id + state)
+// op « connect »    : échange le code d'autorisation (avec state : fonctionne même sans session)
 // op « disconnect » : délie le compte
 // op « export »     : envoie la séance (tours, FC) sur Strava ; renvoie le lien de l'activité
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -15,57 +19,100 @@ import { normPlan } from '../../../src/lib/hyrox.js'
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const API = 'https://www.strava.com/api/v3'
-const CID = () => Deno.env.get('STRAVA_CLIENT_ID') || ''
-const SECRET = () => Deno.env.get('STRAVA_CLIENT_SECRET') || ''
+type App = { id: string, secret: string, own: boolean }
+const sharedApp = (): App | null => { const id = Deno.env.get('STRAVA_CLIENT_ID') || '', secret = Deno.env.get('STRAVA_CLIENT_SECRET') || ''; return id && secret ? { id, secret, own: false } : null }
 
-async function tokenRequest(params: Record<string, string>) {
-  const r = await fetch('https://www.strava.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CID(), client_secret: SECRET(), ...params }) })
+async function tokenRequest(app: App, params: Record<string, string>) {
+  const r = await fetch('https://www.strava.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: app.id, client_secret: app.secret, ...params }) })
   const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error('Strava : ' + (j.message || r.status))
+  if (!r.ok) { const e: any = new Error('Strava : ' + (j.message || r.status)); e.detail = j; throw e }
   return j
 }
+const limitMsg = (m: string) => /limit|exceed/i.test(m) ? 'Cette application Strava a déjà atteint son nombre d’athlètes : créez la vôtre (Strava › étape 1 ci-dessous), c’est gratuit.' : m
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   let body: any
   try { body = await req.json() } catch { return json({ error: 'JSON invalide' }, 400) }
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const op = body.op || 'status'
+  const ownApp = async (uid: string): Promise<App | null> => { const { data } = await db.from('strava_apps').select('client_id,client_secret').eq('user_id', uid).maybeSingle(); return data ? { id: data.client_id, secret: data.client_secret, own: true } : null }
+  const appById = async (uid: string, cid: string | null): Promise<App | null> => { const o = await ownApp(uid), sh = sharedApp(); if (!cid) return o || sh; return o && o.id === cid ? o : sh && sh.id === cid ? sh : null }
+
+  async function linkAccount(uid: string, app: App, code: string, scope: string) {
+    const t = await tokenRequest(app, { code, grant_type: 'authorization_code' })
+    if (scope && !String(scope).includes('activity:write')) throw new Error('Sur Strava, laissez cochée l’autorisation d’envoyer des activités')
+    const a = t.athlete || {}, nm = [a.firstname, a.lastname].filter(Boolean).join(' ') || null
+    await db.from('strava_links').upsert({ user_id: uid, client_id: app.id, athlete_id: a.id || null, athlete_name: nm, access_token: t.access_token, refresh_token: t.refresh_token, expires_at: new Date(t.expires_at * 1000).toISOString(), updated_at: new Date().toISOString() })
+    return nm
+  }
+
+  // Retour de Strava avec state : peut arriver dans un navigateur sans session Hyrox Coach
+  if (op === 'connect' && body.state) {
+    const { data: p } = await db.from('strava_pending').select('*').eq('state', String(body.state)).maybeSingle()
+    if (!p || Date.parse(p.created_at) < Date.now() - 30 * 60e3) return json({ error: 'Lien de liaison expiré : recommencez depuis l’app (Moi › Strava)' }, 400)
+    await db.from('strava_pending').delete().eq('state', p.state)
+    const app = await appById(p.user_id, p.client_id)
+    if (!app) return json({ error: 'Application Strava introuvable : recommencez depuis l’app' }, 400)
+    try { return json({ ok: true, athlete_name: await linkAccount(p.user_id, app, String(body.code || ''), body.scope) }) }
+    catch (e) { return json({ error: limitMsg((e as Error).message) }, 400) }
+  }
+
   const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
   const { data: u } = await db.auth.getUser(jwt)
   const user = u && u.user
   if (!user) return json({ error: 'Connexion requise' }, 401)
-  if (!CID() || !SECRET()) return json({ error: "Strava n'est pas encore configuré (secrets STRAVA_CLIENT_ID et STRAVA_CLIENT_SECRET)", setup: true }, 503)
-  const op = body.op || 'status'
 
-  if (op === 'config') return json({ client_id: CID() })
-
-  if (op === 'connect') {
-    const code = String(body.code || '')
-    if (!code) return json({ error: 'Code manquant' }, 400)
-    try {
-      const t = await tokenRequest({ code, grant_type: 'authorization_code' })
-      if (body.scope && !String(body.scope).includes('activity:write')) return json({ error: 'Sur Strava, laissez cochée l’autorisation d’envoyer des activités' }, 400)
-      const a = t.athlete || {}
-      await db.from('strava_links').upsert({ user_id: user.id, athlete_id: a.id || null, athlete_name: [a.firstname, a.lastname].filter(Boolean).join(' ') || null, access_token: t.access_token, refresh_token: t.refresh_token, expires_at: new Date(t.expires_at * 1000).toISOString(), updated_at: new Date().toISOString() })
-      return json({ ok: true, athlete_name: [a.firstname, a.lastname].filter(Boolean).join(' ') })
-    } catch (e) { return json({ error: (e as Error).message }, 400) }
+  if (op === 'setapp') {
+    const id = String(body.client_id || '').trim(), secret = String(body.client_secret || '').trim().toLowerCase()
+    if (!/^\d{3,12}$/.test(id)) return json({ error: 'Client ID : uniquement des chiffres (ex. 123456)' }, 400)
+    if (!/^[0-9a-f]{40}$/.test(secret)) return json({ error: 'Client Secret : 40 caractères (chiffres et lettres a à f). Touchez « Afficher » sur Strava avant de copier.' }, 400)
+    // Vérification auprès de Strava avec un faux code : Strava dit alors si c'est l'application ou le code qui est refusé
+    try { await tokenRequest({ id, secret, own: true }, { code: 'verification', grant_type: 'authorization_code' }) }
+    catch (e) { if (/Application/i.test(JSON.stringify((e as any).detail || {}))) return json({ error: 'Strava ne reconnaît pas ce Client ID et ce secret : vérifiez-les' }, 400) }
+    await db.from('strava_apps').upsert({ user_id: user.id, client_id: id, client_secret: secret, updated_at: new Date().toISOString() })
+    return json({ ok: true })
   }
 
-  const { data: link } = await db.from('strava_links').select('*').eq('user_id', user.id).maybeSingle()
+  const { data: lk } = await db.from('strava_links').select('*').eq('user_id', user.id).maybeSingle()
+  const own = await ownApp(user.id), shared = sharedApp()
+
+  if (op === 'clearapp') {
+    if (lk && own && (lk.client_id === own.id || !lk.client_id)) { try { await fetch('https://www.strava.com/oauth/deauthorize', { method: 'POST', headers: { Authorization: 'Bearer ' + lk.access_token } }) } catch (_) { /* */ } await db.from('strava_links').delete().eq('user_id', user.id) }
+    await db.from('strava_apps').delete().eq('user_id', user.id)
+    return json({ ok: true })
+  }
+
+  if (op === 'begin' || op === 'config') {
+    const app = own || shared
+    if (!app) return json({ error: 'Saisissez d’abord votre application Strava (étape 1)', setup: true }, 400)
+    const state = crypto.randomUUID().replace(/-/g, '')
+    await db.from('strava_pending').delete().lt('created_at', new Date(Date.now() - 3600e3).toISOString())
+    await db.from('strava_pending').insert({ state, user_id: user.id, client_id: app.id })
+    return json({ client_id: app.id, state })
+  }
+
+  if (op === 'connect') {   // ancien parcours (sans state), session requise
+    const app = own || shared
+    if (!app) return json({ error: 'Application Strava manquante', setup: true }, 400)
+    try { return json({ ok: true, athlete_name: await linkAccount(user.id, app, String(body.code || ''), body.scope) }) }
+    catch (e) { return json({ error: limitMsg((e as Error).message) }, 400) }
+  }
 
   if (op === 'status') {
     const { data: ex } = await db.from('strava_exports').select('session_id,activity_id,created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(200)
-    return json({ connected: !!link, athlete_name: link ? link.athlete_name : null, exports: ex || [] })
+    return json({ connected: !!lk, athlete_name: lk ? lk.athlete_name : null, exports: ex || [], app: own ? 'own' : shared ? 'shared' : null, own_client_id: own ? own.id : null, linked_app: lk ? (own && lk.client_id === own.id ? 'own' : 'shared') : null })
   }
 
   if (op === 'disconnect') {
-    if (link) { try { await fetch('https://www.strava.com/oauth/deauthorize', { method: 'POST', headers: { Authorization: 'Bearer ' + link.access_token } }) } catch (_) { /* déjà délié */ } }
+    if (lk) { try { await fetch('https://www.strava.com/oauth/deauthorize', { method: 'POST', headers: { Authorization: 'Bearer ' + lk.access_token } }) } catch (_) { /* déjà délié */ } }
     await db.from('strava_links').delete().eq('user_id', user.id)
     return json({ ok: true })
   }
 
   if (op === 'export') {
-    if (!link) return json({ error: "Reliez d'abord votre compte Strava (Réglages › Strava)", connect: true }, 400)
+    const link = lk
+    if (!link) return json({ error: "Reliez d'abord votre compte Strava (Moi › Strava)", connect: true }, 400)
     const sid = String(body.session_id || '')
     const { data: s } = await db.from('sessions').select('id,name,kind,team_id,athletes,names,plan,data').eq('id', sid).maybeSingle()
     if (!s) return json({ error: 'Séance introuvable' }, 404)
@@ -78,7 +125,9 @@ Deno.serve(async req => {
     let access = link.access_token
     if (Date.parse(link.expires_at) < Date.now() + 120e3) {
       try {
-        const t = await tokenRequest({ grant_type: 'refresh_token', refresh_token: link.refresh_token })
+        const app = await appById(user.id, link.client_id || null)
+        if (!app) throw new Error('app')
+        const t = await tokenRequest(app, { grant_type: 'refresh_token', refresh_token: link.refresh_token })
         access = t.access_token
         await db.from('strava_links').update({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: new Date(t.expires_at * 1000).toISOString(), updated_at: new Date().toISOString() }).eq('user_id', user.id)
       } catch (e) { return json({ error: 'Liaison Strava expirée : reliez à nouveau votre compte', connect: true }, 400) }

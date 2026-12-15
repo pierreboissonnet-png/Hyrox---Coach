@@ -45,6 +45,13 @@ export function Me() {
         <Row icon="pill" color="#ff9f0a" title="Compléments" sub="Ce qui est prouvé, doses, précautions" href="#/moi/complements" />
       </List>
     </Sec>
+    <Sec title="Montres et applications">
+      <List>
+        <Row icon="upload" color="#fc4c02" title="Strava" sub="Se connecter, puis exporter ses séances en « Hybrid Racing »" href="#/moi/strava" />
+        <Row icon="timer" color="#30d158" title="Montre Garmin" sub="Relier l’app Hyrox de la montre (code à 6 chiffres)" href="#/moi/garmin" />
+        <Row icon="heart" color="#ff375f" title={isAndroid() ? 'Synchronisation Health Connect' : 'Synchronisation Santé'} sub="Sommeil et cardio envoyés automatiquement" href="#/moi/sync" />
+      </List>
+    </Sec>
     <Sec title="Compte">
       <List>
         <Row icon="user" color="#8e8e93" title="Profil et zones cardio" href="#/moi/profil" />
@@ -628,12 +635,54 @@ function WatchLine() {
     <b>Apple Watch</b> · {!x.installed ? 'installez « Hyrox Coach » depuis l’app Watch de l’iPhone (section Disponibles).' : x.configured ? 'prête : ouvrez Hyrox sur la montre, choisissez la séance, puis pointez les relais et suivez votre FC.' : 'activez d’abord la synchro Santé ci-dessus : la montre reçoit alors votre accès.'}
   </div>
 }
-/** Strava : liaison du compte (une fois) ; l'export se fait depuis chaque séance terminée */
-export function StravaPage() {
+/** Strava : application Strava (la sienne, ou celle partagée), liaison du compte, puis export depuis chaque séance terminée */
+const STRAVA_HOST = () => isNative() || !location.host ? 'hyrox-coach-nine.vercel.app' : location.host
+const isPhone = () => /iPhone|iPad|Android/i.test(navigator.userAgent || '')
+function CopyLine({ label, value }) {
   const toast = useToast()
+  const copy = () => { try { navigator.clipboard.writeText(value).then(() => toast('Copié : ' + value), () => toast(value)) } catch { toast(value) } }
+  return <div className="row" onClick={copy} style={{ cursor: 'pointer' }}><span className="label"><span className="s">{label}</span><span className="t" style={{ wordBreak: 'break-all' }}>{value}</span></span><span className="btn small glass">Copier</span></div>
+}
+function StravaAppForm({ profile, onSaved, defaultOpen }) {
+  const toast = useToast()
+  const [id, setId] = useState(''), [secret, setSecret] = useState(''), [busy, setBusy] = useState(false)
+  async function save() {
+    setBusy(true)
+    try { await api.strava.call({ op: 'setapp', client_id: id, client_secret: secret }); toast('Application Strava enregistrée'); onSaved() }
+    catch (e) { toast(e.message) } finally { setBusy(false) }
+  }
+  const step = (n, t, children) => <div style={{ marginTop: 14 }}><b>{n}. {t}</b><div className="small" style={{ marginTop: 4 }}>{children}</div></div>
+  const nm = 'Hyrox Coach ' + ((profile && profile.display_name) || '').split(' ')[0]
+  return <details className="glass card" open={defaultOpen}>
+    <summary style={{ cursor: 'pointer' }}><b>Étape 1 · Créer votre accès Strava</b> <span className="small muted">(5 min, une seule fois)</span></summary>
+    <p className="small muted">Strava demande à chaque application de déclarer un « accès API ». Vous créez le vôtre, gratuitement, depuis votre téléphone : il n’est utilisé que pour vos séances.</p>
+    {step(1, 'Ouvrir la page Strava', <>Touchez le bouton ci-dessous : la page s’ouvre dans Safari (ou Chrome). Connectez-vous avec vos identifiants Strava habituels.<br /><span className="muted">Si la page reste vide ou renvoie vers l’app Strava : Safari › <b>aA</b> › <b>Demander le site pour ordinateur</b> (Chrome : <b>⋮</b> › <b>Version pour ordinateur</b>), puis rechargez.</span>
+      <a className="btn block glass" style={{ marginTop: 8 }} href="https://www.strava.com/settings/api" target="_blank" rel="noopener">Ouvrir strava.com/settings/api</a></>)}
+    {step(2, 'Remplir le formulaire « My API Application »', <>Touchez une ligne pour la copier, puis collez-la dans le champ Strava correspondant :
+      <List>
+        <CopyLine label="Application Name" value={nm.trim()} />
+        <div className="row"><span className="label"><span className="s">Category</span><span className="t">Training</span></span></div>
+        <div className="row"><span className="label"><span className="s">Club</span><span className="t">laisser vide</span></span></div>
+        <CopyLine label="Website" value={'https://' + STRAVA_HOST()} />
+        <CopyLine label="Application Description" value="Export de mes séances Hyrox (tours et cardio)" />
+        <CopyLine label="Authorization Callback Domain (sans https://)" value={STRAVA_HOST()} />
+      </List>
+      Cochez l’accord « API Agreement », puis <b>Create</b>.</>)}
+    {step(3, 'Ajouter une icône', <>Strava demande ensuite une image : choisissez n’importe quelle photo, puis <b>Save</b>.</>)}
+    {step(4, 'Copier vos deux codes ici', <>Sur la page « My API Application » : <b>Client ID</b> (un nombre) et <b>Client Secret</b> (touchez <b>show</b> pour l’afficher, 40 caractères). Revenez dans Hyrox Coach et collez-les :</>)}
+    <List>
+      <Field label="Client ID"><input inputMode="numeric" autoComplete="off" value={id} onChange={e => setId(e.target.value.replace(/\s/g, ''))} placeholder="123456" /></Field>
+      <Field label="Client Secret"><input autoComplete="off" autoCapitalize="none" spellCheck={false} value={secret} onChange={e => setSecret(e.target.value.replace(/\s/g, ''))} placeholder="40 caractères" /></Field>
+    </List>
+    <button className="btn block" style={{ marginTop: 10, background: '#fc4c02' }} disabled={busy || !id || !secret} onClick={save}>{busy ? 'Vérification auprès de Strava…' : 'Enregistrer'}</button>
+    <p className="tiny muted" style={{ marginBottom: 0 }}>Le secret est gardé côté serveur : il n’est plus jamais affiché, ni à vous ni à vos partenaires.</p>
+  </details>
+}
+export function StravaPage() {
+  const { profile } = useApp(), toast = useToast()
   const st = useLoad(() => api.strava.call({ op: 'status' }), [])
   const [busy, setBusy] = useState(false)
-  // Retour de la page d'autorisation Strava (code gardé par App.jsx)
+  // Ancien retour sans « state » (code gardé par main.jsx)
   useEffect(() => {
     let p = null; try { p = JSON.parse(sessionStorage.getItem('hx-strava-code') || 'null') } catch {}
     if (!p) return
@@ -642,26 +691,43 @@ export function StravaPage() {
     setBusy(true)
     api.strava.call({ op: 'connect', code: p.code, scope: p.scope }).then(r => { toast('Strava relié' + (r.athlete_name ? ' : ' + r.athlete_name : '')); st.reload() }).catch(e => toast(e.message)).finally(() => setBusy(false))
   }, [])
+  // Retour dans l'app après la liaison faite dans le navigateur
+  useEffect(() => { const f = () => document.visibilityState === 'visible' && st.reload(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [])
   async function connect() {
     setBusy(true)
     try {
-      const { client_id } = await api.strava.call({ op: 'config' })
-      const url = 'https://www.strava.com/oauth/authorize?client_id=' + encodeURIComponent(client_id) + '&response_type=code&approval_prompt=auto&scope=read,activity:write&redirect_uri=' + encodeURIComponent(location.origin + '/?strava=1')
+      const { client_id, state } = await api.strava.call({ op: 'begin' })
+      const redirect = 'https://' + STRAVA_HOST() + '/?strava=1'
+      const url = 'https://www.strava.com/oauth/' + (isPhone() ? 'mobile/' : '') + 'authorize?client_id=' + encodeURIComponent(client_id) + '&response_type=code&approval_prompt=auto&scope=read,activity:write&state=' + state + '&redirect_uri=' + encodeURIComponent(redirect)
       if (isNative()) window.open(url, '_system'); else location.href = url
     } catch (e) { toast(e.message) } finally { setBusy(false) }
   }
   async function disconnect() { setBusy(true); try { await api.strava.call({ op: 'disconnect' }); st.reload(); toast('Strava délié') } catch (e) { toast(e.message) } finally { setBusy(false) } }
+  async function clearApp() { if (!confirm('Retirer votre application Strava ? La liaison qui l’utilise sera aussi retirée.')) return; setBusy(true); try { await api.strava.call({ op: 'clearapp' }); st.reload(); toast('Application Strava retirée') } catch (e) { toast(e.message) } finally { setBusy(false) } }
   const x = st.data
-  return <Page back="#/moi/reglages" title="Strava" subtitle="Vos séances envoyées sur Strava en « Hybrid Racing », avec les tours et le cardio.">
+  return <Page back="#/moi" title="Strava" subtitle="Vos séances envoyées sur Strava en « Hybrid Racing », avec un tour par segment et votre cardio.">
     {st.error ? <div className="glass card small">{st.error.message}</div> : !x ? <p className="muted">Chargement…</p> : x.connected ? <>
       <div className="glass card" style={{ borderLeft: '4px solid #fc4c02' }}><b>✓ Strava relié</b>{x.athlete_name ? <span className="muted"> · {x.athlete_name}</span> : null}
-        <p className="small muted" style={{ margin: '6px 0 0' }}>Dans une séance terminée : onglet <b>Analyse</b> › <b>Exporter vers Strava</b>. L’activité arrive en « Hybrid Racing », avec un tour par segment (courses, Rox, ateliers), votre fréquence cardiaque et le détail des temps. {x.exports.length ? x.exports.length + ' séance(s) déjà exportée(s).' : ''}</p></div>
-      <List><Row title="Délier Strava" sub="Les activités déjà envoyées restent sur Strava" onClick={disconnect} /></List>
-    </> : <div className="glass card">
-      <p className="small" style={{ marginTop: 0 }}>Reliez votre compte Strava une fois : vous pourrez ensuite envoyer chaque séance (course, simulation, entraînement) avec ses tours et votre cardio.</p>
-      <button className="btn block" disabled={busy} style={{ background: '#fc4c02' }} onClick={connect}>{busy ? 'Un instant…' : 'Relier Strava'}</button>
-      {isNative() && <p className="tiny muted" style={{ marginBottom: 0 }}>La page Strava s’ouvre dans le navigateur : connectez-vous ensuite à Hyrox Coach dans ce navigateur si besoin, la liaison vaut aussi pour l’app.</p>}
-    </div>}
+        <p className="small muted" style={{ margin: '6px 0 0' }}>Pour envoyer une séance : ouvrez-la une fois terminée › onglet <b>Analyse</b> › <b>Exporter vers Strava</b>. Elle arrive en « Hybrid Racing », avec un tour par segment (courses, Rox, ateliers), votre fréquence cardiaque et le détail des temps. {x.exports.length ? x.exports.length + ' séance(s) déjà exportée(s).' : ''}</p></div>
+      <List>
+        <Row title="Délier Strava" sub="Les activités déjà envoyées restent sur Strava" onClick={disconnect} />
+        {x.app === 'own' && <Row title="Retirer mon application Strava" sub={'Client ID ' + x.own_client_id} onClick={clearApp} />}
+      </List>
+      <p className="foot">Si votre montre (Garmin, Apple Watch via une autre app) envoie déjà ses activités sur Strava, la séance apparaîtra en double : supprimez l’une des deux sur Strava.</p>
+    </> : <>
+      {x.app ? <div className="glass card" style={{ borderLeft: '4px solid #fc4c02' }}>
+        <b>{x.app === 'own' ? 'Étape 2 · Relier votre compte' : 'Relier votre compte Strava'}</b>
+        {x.app === 'own' && <span className="small muted"> · application {x.own_client_id} ✓</span>}
+        <p className="small" style={{ margin: '6px 0 10px' }}>Touchez le bouton : {isPhone() ? 'l’app Strava (ou la page Strava) s’ouvre' : 'la page Strava s’ouvre'}. Touchez <b>Autoriser</b> en laissant cochée « Upload your activities ». Une page « Strava relié » s’affiche : revenez alors dans Hyrox Coach.</p>
+        <button className="btn block" disabled={busy} style={{ background: '#fc4c02' }} onClick={connect}>{busy ? 'Un instant…' : 'Relier Strava'}</button>
+        {x.app === 'own' && <button className="btn block glass small" style={{ marginTop: 8 }} disabled={busy} onClick={clearApp}>Changer d’application Strava</button>}
+      </div> : null}
+      {x.app !== 'own' && <div style={{ marginTop: 12 }}>
+        {x.app === 'shared' && <p className="small muted">L’application Strava commune est limitée en nombre d’athlètes. Si la liaison est refusée, créez la vôtre :</p>}
+        <StravaAppForm profile={profile} onSaved={st.reload} defaultOpen={!x.app} />
+        {!x.app && <p className="small muted" style={{ marginTop: 10 }}>Étape 2 : une fois les codes enregistrés, le bouton <b>Relier Strava</b> apparaît ici.</p>}
+      </div>}
+    </>}
   </Page>
 }
 /** Montre Garmin : saisie du code affiché par l'app Hyrox de la montre */

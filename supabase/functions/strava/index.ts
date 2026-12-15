@@ -1,6 +1,6 @@
 // @ts-nocheck
 // FICHIER GÉNÉRÉ par outils/build-strava.mjs à partir de main.ts et de src/lib : ne pas modifier à la main.
-// À coller dans Supabase › Edge Functions › strava (Verify JWT ACTIVÉ).
+// À coller dans Supabase › Edge Functions › strava (Verify JWT DÉSACTIVÉ : l’utilisateur est vérifié dans la fonction).
 
 // supabase/functions/strava/main.ts
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -280,14 +280,21 @@ function stravaText(s, plan, partner) {
 var cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 var json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 var API = "https://www.strava.com/api/v3";
-var CID = () => Deno.env.get("STRAVA_CLIENT_ID") || "";
-var SECRET = () => Deno.env.get("STRAVA_CLIENT_SECRET") || "";
-async function tokenRequest(params) {
-  const r = await fetch("https://www.strava.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: CID(), client_secret: SECRET(), ...params }) });
+var sharedApp = () => {
+  const id = Deno.env.get("STRAVA_CLIENT_ID") || "", secret = Deno.env.get("STRAVA_CLIENT_SECRET") || "";
+  return id && secret ? { id, secret, own: false } : null;
+};
+async function tokenRequest(app, params) {
+  const r = await fetch("https://www.strava.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: app.id, client_secret: app.secret, ...params }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error("Strava : " + (j.message || r.status));
+  if (!r.ok) {
+    const e = new Error("Strava : " + (j.message || r.status));
+    e.detail = j;
+    throw e;
+  }
   return j;
 }
+var limitMsg = (m) => /limit|exceed/i.test(m) ? "Cette application Strava a d\xE9j\xE0 atteint son nombre d\u2019athl\xE8tes : cr\xE9ez la v\xF4tre (Strava \u203A \xE9tape 1 ci-dessous), c\u2019est gratuit." : m;
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   let body;
@@ -297,35 +304,89 @@ Deno.serve(async (req) => {
     return json({ error: "JSON invalide" }, 400);
   }
   const db = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+  const op = body.op || "status";
+  const ownApp = async (uid) => {
+    const { data } = await db.from("strava_apps").select("client_id,client_secret").eq("user_id", uid).maybeSingle();
+    return data ? { id: data.client_id, secret: data.client_secret, own: true } : null;
+  };
+  const appById = async (uid, cid) => {
+    const o = await ownApp(uid), sh = sharedApp();
+    if (!cid) return o || sh;
+    return o && o.id === cid ? o : sh && sh.id === cid ? sh : null;
+  };
+  async function linkAccount(uid, app, code, scope) {
+    const t = await tokenRequest(app, { code, grant_type: "authorization_code" });
+    if (scope && !String(scope).includes("activity:write")) throw new Error("Sur Strava, laissez coch\xE9e l\u2019autorisation d\u2019envoyer des activit\xE9s");
+    const a = t.athlete || {}, nm = [a.firstname, a.lastname].filter(Boolean).join(" ") || null;
+    await db.from("strava_links").upsert({ user_id: uid, client_id: app.id, athlete_id: a.id || null, athlete_name: nm, access_token: t.access_token, refresh_token: t.refresh_token, expires_at: new Date(t.expires_at * 1e3).toISOString(), updated_at: (/* @__PURE__ */ new Date()).toISOString() });
+    return nm;
+  }
+  if (op === "connect" && body.state) {
+    const { data: p } = await db.from("strava_pending").select("*").eq("state", String(body.state)).maybeSingle();
+    if (!p || Date.parse(p.created_at) < Date.now() - 30 * 6e4) return json({ error: "Lien de liaison expir\xE9 : recommencez depuis l\u2019app (Moi \u203A Strava)" }, 400);
+    await db.from("strava_pending").delete().eq("state", p.state);
+    const app = await appById(p.user_id, p.client_id);
+    if (!app) return json({ error: "Application Strava introuvable : recommencez depuis l\u2019app" }, 400);
+    try {
+      return json({ ok: true, athlete_name: await linkAccount(p.user_id, app, String(body.code || ""), body.scope) });
+    } catch (e) {
+      return json({ error: limitMsg(e.message) }, 400);
+    }
+  }
   const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u } = await db.auth.getUser(jwt);
   const user = u && u.user;
   if (!user) return json({ error: "Connexion requise" }, 401);
-  if (!CID() || !SECRET()) return json({ error: "Strava n'est pas encore configur\xE9 (secrets STRAVA_CLIENT_ID et STRAVA_CLIENT_SECRET)", setup: true }, 503);
-  const op = body.op || "status";
-  if (op === "config") return json({ client_id: CID() });
-  if (op === "connect") {
-    const code = String(body.code || "");
-    if (!code) return json({ error: "Code manquant" }, 400);
+  if (op === "setapp") {
+    const id = String(body.client_id || "").trim(), secret = String(body.client_secret || "").trim().toLowerCase();
+    if (!/^\d{3,12}$/.test(id)) return json({ error: "Client ID : uniquement des chiffres (ex. 123456)" }, 400);
+    if (!/^[0-9a-f]{40}$/.test(secret)) return json({ error: "Client Secret : 40 caract\xE8res (chiffres et lettres a \xE0 f). Touchez \xAB Afficher \xBB sur Strava avant de copier." }, 400);
     try {
-      const t = await tokenRequest({ code, grant_type: "authorization_code" });
-      if (body.scope && !String(body.scope).includes("activity:write")) return json({ error: "Sur Strava, laissez coch\xE9e l\u2019autorisation d\u2019envoyer des activit\xE9s" }, 400);
-      const a = t.athlete || {};
-      await db.from("strava_links").upsert({ user_id: user.id, athlete_id: a.id || null, athlete_name: [a.firstname, a.lastname].filter(Boolean).join(" ") || null, access_token: t.access_token, refresh_token: t.refresh_token, expires_at: new Date(t.expires_at * 1e3).toISOString(), updated_at: (/* @__PURE__ */ new Date()).toISOString() });
-      return json({ ok: true, athlete_name: [a.firstname, a.lastname].filter(Boolean).join(" ") });
+      await tokenRequest({ id, secret, own: true }, { code: "verification", grant_type: "authorization_code" });
     } catch (e) {
-      return json({ error: e.message }, 400);
+      if (/Application/i.test(JSON.stringify(e.detail || {}))) return json({ error: "Strava ne reconna\xEEt pas ce Client ID et ce secret : v\xE9rifiez-les" }, 400);
+    }
+    await db.from("strava_apps").upsert({ user_id: user.id, client_id: id, client_secret: secret, updated_at: (/* @__PURE__ */ new Date()).toISOString() });
+    return json({ ok: true });
+  }
+  const { data: lk } = await db.from("strava_links").select("*").eq("user_id", user.id).maybeSingle();
+  const own = await ownApp(user.id), shared = sharedApp();
+  if (op === "clearapp") {
+    if (lk && own && (lk.client_id === own.id || !lk.client_id)) {
+      try {
+        await fetch("https://www.strava.com/oauth/deauthorize", { method: "POST", headers: { Authorization: "Bearer " + lk.access_token } });
+      } catch (_) {
+      }
+      await db.from("strava_links").delete().eq("user_id", user.id);
+    }
+    await db.from("strava_apps").delete().eq("user_id", user.id);
+    return json({ ok: true });
+  }
+  if (op === "begin" || op === "config") {
+    const app = own || shared;
+    if (!app) return json({ error: "Saisissez d\u2019abord votre application Strava (\xE9tape 1)", setup: true }, 400);
+    const state = crypto.randomUUID().replace(/-/g, "");
+    await db.from("strava_pending").delete().lt("created_at", new Date(Date.now() - 36e5).toISOString());
+    await db.from("strava_pending").insert({ state, user_id: user.id, client_id: app.id });
+    return json({ client_id: app.id, state });
+  }
+  if (op === "connect") {
+    const app = own || shared;
+    if (!app) return json({ error: "Application Strava manquante", setup: true }, 400);
+    try {
+      return json({ ok: true, athlete_name: await linkAccount(user.id, app, String(body.code || ""), body.scope) });
+    } catch (e) {
+      return json({ error: limitMsg(e.message) }, 400);
     }
   }
-  const { data: link } = await db.from("strava_links").select("*").eq("user_id", user.id).maybeSingle();
   if (op === "status") {
     const { data: ex } = await db.from("strava_exports").select("session_id,activity_id,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200);
-    return json({ connected: !!link, athlete_name: link ? link.athlete_name : null, exports: ex || [] });
+    return json({ connected: !!lk, athlete_name: lk ? lk.athlete_name : null, exports: ex || [], app: own ? "own" : shared ? "shared" : null, own_client_id: own ? own.id : null, linked_app: lk ? own && lk.client_id === own.id ? "own" : "shared" : null });
   }
   if (op === "disconnect") {
-    if (link) {
+    if (lk) {
       try {
-        await fetch("https://www.strava.com/oauth/deauthorize", { method: "POST", headers: { Authorization: "Bearer " + link.access_token } });
+        await fetch("https://www.strava.com/oauth/deauthorize", { method: "POST", headers: { Authorization: "Bearer " + lk.access_token } });
       } catch (_) {
       }
     }
@@ -333,7 +394,8 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
   if (op === "export") {
-    if (!link) return json({ error: "Reliez d'abord votre compte Strava (R\xE9glages \u203A Strava)", connect: true }, 400);
+    const link = lk;
+    if (!link) return json({ error: "Reliez d'abord votre compte Strava (Moi \u203A Strava)", connect: true }, 400);
     const sid = String(body.session_id || "");
     const { data: s } = await db.from("sessions").select("id,name,kind,team_id,athletes,names,plan,data").eq("id", sid).maybeSingle();
     if (!s) return json({ error: "S\xE9ance introuvable" }, 404);
@@ -344,7 +406,9 @@ Deno.serve(async (req) => {
     let access = link.access_token;
     if (Date.parse(link.expires_at) < Date.now() + 12e4) {
       try {
-        const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: link.refresh_token });
+        const app = await appById(user.id, link.client_id || null);
+        if (!app) throw new Error("app");
+        const t = await tokenRequest(app, { grant_type: "refresh_token", refresh_token: link.refresh_token });
         access = t.access_token;
         await db.from("strava_links").update({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: new Date(t.expires_at * 1e3).toISOString(), updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("user_id", user.id);
       } catch (e) {
