@@ -133,7 +133,8 @@ function Direct({ st, d, plan, hasPlan, est, now, custom }) {
     <div className="sp-card">
       <div className="sp-row">
         <div><div className="sp-k">{s.done ? 'TEMPS FINAL' : 'TEMPS DE COURSE'}</div><div className="sp-big">{started ? fmt(total != null ? total : (v && v.end ? (v.end - d.startedAt) / 1000 : 0)) : '0:00'}</div></div>
-        {hasPlan && v && v.gap != null && !s.done && <div style={{ textAlign: 'right' }}><div className="sp-k">VS PLAN</div><div className={'sp-gap ' + (v.gap > 0 ? 'o' : 'g')}>{fd(v.gap)}</div><div className="sp-mut sp-s11">au dernier pointage</div></div>}
+        {hasPlan && v && v.gap != null && !s.done && (() => { const g = v.gap + Math.max(0, v.seg0 && v.segT ? (now - v.seg0) / 1000 - v.segT : 0)   // en direct : le dépassement de l'objectif du segment s'ajoute
+          return <div style={{ textAlign: 'right' }}><div className="sp-k">VS PLAN</div><div className={'sp-gap ' + (g > 0.5 ? 'o' : 'g')}>{fd(g)}</div><div className="sp-mut sp-s11">en direct</div></div> })()}
         {hasPlan && s.done && est && <div style={{ textAlign: 'right' }}><div className="sp-k">VS PLAN</div><div className={'sp-gap ' + (est.total > est.planTotal ? 'o' : 'g')}>{fd(est.total - est.planTotal)}</div></div>}
       </div>
       {!custom && <><div className="sp-segs">{SEGS.map((g, k) => {

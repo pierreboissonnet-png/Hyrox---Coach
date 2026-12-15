@@ -217,7 +217,7 @@ struct LiveScreen: View {
         let shownTotal: Double? = v.t0 == nil ? nil : (v.done == true ? (v.end ?? 0) / 1000 - (v.t0 ?? 0) / 1000 : total)
         hrLine(total: shownTotal)
         let two = !small && v.btn.count >= 2
-        if !small, m.encBanner == nil, let p = v.pass, p > 0 { planLine(p, gap: v.gap) }
+        if m.encBanner == nil, v.t0 != nil, v.done != true, (v.segT ?? 0) > 0 || v.gap != nil { planLine(v, now: now) }
         if !two, !small, m.encBanner == nil, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
         Spacer(minLength: 0)
         // Deux boutons (ex. « Départ Laurent » / « Départ Pierre ») : côte à côte, le principal plus large
@@ -259,12 +259,27 @@ struct LiveScreen: View {
         .transition(.opacity)
     }
     /// Plan de passage : « Prévu 11:19 » (fin du segment) et l'écart au dernier pointage
-    func planLine(_ p: Double, gap: Double?) -> some View {
-        HStack(spacing: 6) {
-            Text("Prévu " + mmss(p)).foregroundStyle(.secondary)
-            if let g = gap, abs(g) >= 1 { Text((g > 0 ? "+" : "−") + mmss(abs(g))).fontWeight(.semibold).foregroundStyle(g > 0 ? Color.orange : Color.green) }
+    /// Écarts EN DIRECT : « Plan » = avance/retard sur le temps total prévu ; « Exo » = segment en cours (tour, Rox, atelier)
+    /// par rapport à son objectif (−0:12 = encore 12 s dans l'objectif, +0:05 = 5 s au-delà). On peut être en retard
+    /// sur l'exercice et en avance sur le plan, ou l'inverse. Le temps total prévu à la fin du segment suit en gris.
+    func planLine(_ v: WView, now: Double) -> some View {
+        let e: Double? = v.seg0.map { now - $0 / 1000 }
+        let target: Double = v.segT ?? 0
+        var exo: Double? = nil
+        if let e, target > 0 { exo = e - target }
+        let over: Double = max(0, exo ?? 0)
+        var plan: Double? = nil
+        if let g = v.gap { plan = g + over } else if exo != nil { plan = over }
+        return HStack(spacing: 6) {
+            if let plan { Text("Plan " + signed(plan)).foregroundStyle(plan > 0.5 ? Color.orange : Color.green) }
+            if let exo { Text("Exo " + signed(exo)).foregroundStyle(exo > 0 ? Color.orange : Color.green) }
+            if !small, let p = v.pass, p > 0 { Text(mmss(p)).foregroundStyle(.secondary) }
         }
-        .font(.system(size: 12 * ks).monospacedDigit()).lineLimit(1)
+        .font(.system(size: 12 * ks, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+    }
+    func signed(_ x: Double) -> String {
+        let sign = x > 0.5 ? "+" : (x < -0.5 ? "−" : "±")
+        return sign + mmss(abs(x))
     }
     func hrLine(total: Double?) -> some View {
         HStack(spacing: 6) {
