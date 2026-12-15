@@ -49,6 +49,9 @@ export default function Home() {
   const nut = targets(profile, dayId), dayLabel = 'journée ' + (DAY_TYPES.find(x => x.id === dayId) || {}).label.toLowerCase()
   const [train, setTrain] = useState(false), [quick, setQuick] = useState(false)
   const plannedToday = sessions.filter(s => isPlanned(s) && s.session_date === todayISO() && !isKeeperOnly(s, profile.id, teams))
+  // Séance du jour où je suis athlète, pas encore terminée (ex. entraînement duo créé par le partenaire) : accès direct au chrono
+  const openToday = sessions.filter(s => s.session_date === todayISO() && Object.values(s.athletes || {}).includes(profile.id) && !isPlanned(s) && !isQuick(s)
+    && (isCustom(s) ? !customSummary(s).complete : normData(s.data).cp[30] == null))
   const toKeep = sessions.filter(s => isKeeperOnly(s, profile.id, teams) && (isCustom(s) ? !customSummary(s).complete : normData(s.data).cp[30] == null))
   const sum = useMemo(() => last ? summary(last, last.plan || plans[last.team_id]) : null, [last, teams])
   const tips = sum ? insights(sum) : []
@@ -75,6 +78,11 @@ export default function Home() {
   return <Page title="Aujourd’hui" subtitle={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')}>
     {demoBar}
     <LiveNow sessions={sessions} me={profile.id} />
+    {openToday.length > 0 && <List>{openToday.slice(0, 3).map(s => { const other = ['A', 'B'].find(w => s.athletes && s.athletes[w] && s.athletes[w] !== profile.id)
+      const started = s.data && s.data.startedAt != null
+      return <Row key={s.id} icon={started ? 'play' : 'timer'} color={started ? '#30d158' : '#0a84ff'} title={s.name}
+        sub={(other ? 'Avec ' + ((s.names && s.names[other]) || 'votre partenaire') + ' · ' : '') + (started ? 'en cours' : 'aujourd’hui, pas encore démarrée') + (s.owner !== profile.id ? ' · créée par votre duo' : '')}
+        href={'#/seance/' + s.id + '/chrono'} /> })}</List>}
     <div className="glass card" style={{ borderLeft: '4px solid var(--accent)', marginTop: 0 }}>
       <div className="tiny" style={{ color: 'var(--accent)', fontWeight: 700, letterSpacing: '.04em' }}>AUJOURD’HUI{tp ? ' · ' + tp.phase.label.toUpperCase() : ''}</div>
       {plannedToday.length > 0 ? <>
