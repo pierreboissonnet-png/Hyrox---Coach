@@ -54,6 +54,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var active = false
     @Published var pending: String?          // tap envoyé, pas encore confirmé par le téléphone qui pointe
     @Published var offline = false
+    @Published var me: String?               // compte relié (affiché sous la liste, pour vérifier le bon compte)
 
     let workout = WorkoutManager()
     let motion = MotionHub()
@@ -145,6 +146,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         do {
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
             let r = try await call(["op": "sessions", "today": f.string(from: Date())])   // date du jour sur la montre
+            if let n = r["me"] as? String { me = n }
             sessions = (r["sessions"] as? [[String: Any]] ?? []).compactMap { o in
                 guard let id = o["id"] as? String else { return nil }
                 return WSession(id: id, name: o["name"] as? String ?? "Séance", live: o["live"] as? Bool ?? false, started: o["started"] as? Bool ?? false, slot: o["slot"] as? String)

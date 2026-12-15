@@ -73,6 +73,7 @@ struct SessionListView: View {
                 MotionToggle()
                 EncToggle()
                 if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red) }
+                if let me = m.me { Text("Compte : " + me).font(.caption2).foregroundStyle(.secondary) }
             }
             .navigationTitle("Hyrox")
             .refreshable { await m.loadSessions() }
