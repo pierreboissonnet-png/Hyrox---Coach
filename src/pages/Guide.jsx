@@ -1,13 +1,13 @@
 // Guide de l'app : affiché au premier démarrage, et à revoir depuis le menu Mon compte (« Guide de l'app »).
 import React, { useEffect, useRef, useState } from 'react'
 import { Icon } from '../ui.jsx'
-import { isNative } from '../lib/native.js'
+import { isNative, isAndroid } from '../lib/native.js'
 
 const KEY = 'hx-guide-seen'
 export const guideSeen = () => { try { return !!localStorage.getItem(KEY) } catch { return true } }
 const markSeen = () => { try { localStorage.setItem(KEY, new Date().toISOString()) } catch {} }
 
-const STEPS = native => [
+const STEPS = (native, android) => [
   { icon: 'flag', color: '#ff9f0a', title: 'Bienvenue dans Hyrox Coach', text: 'Votre préparation Hyrox au même endroit : un programme qui s’adapte, un chrono pour pointer vos séances (seul ou en duo), et des analyses pour savoir où progresser.', tip: 'Ce guide dure une minute. Vous pourrez le revoir dans le menu de votre avatar, en haut à droite.' },
   { icon: 'home', color: '#0a84ff', title: 'Aujourd’hui', text: 'La séance du jour, votre forme en un geste (de « Épuisé » à « En forme »), la prochaine course et votre semaine. Le programme s’adapte à votre forme, votre sommeil et vos douleurs.', tip: 'Touchez la séance du jour pour la lancer ou la marquer comme faite.' },
   { icon: 'plus', color: '#0a84ff', title: 'Le bouton +', text: 'Créez une séance personnalisée (renfo, circuits, EMOM, course…), choisissez dans la bibliothèque, lancez un format Hyrox en solo ou en duo, ou ajoutez une activité déjà faite (footing, vélo…).', tip: 'Une activité en plus du plan compte dans votre charge et votre progression.' },
@@ -15,14 +15,16 @@ const STEPS = native => [
   { icon: 'cal', color: '#5e5ce6', title: 'Plan et courses', text: 'Le menu de votre avatar › Plan d’entraînement : le programme semaine par semaine jusqu’à votre course, l’historique de vos séances, et vos courses (solo ou duo) avec leur plan de course.', tip: 'En solo, réglez vos objectifs dans Plan › Courses › Mon plan de course solo.' },
   { icon: 'chart', color: '#bf5af2', title: 'Progrès et Stats', text: 'Progrès : suivi semaine après semaine, votre niveau estimé, des fiches et séances ciblées par atelier, et les analyses du coach. Stats : un tableau de bord que vous composez vous-même.', tip: 'Dans Stats, touchez « Personnaliser » pour choisir vos chiffres et graphiques.' },
   { icon: 'team', color: '#ff375f', title: 'Duo', text: 'Invitez votre partenaire avec le code du duo. Vous partagez le plan de course (qui fait quoi à chaque atelier), les objectifs de chacun et la progression du duo.', tip: 'Le plan de course sert au chrono : il indique qui part et l’objectif de chaque relais.' },
-  native
+  android
+    ? { icon: 'heart', color: '#ff375f', title: 'Santé (Health Connect)', text: 'L’app lit Health Connect toute seule : sommeil, FC au repos, VFC, poids, entraînements de votre montre (Samsung, Garmin, Fitbit…). Activez-la dans le menu › Synchro Santé.', tip: 'Dans votre appli santé (Samsung Health, Garmin Connect…), autorisez l’écriture vers Health Connect.' }
+    : native
     ? { icon: 'heart', color: '#ff375f', title: 'Santé et Apple Watch', text: 'L’app lit l’app Santé toute seule : sommeil, FC au repos, VFC, poids, entraînements. Sur la montre, ouvrez Hyrox, choisissez la séance : vous suivez le chrono, pointez les relais et votre FC s’affiche chez le pointeur.', tip: 'Sur Apple Watch Ultra, réglez le bouton Action sur « Relais suivant » (Réglages › Bouton Action › Raccourci).' }
     : { icon: 'heart', color: '#ff375f', title: 'Santé', text: 'Renseignez votre forme, vos douleurs, votre sommeil et votre poids, ou synchronisez l’app Santé de l’iPhone (menu › Synchro Santé). Le programme en tient compte.', tip: 'Vos données de santé restent privées : votre partenaire ne les voit pas.' },
   { icon: 'bug', color: '#ff453a', title: 'Un souci, une idée ?', text: 'Touchez l’icône en forme d’insecte, en haut de chaque écran, pour signaler un problème ou proposer une amélioration. Vous suivez ensuite sa correction dans le menu › Signalements.', tip: 'Une capture de l’écran est jointe automatiquement si vous le souhaitez.' },
 ]
 
 export function Guide({ onClose }) {
-  const L = STEPS(isNative())
+  const L = STEPS(isNative(), isAndroid())
   const [i, setI] = useState(0)
   const x0 = useRef(null)
   const last = i === L.length - 1

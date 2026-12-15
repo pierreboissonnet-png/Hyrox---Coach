@@ -18,7 +18,7 @@ import { upcoming, plansOf, activeTeams, RACE_TYPE, mainRace } from './common.js
 import { slotsOf } from './Teams.jsx'
 import { Pains } from './Body.jsx'
 import { ShortcutGuide } from './SyncGuide.jsx'
-import { isNative, nativeHealthStatus, setupNativeHealth, nativeHealthSyncNow, watchStatus } from '../lib/native.js'
+import { isNative, isAndroid, nativeHealthStatus, setupNativeHealth, nativeHealthSyncNow, watchStatus, openHealthSettings } from '../lib/native.js'
 
 export function Me() {
   const { profile, races } = useApp()
@@ -595,6 +595,19 @@ function NativeHealthCard() {
     catch (e) { toast(e.message) } finally { setBusy(false) }
   }
   const s = st.data
+  if (isAndroid()) return <div className="glass card" style={{ borderLeft: '4px solid var(--good, #30d158)' }}>
+    <b>Synchronisation automatique avec Health Connect</b>
+    <div className="small muted" style={{ margin: '4px 0 10px' }}>{!s ? 'Lecture de l’état…' : !s.available ? (s.needsInstall ? 'Health Connect doit être installé ou mis à jour (Play Store).' : 'Health Connect n’est pas disponible sur ce téléphone (Android 9 ou plus ancien).')
+      : s.configured ? 'Active : l’app envoie ce que Health Connect reçoit (Samsung Health, Fitbit, Garmin, Google Fit, Withings…) à chaque ouverture.' + (s.granted != null ? ` Accès autorisés : ${s.granted}/${s.total}.` : '') + (s.lastSync ? ' Dernière synchro : ' + new Date(s.lastSync).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '.' : '')
+      : 'Activez pour envoyer automatiquement sommeil, cardio, FC au repos, VFC, poids, pas et entraînements depuis Health Connect.'}</div>
+    <div className="row-gap">
+      {s && !s.available ? <button className="btn small" onClick={() => openHealthSettings().then(() => st.reload())}>Installer Health Connect</button>
+        : <button className="btn small" disabled={busy || !s} onClick={() => go(!s.configured || !s.granted)}>{busy ? 'Synchro…' : s && s.configured && s.granted ? 'Synchroniser maintenant' : 'Activer'}</button>}
+      {s && s.available && s.configured && <button className="btn glass small" disabled={busy} onClick={() => go(true)}>Revoir les autorisations</button>}
+      {s && s.available && <button className="btn glass small" onClick={() => openHealthSettings()}>Réglages Health Connect</button>}
+    </div>
+    <p className="tiny muted" style={{ margin: '8px 0 0' }}>Vos applis santé (Samsung Health, Fitbit, Garmin Connect, Google Fit…) doivent elles-mêmes écrire dans Health Connect : dans chacune, Réglages › Health Connect › autoriser l’écriture.</p>
+  </div>
   return <div className="glass card" style={{ borderLeft: '4px solid var(--good, #30d158)' }}>
     <b>Synchronisation automatique par l’app iPhone</b>
     <div className="small muted" style={{ margin: '4px 0 10px' }}>{!s ? 'Lecture de l’état…' : !s.available ? 'Santé n’est pas disponible sur cet appareil.' : s.configured ? 'Active : l’app envoie ce que Santé reçoit à chaque ouverture, et en arrière-plan environ une fois par heure. Aucun raccourci à installer.' + (s.lastSync ? ' Dernière synchro : ' + new Date(s.lastSync).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + '.' : '') : 'Pas encore activée.'}</div>
@@ -615,7 +628,7 @@ function WatchLine() {
 }
 export function HealthSync() {
   const { profile } = useApp(), toast = useToast()
-  if (isNative()) return <Page back="#/moi/reglages" title="Synchro Santé" subtitle="Vos données de l’app Santé, envoyées automatiquement par l’app iPhone."><NativeHealthCard /></Page>
+  if (isNative()) return <Page back="#/moi/reglages" title="Synchro Santé" subtitle={isAndroid() ? 'Vos données de Health Connect, envoyées automatiquement par l’app Android.' : 'Vos données de l’app Santé, envoyées automatiquement par l’app iPhone.'}><NativeHealthCard /></Page>
   const toks = useLoad(() => api.health.tokens(), [])
   const [fresh, setFresh] = useState(null), [label, setLabel] = useState('iPhone'), [test, setTest] = useState('')
   const [how, setHow] = useState('raccourci')

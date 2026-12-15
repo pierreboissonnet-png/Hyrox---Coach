@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Hyrox Coach</string>
+    <string name="title_activity_main">Hyrox Coach</string>
+    <string name="package_name">fr.boissonnet.hyroxcoach</string>
+    <string name="custom_url_scheme">fr.boissonnet.hyroxcoach</string>
+    <string name="health_privacy">Hyrox Coach lit dans Health Connect votre fréquence cardiaque, votre fréquence cardiaque au repos, votre variabilité cardiaque, votre VO2max, votre poids et votre masse grasse, votre fréquence respiratoire, vos pas, votre énergie active, votre sommeil, vos règles et vos entraînements.\n\nCes données servent uniquement à vos statistiques et à vos séances dans Hyrox Coach : cardio des séances, récupération, sommeil, cycle et charge d\'entraînement. Elles sont envoyées dans votre espace privé et ne sont ni vendues ni partagées. Votre partenaire de duo ne voit votre cardio que sur vos séances communes.\n\nHyrox Coach ne modifie aucune donnée de Health Connect. Vous pouvez retirer l\'accès à tout moment dans Health Connect › Autorisations des applis.</string>
+</resources>
