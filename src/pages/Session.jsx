@@ -5,7 +5,7 @@ import { hasB } from '../lib/session.js'
 import { api, COACH_MODE } from '../lib/api.js'
 import { Page, List, Row, Field, Seg, Empty, Icon, Stat, Sheet, Switch, useToast, useLoad } from '../ui.jsx'
 import { LineChart, DeltaBars, ZoneBar, COLORS } from '../charts.jsx'
-import { SEGS, N, STATION, STATIONS, normPlan, planRelays, fmt, fd, fp, tone, frDate, parseT, fmtU, kmStr } from '../lib/hyrox.js'
+import { SEGS, N, STATION, STATIONS, normPlan, planRelays, fmt, fd, fp, tone, frDate, parseT, fmtU, kmStr, lapTargets } from '../lib/hyrox.js'
 import { todayISO } from '../lib/hyrox.js'
 import { normData, nextIdx, segStart, split, objCum, actions, relDur, relObj, relAmt, totOf, setRelayDur, stStats, runKm, athKm, unitOf, qtyOf, qtyFrac } from '../lib/session.js'
 import { summary, insights, hrBySegment, slotOf, segmentDetail, cyclePerformance } from '../lib/analyze.js'
@@ -197,8 +197,14 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
   const act = (fn, ...a) => commit(fn(d, Date.now() - d.startedAt, ...a))
   const sBtn = (w, label, fn, small) => <button key={w + label} className={'btn ' + (w === 'B' ? 'who-b' : 'who-a')} onClick={() => act(fn, w, plan)}>{label}<small>{small}</small></button>
 
+  // Tours de piste (plan des tours) : un pointage par tour avec son objectif
+  const LT = g.type === 'run' ? lapTargets(plan, g.id) : null, lapsT = LT ? ((d.laps || {})[g.id] || []) : []
+  const lapN = LT ? Math.min(lapsT.length, LT.length - 1) : 0, lapE = LT ? (t - (lapN ? lapsT[lapN - 1] : segStart(d, i))) / 1000 : null
   let pad
-  if (g.type === 'run') pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Fin de la course {g.k + 1}<small>→ Rox vers {STATION[SEGS[i + 2].id].label}</small></button>
+  if (g.type === 'run' && LT && lapN < LT.length - 1) pad = <>
+    <button className="btn full" onClick={() => act(actions.lap)}>Tour {lapN + 1}/{LT.length} bouclé<small>objectif du tour {fmt(LT[lapN])}</small></button>
+    <button className="btn glass full small" style={{ minHeight: 44 }} onClick={() => act(actions.endSegment)}>Fin de la course {g.k + 1}</button></>
+  else if (g.type === 'run') pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Fin de la course {g.k + 1}<small>→ Rox vers {STATION[SEGS[i + 2].id].label}</small></button>
   else if (g.type === 'rox' && g.dir === 'out') pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Départ course {g.k + 2}<small>fin du Rox</small></button>
   else if (g.type === 'rox' && !duo) pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Début {STATION[st.id].label}<small>fin du Rox</small></button>
   else if (g.type === 'rox') { const first = (pr[0] && pr[0].w) || 'A'; pad = <>{sBtn(first, 'Départ ' + nm(first), actions.roxStart, 'premier relais (plan)')}{sBtn(other(first), 'Départ ' + nm(other(first)), actions.roxStart, 'hors plan')}</> }
@@ -220,6 +226,8 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
       <div className="progress"><i style={{ width: (i / N * 100) + '%' }} /></div>
       <div className="cur">{g.label}{g.sub ? ' · ' + g.sub : ''}</div>
       <div className="cur-sub num">{fmt(segT, true)} / {fmt(objSeg)}{open ? ` · ${nm(open.w)} : ${fmt(relT)}${ro ? ' / ' + fmt(ro) : ''}${open.a != null ? ' (' + fmtU(open.a, plan.strat[st.id].u) + '→' + fmtU(open.b, plan.strat[st.id].u) + ')' : ''}` : ''}</div>
+      {open && pr[rels.length - 1] && pr[rels.length - 1].w === open.w && pr[rels.length - 1].notes.length > 0 && <div className="center small" style={{ marginTop: -8, marginBottom: 10, fontWeight: 600 }}>Consigne : {pr[rels.length - 1].notes.join(', ')}</div>}
+      {LT && <div className="center num small" style={{ marginTop: -8, marginBottom: 10 }}>Tour {lapN + 1}/{LT.length} : <b>{fmt(lapE, true)}</b> / {fmt(LT[lapN])}{lapsT.slice(0, lapN).map((x, k) => { const a = (x - (k ? lapsT[k - 1] : segStart(d, i))) / 1000; return <span key={k} className={tone(a - LT[k])}> · T{k + 1} {fmt(a)}</span> })}</div>}
       {st && duo && pr.length > 0 && <div className="row-gap" style={{ justifyContent: 'center', marginBottom: 10 }}>{pr.map((r, k) => <span key={k} className={'badge ' + (k < rels.length ? '' : k === rels.length ? 'accent' : '')} style={{ opacity: k < rels.length - (open ? 1 : 0) ? .5 : 1 }}><span className={r.w === 'A' ? 'dotA' : 'dotB'} />{r.label}</span>)}</div>}
       <div className="pad" onPointerDownCapture={unlockAudio}>{pad}</div>
       {open && duo && <RelayBeeper k={st.id + ':' + rels.length} e={relT} T={ro} />}

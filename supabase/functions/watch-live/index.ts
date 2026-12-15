@@ -53,7 +53,23 @@ function defaultPlan() {
 function normPlan(p) {
   const d = defaultPlan();
   p = p || {};
-  return { obj: { ...d.obj, ...p.obj || {} }, runKm: +p.runKm || d.runKm, strat: { ...d.strat, ...p.strat || {} } };
+  return { obj: { ...d.obj, ...p.obj || {} }, runKm: +p.runKm || d.runKm, strat: { ...d.strat, ...p.strat || {} }, laps: normLaps(p.laps) };
+}
+function normLaps(l) {
+  const o = {};
+  Object.entries(l || {}).forEach(([k, v]) => {
+    if (/^r[1-8]$/.test(k) && Array.isArray(v)) {
+      const L = v.map(Number).filter((x) => x > 0);
+      if (L.length >= 2) o[k] = L;
+    }
+  });
+  return o;
+}
+function lapTargets(plan, id) {
+  const L = (plan.laps || {})[id];
+  if (!L || L.length < 2) return null;
+  const tot = L.reduce((a, b) => a + b, 0), T2 = +plan.obj[id] || 0;
+  return L.map((m) => T2 * m / tot);
 }
 function planRelays(plan, id) {
   const st = plan.strat[id];
@@ -164,6 +180,16 @@ var actions = {
     const id = SEGS[nextIdx(d)].id, rs = d.relays[id], l = rs[rs.length - 1];
     if (l && l.e == null) l.e = t;
     rs.push({ w, s: t, e: null, ...planned(plan, id, rs.length, w) });
+    return d;
+  },
+  // Tour de piste bouclé pendant une course (le dernier tour se termine par « Fin course »)
+  lap(d, t) {
+    d = clone(d);
+    const i = nextIdx(d);
+    if (i < 0 || SEGS[i].type !== "run") return d;
+    const id = SEGS[i].id;
+    d.laps = { ...d.laps || {} };
+    d.laps[id] = [...d.laps[id] || [], t];
     return d;
   },
   stopRelay(d, t) {
@@ -302,9 +328,16 @@ function hyroxView(s, d, plan, who, duo, actions2) {
   const pr = st ? planRelays(plan, st.id) : [];
   const nextPlanned = pr[rels.length] || null;
   const nm = (w) => names[w] || w;
-  const k = i + ":" + rels.length + ":" + (open ? 1 : 0);
+  const LT = g.type === "run" ? lapTargets(plan, g.id) : null;
+  const lapsT = LT ? (d.laps || {})[g.id] || [] : [];
+  const lapN = LT ? Math.min(lapsT.length, LT.length - 1) : 0;
+  const lapStart = LT && lapN > 0 ? lapsT[lapN - 1] : null;
+  const k = i + ":" + rels.length + ":" + (open ? 1 : 0) + (LT ? ":" + lapN : "");
   const B = [];
-  if (g.type === "run") B.push(btn("end", "Fin course " + (g.k + 1), "plain", "\u2192 Rox", (x) => actions2.endSegment(x, null)));
+  if (g.type === "run" && LT && lapN < LT.length - 1) {
+    B.push(btn("lap", "Tour " + (lapN + 1) + "/" + LT.length, "plain", "objectif " + fmt(LT[lapN]), null));
+    B.push(btn("end", "Fin course " + (g.k + 1), "plain", "\u2192 Rox", null));
+  } else if (g.type === "run") B.push(btn("end", "Fin course " + (g.k + 1), "plain", "\u2192 Rox", (x) => actions2.endSegment(x, null)));
   else if (g.type === "rox" && g.dir === "out") B.push(btn("end", "D\xE9part course " + (g.k + 2), "plain", "fin du Rox", null));
   else if (g.type === "rox" && !duo) B.push(btn("end", "D\xE9but " + STATION[st.id].label, "plain", null, null));
   else if (g.type === "rox") {
@@ -323,27 +356,34 @@ function hyroxView(s, d, plan, who, duo, actions2) {
   }
   for (const id of Object.keys(run)) {
     const [a, w] = id.split(":");
-    run[id] = a === "end" ? (x, t) => actions2.endSegment(x, t) : a === "rox" ? (x, t) => actions2.roxStart(x, t, w, plan) : a === "rel" ? (x, t) => actions2.startRelay(x, t, w, plan) : a === "swap" ? (x, t) => actions2.swapRelay(x, t, w, plan) : a === "exit" ? (x, t) => actions2.exitStation(x, t) : a === "stop" ? (x, t) => actions2.stopRelay(x, t) : run[id];
+    run[id] = a === "lap" ? (x, t) => actions2.lap(x, t) : a === "end" ? (x, t) => actions2.endSegment(x, t) : a === "rox" ? (x, t) => actions2.roxStart(x, t, w, plan) : a === "rel" ? (x, t) => actions2.startRelay(x, t, w, plan) : a === "swap" ? (x, t) => actions2.swapRelay(x, t, w, plan) : a === "exit" ? (x, t) => actions2.exitStation(x, t) : a === "stop" ? (x, t) => actions2.stopRelay(x, t) : run[id];
   }
   const u = st ? (plan.strat[st.id] || {}).u : null;
-  const relInfo = open ? { w: open.w, s: d.startedAt + open.s, T: relObj(d, plan, st.id, rels.length - 1, open) || null, amt: open.a != null ? fmtU(open.a, u) + " \u2192 " + fmtU(open.b, u) : null } : null;
+  const cur = open ? pr[rels.length - 1] : null;
+  const note = cur && cur.w === open.w && cur.notes && cur.notes.length ? cur.notes.join(", ") : null;
+  const relInfo = open ? { w: open.w, s: d.startedAt + open.s, T: relObj(d, plan, st.id, rels.length - 1, open) || null, amt: [open.a != null ? fmtU(open.a, u) + " \u2192 " + fmtU(open.b, u) : null, note].filter(Boolean).join(" \xB7 ") || null } : null;
   const nx = open ? pr[rels.length] : null;
-  const since = relInfo ? relInfo.s : d.startedAt + segStart(d, i);
+  const since = relInfo ? relInfo.s : d.startedAt + (lapStart != null ? lapStart : segStart(d, i));
   const cum = (j) => SEGS.slice(0, j).reduce((a, x) => a + (+plan.obj[x.id] || 0), 0);
-  const pass = cum(i + 1) || null, gap = i > 0 && cum(i) ? Math.round(segStart(d, i) / 1e3 - cum(i)) : null;
+  let pass = cum(i + 1) || null, gap = i > 0 && cum(i) ? Math.round(segStart(d, i) / 1e3 - cum(i)) : null;
+  if (LT) {
+    const lapCum = (n) => cum(i) + LT.slice(0, n).reduce((a, b) => a + b, 0);
+    pass = Math.round(lapCum(lapN + 1)) || null;
+    if (lapN > 0) gap = Math.round(lapStart / 1e3 - lapCum(lapN));
+  }
   return { view: {
     ...base,
     k,
     since,
-    title: g.label,
+    title: g.label + (LT ? " \xB7 tour " + (lapN + 1) + "/" + LT.length : ""),
     sub: [g.sub, st && duo && pr.length ? "relais " + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + "/" + pr.length : null].filter(Boolean).join(" \xB7 ") || null,
-    seg0: d.startedAt + segStart(d, i),
-    segT: plan.obj[g.id] || null,
+    seg0: d.startedAt + (lapStart != null ? lapStart : segStart(d, i)),
+    segT: LT ? Math.round(LT[lapN]) : plan.obj[g.id] || null,
     rel: relInfo,
     pass,
     gap,
     ph: g.type,
-    next: nx ? "Ensuite : " + nm(nx.w) + " " + nx.label : SEGS[i + 1] ? "Ensuite : " + SEGS[i + 1].label : null,
+    next: LT && lapN < LT.length - 1 ? "Ensuite : tour " + (lapN + 2) + "/" + LT.length : nx ? "Ensuite : " + nm(nx.w) + " " + nx.label + (nx.notes && nx.notes.length ? " \xB7 " + nx.notes.join(", ") : "") : SEGS[i + 1] ? "Ensuite : " + SEGS[i + 1].label : null,
     btn: B
   }, run };
 }

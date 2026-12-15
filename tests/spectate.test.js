@@ -57,3 +57,25 @@ test('encouragements : seulement en course ou en pause, jamais au travail', () =
   const b = encBanner([{ id: 1, name: 'Marine', body: 'Go 💪' }, { id: 2, name: 'Julie' }, { id: 3, name: 'Tom' }, { id: 4, name: 'Marine' }])
   assert.equal(b.title, "Marine t'encourage"); assert.equal(b.more, '+ Julie et 1 autre'); assert.deepEqual(b.ids, [1, 2, 3, 4])
 })
+
+test('montre : tours de piste pointés avec l’objectif du tour, rappel de consigne du relais', async () => {
+  const { hyroxView, applyTap } = await import('../src/lib/live.js')
+  const { actions } = await import('../src/lib/session.js')
+  const p = normPlan({ obj: { r1: 391 }, laps: { r1: [339, 482, 482] }, strat: { ski: { u: 's', tot: 60, trans: 2, t: [{ a: 0, b: 30, w: 'A', n: '1:50/500' }, { a: 30, b: 60, w: 'B', n: '1:45/500' }] } } })
+  const who = w => (w === 'A' ? 'Pierre' : 'Laurent')
+  const d = emptyData(1); d.startedAt = T0
+  let cur = hyroxView({}, d, p, who, true, actions)
+  assert.equal(cur.view.btn[0].id, 'lap'); assert.equal(cur.view.title, 'Course 1 · tour 1/3'); assert.equal(cur.view.segT, 102)
+  let d2 = applyTap(cur, d, cur.view.k + '|lap', T0 + 100_000)
+  cur = hyroxView({}, d2, p, who, true, actions)
+  assert.equal(cur.view.title, 'Course 1 · tour 2/3'); assert.equal(cur.view.seg0, T0 + 100_000); assert.equal(cur.view.gap, -2)
+  d2 = applyTap(cur, d2, cur.view.k + '|lap', T0 + 245_000)
+  cur = hyroxView({}, d2, p, who, true, actions)
+  assert.equal(cur.view.btn[0].id, 'end'); assert.equal(cur.view.btn.length, 1)
+  d2 = applyTap(cur, d2, cur.view.k + '|end', T0 + 390_000); assert.equal(d2.cp[0], 390_000)
+  // Rox puis SkiErg : rappel « 1:50/500 » sur le relais de Pierre, consigne de Laurent dans « Ensuite »
+  cur = hyroxView({}, d2, p, who, true, actions)
+  d2 = applyTap(cur, d2, cur.view.k + '|rox:A', T0 + 420_000)
+  cur = hyroxView({}, d2, p, who, true, actions)
+  assert.match(cur.view.rel.amt, /1:50\/500/); assert.match(cur.view.next, /Laurent .*1:45\/500/)
+})

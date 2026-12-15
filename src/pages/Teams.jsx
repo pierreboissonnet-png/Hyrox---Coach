@@ -4,7 +4,7 @@ import { api } from '../lib/api.js'
 import { Page, Sec, List, Row, Field, Seg, Sheet, Empty, Icon, Stat, useToast, useLoad, TIME, go } from '../ui.jsx'
 import { SessionRow } from './Sessions.jsx'
 import { LineChart, DeltaBars, COLORS } from '../charts.jsx'
-import { STATIONS, SEGS, STATION, normPlan, planRelays, fmt, fd, parseT, frDate, fmtU, tone, daysUntil } from '../lib/hyrox.js'
+import { STATIONS, SEGS, STATION, normPlan, planRelays, fmt, fd, parseT, frDate, fmtU, tone, daysUntil, lapTargets, parseLaps } from '../lib/hyrox.js'
 import { summary, athleteStats, isComplete, cyclePerformance } from '../lib/analyze.js'
 import { normData } from '../lib/session.js'
 import { predictDuo, estimatePartner, planFromPrediction } from '../lib/predict.js'
@@ -431,6 +431,18 @@ export function PlanEditor({ id, embedded }) {
       <Field label="Rox entrée (chaque)"><input {...TIME} defaultValue={fmt(plan.obj.ri1)} onBlur={e => { const s = parseT(e.target.value); if (s) setPlan(p => { const o = { ...p.obj }; for (let k = 1; k <= 8; k++) o['ri' + k] = s; return { ...p, obj: o } }) }} /></Field>
       <Field label="Rox sortie (chaque)"><input {...TIME} defaultValue={fmt(plan.obj.ro1)} onBlur={e => { const s = parseT(e.target.value); if (s) setPlan(p => { const o = { ...p.obj }; for (let k = 1; k <= 7; k++) o['ro' + k] = s; return { ...p, obj: o } }) }} /></Field>
     </List>
+    <h2 className="sec">Courses une par une et tours de piste</h2>
+    <p className="foot" style={{ marginTop: -4, marginBottom: 8 }}>Pour une course précise : temps de chaque course et longueur des tours (en mètres, ex. « 339, 482, 482 »). La montre fait alors pointer chaque tour avec son objectif.</p>
+    <List>{[1, 2, 3, 4, 5, 6, 7, 8].map(k => { const id = 'r' + k, LT = lapTargets(plan, id)
+      return <div className="row stack" key={id}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
+          <b style={{ minWidth: 76 }}>Course {k}</b>
+          <input {...TIME} key={'t' + plan.obj[id]} defaultValue={fmt(plan.obj[id])} onBlur={e => setObj(id, e.target.value)} style={{ width: 70 }} aria-label={'Temps course ' + k} />
+          <input key={'l' + ((plan.laps || {})[id] || []).join()} defaultValue={((plan.laps || {})[id] || []).join(', ')} placeholder="tours (m)" inputMode="numeric" style={{ flex: 1, minWidth: 0 }} aria-label={'Tours course ' + k}
+            onBlur={e => { const L = parseLaps(e.target.value); setPlan(p => { const laps = { ...(p.laps || {}) }; if (L) laps[id] = L; else delete laps[id]; return { ...p, laps } }) }} />
+        </div>
+        {LT && <span className="small muted">{LT.map((x, j) => 'T' + (j + 1) + ' ' + fmt(x)).join(' · ')}</span>}
+      </div> })}</List>
     <h2 className="sec">Ateliers et relais</h2>
     <p className="foot" style={{ marginTop: -4, marginBottom: 8 }}><span className="dotA" />{nA} · <span className="dotB" />{nB}{allA != null ? <> · sur l’ensemble des ateliers (pondéré par leur durée) : <b>{nA} {pct(allA)}</b> / <b>{nB} {pct(1 - allA)}</b></> : ''}</p>
     <List>

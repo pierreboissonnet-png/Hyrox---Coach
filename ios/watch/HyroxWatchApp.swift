@@ -143,6 +143,9 @@ struct ControlsView: View {
                 Button(role: .destructive) { Task { await m.finish() } } label: { Label("Terminer", systemImage: "xmark") }
                     .tint(.red)
                 Text("Enregistré dans Activité (renforcement fonctionnel)").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if m.bpm == 0 {
+                    Text("Pas de cardio ? Réglages › Santé › Apps › Hyrox : tout autoriser. Et ne lancez pas une autre app d'exercice en même temps.").font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center)
+                }
             }
         }
     }
@@ -266,7 +269,12 @@ struct LiveScreen: View {
         HStack(spacing: 6) {
             Text(m.bpm > 0 ? "\(m.bpm)" : "--").font(.system(size: 26 * ks, weight: .heavy).monospacedDigit()).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .primary)
             VStack(alignment: .leading, spacing: 0) {
-                Text(m.zone > 0 ? "♥ Zone \(m.zone)" : "♥").font(.system(size: 12 * ks, weight: .bold)).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .secondary)
+                if m.bpm == 0, let st = m.sessionStart, Date().timeIntervalSince(st) > 20 {
+                    // Pas de cardio après 20 s : accès Santé refusé, ou une autre app d'exercice tourne en même temps
+                    Text("♥ pas de cardio").font(.system(size: 12 * ks, weight: .bold)).foregroundStyle(.orange)
+                } else {
+                    Text(m.zone > 0 ? "♥ Zone \(m.zone)" : "♥").font(.system(size: 12 * ks, weight: .bold)).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .secondary)
+                }
                 if m.zone > 0, !small { Text(zoneNames[m.zone - 1]).font(.system(size: 11 * ks)).foregroundStyle(.secondary) }
             }
             Spacer()

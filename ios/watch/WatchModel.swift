@@ -54,6 +54,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var active = false
     @Published var pending: String?          // tap envoyé, pas encore confirmé par le téléphone qui pointe
     @Published var offline = false
+    @Published var sessionStart: Date?       // début de la séance sur la montre (pour signaler l'absence de cardio)
     @Published var me: String?               // compte relié (affiché sous la liste, pour vérifier le bon compte)
 
     let workout = WorkoutManager()
@@ -175,6 +176,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         await flushPending()
         current = s; view = nil; pendingK = nil; pending = nil; slot = s?.slot; hrBuffer = []; taps = []; active = true
         encQueue = []; encDone = []; encBanner = nil; lastBannerAt = nil; lastTapAt = nil
+        sessionStart = Date()
         await workout.requestAuthorization()
         do { try await workout.start() } catch { self.error = "Séance impossible : \(error.localizedDescription)" }
         // Bouton Action (Ultra) : pendant la séance, chaque pression = « Relais suivant »

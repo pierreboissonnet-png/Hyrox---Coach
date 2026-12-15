@@ -51,7 +51,24 @@ export function defaultPlan() {
 export function normPlan(p) {
   const d = defaultPlan()
   p = p || {}
-  return { obj: { ...d.obj, ...(p.obj || {}) }, runKm: +p.runKm || d.runKm, strat: { ...d.strat, ...(p.strat || {}) } }
+  return { obj: { ...d.obj, ...(p.obj || {}) }, runKm: +p.runKm || d.runKm, strat: { ...d.strat, ...(p.strat || {}) }, laps: normLaps(p.laps) }
+}
+// Tours de piste de chaque course (mètres), ex. { r1: [339, 482, 482], r2: [482, 482] } : pointage et objectif à chaque tour
+function normLaps(l) {
+  const o = {}
+  Object.entries(l || {}).forEach(([k, v]) => { if (/^r[1-8]$/.test(k) && Array.isArray(v)) { const L = v.map(Number).filter(x => x > 0); if (L.length >= 2) o[k] = L } })
+  return o
+}
+/** Objectif de chaque tour d'une course : le temps de la course réparti selon la longueur des tours */
+export function lapTargets(plan, id) {
+  const L = (plan.laps || {})[id]; if (!L || L.length < 2) return null
+  const tot = L.reduce((a, b) => a + b, 0), T = +plan.obj[id] || 0
+  return L.map(m => T * m / tot)
+}
+/** Saisie « 339, 482, 482 » → [339, 482, 482] (au moins 2 tours, sinon null) */
+export function parseLaps(str) {
+  const L = String(str || '').split(/[,;\s+]+/).map(x => +x.replace(',', '.')).filter(x => x > 0)
+  return L.length >= 2 ? L : null
 }
 
 // Tranches consécutives du même athlète fusionnées en un relais

@@ -99,6 +99,8 @@ export const actions = {
     if (l && l.e == null) l.e = t
     rs.push({ w, s: t, e: null, ...planned(plan, id, rs.length, w) }); return d
   },
+  // Tour de piste bouclé pendant une course (le dernier tour se termine par « Fin course »)
+  lap(d, t) { d = clone(d); const i = nextIdx(d); if (i < 0 || SEGS[i].type !== 'run') return d; const id = SEGS[i].id; d.laps = { ...(d.laps || {}) }; d.laps[id] = [...(d.laps[id] || []), t]; return d },
   stopRelay(d, t) { d = clone(d); const id = SEGS[nextIdx(d)].id, rs = d.relays[id], l = rs[rs.length - 1]; if (l && l.e == null) l.e = t; return d },
   exitStation(d, t) { d = clone(d); const i = nextIdx(d), id = SEGS[i].id, rs = d.relays[id], l = rs[rs.length - 1]; if (l && l.e == null) l.e = t; d.cp[i] = t; return d },
   reset(d) { const e = emptyData(d.runKm); return { ...e, runs: d.runs, units: d.units, note: d.note } },

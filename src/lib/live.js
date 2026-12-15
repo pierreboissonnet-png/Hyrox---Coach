@@ -2,7 +2,7 @@
 // Le téléphone qui affiche le chrono publie « l'écran montre » (live_view) : titre, minuteurs, boutons.
 // La montre l'affiche et renvoie les boutons touchés (live_taps) ; le chrono les applique avec l'heure du tap.
 // La FC de chaque athlète arrive dans live_hr (toutes les 3 s) et s'affiche avec sa zone.
-import { SEGS, STATION, planRelays, relayObjective, fmtU } from './hyrox.js'
+import { SEGS, STATION, planRelays, relayObjective, fmtU, fmt, lapTargets } from './hyrox.js'
 import { nextIdx, segStart, relObj } from './session.js'
 
 const other = w => w === 'A' ? 'B' : 'A'
@@ -26,9 +26,17 @@ export function hyroxView(s, d, plan, who, duo, actions) {
   const pr = st ? planRelays(plan, st.id) : []
   const nextPlanned = pr[rels.length] || null
   const nm = w => names[w] || w
-  const k = i + ':' + rels.length + ':' + (open ? 1 : 0)
+  // Tours de piste (plan.laps) : un pointage par tour, avec l'objectif du tour ; le dernier tour se termine par « Fin course »
+  const LT = g.type === 'run' ? lapTargets(plan, g.id) : null
+  const lapsT = LT ? ((d.laps || {})[g.id] || []) : []
+  const lapN = LT ? Math.min(lapsT.length, LT.length - 1) : 0
+  const lapStart = LT && lapN > 0 ? lapsT[lapN - 1] : null
+  const k = i + ':' + rels.length + ':' + (open ? 1 : 0) + (LT ? ':' + lapN : '')
   const B = []
-  if (g.type === 'run') B.push(btn('end', 'Fin course ' + (g.k + 1), 'plain', '→ Rox', x => actions.endSegment(x, null)))
+  if (g.type === 'run' && LT && lapN < LT.length - 1) {
+    B.push(btn('lap', 'Tour ' + (lapN + 1) + '/' + LT.length, 'plain', 'objectif ' + fmt(LT[lapN]), null))
+    B.push(btn('end', 'Fin course ' + (g.k + 1), 'plain', '→ Rox', null))
+  } else if (g.type === 'run') B.push(btn('end', 'Fin course ' + (g.k + 1), 'plain', '→ Rox', x => actions.endSegment(x, null)))
   else if (g.type === 'rox' && g.dir === 'out') B.push(btn('end', 'Départ course ' + (g.k + 2), 'plain', 'fin du Rox', null))
   else if (g.type === 'rox' && !duo) B.push(btn('end', 'Début ' + STATION[st.id].label, 'plain', null, null))
   else if (g.type === 'rox') { const f = (pr[0] && pr[0].w) || 'A'; [f, other(f)].forEach(w => B.push(btn('rox:' + w, 'Départ ' + nm(w), w, w === f ? 'prévu' : 'hors plan', null))) }
@@ -42,19 +50,27 @@ export function hyroxView(s, d, plan, who, duo, actions) {
   // Actions (toutes reçoivent la copie des données et le temps relatif au départ)
   for (const id of Object.keys(run)) {
     const [a, w] = id.split(':')
-    run[id] = a === 'end' ? (x, t) => actions.endSegment(x, t) : a === 'rox' ? (x, t) => actions.roxStart(x, t, w, plan) : a === 'rel' ? (x, t) => actions.startRelay(x, t, w, plan)
+    run[id] = a === 'lap' ? (x, t) => actions.lap(x, t) : a === 'end' ? (x, t) => actions.endSegment(x, t) : a === 'rox' ? (x, t) => actions.roxStart(x, t, w, plan) : a === 'rel' ? (x, t) => actions.startRelay(x, t, w, plan)
       : a === 'swap' ? (x, t) => actions.swapRelay(x, t, w, plan) : a === 'exit' ? (x, t) => actions.exitStation(x, t) : a === 'stop' ? (x, t) => actions.stopRelay(x, t) : run[id]
   }
   const u = st ? (plan.strat[st.id] || {}).u : null
-  const relInfo = open ? { w: open.w, s: d.startedAt + open.s, T: relObj(d, plan, st.id, rels.length - 1, open) || null, amt: open.a != null ? fmtU(open.a, u) + ' → ' + fmtU(open.b, u) : null } : null
+  // Rappel du plan pour le relais en cours : quantité (40 m → 50 m) et consigne (allure 1:50/500, 5 sauts…)
+  const cur = open ? pr[rels.length - 1] : null
+  const note = cur && cur.w === open.w && cur.notes && cur.notes.length ? cur.notes.join(', ') : null
+  const relInfo = open ? { w: open.w, s: d.startedAt + open.s, T: relObj(d, plan, st.id, rels.length - 1, open) || null, amt: [open.a != null ? fmtU(open.a, u) + ' → ' + fmtU(open.b, u) : null, note].filter(Boolean).join(' · ') || null } : null
   const nx = open ? pr[rels.length] : null
-  const since = relInfo ? relInfo.s : d.startedAt + segStart(d, i)
+  const since = relInfo ? relInfo.s : d.startedAt + (lapStart != null ? lapStart : segStart(d, i))
   // Plan de passage : temps cumulé prévu à la fin du segment en cours, et avance (-) / retard (+) au dernier pointage
   const cum = j => SEGS.slice(0, j).reduce((a, x) => a + (+plan.obj[x.id] || 0), 0)
-  const pass = cum(i + 1) || null, gap = i > 0 && cum(i) ? Math.round(segStart(d, i) / 1000 - cum(i)) : null
-  return { view: { ...base, k, since, title: g.label, sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
-    seg0: d.startedAt + segStart(d, i), segT: plan.obj[g.id] || null, rel: relInfo, pass, gap, ph: g.type,
-    next: nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
+  let pass = cum(i + 1) || null, gap = i > 0 && cum(i) ? Math.round(segStart(d, i) / 1000 - cum(i)) : null
+  if (LT) {   // pendant une course en tours : temps prévu à la fin du tour, écart au dernier tour pointé
+    const lapCum = n => cum(i) + LT.slice(0, n).reduce((a, b) => a + b, 0)
+    pass = Math.round(lapCum(lapN + 1)) || null
+    if (lapN > 0) gap = Math.round(lapStart / 1000 - lapCum(lapN))
+  }
+  return { view: { ...base, k, since, title: g.label + (LT ? ' · tour ' + (lapN + 1) + '/' + LT.length : ''), sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
+    seg0: d.startedAt + (lapStart != null ? lapStart : segStart(d, i)), segT: LT ? Math.round(LT[lapN]) : plan.obj[g.id] || null, rel: relInfo, pass, gap, ph: g.type,
+    next: LT && lapN < LT.length - 1 ? 'Ensuite : tour ' + (lapN + 2) + '/' + LT.length : nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label + (nx.notes && nx.notes.length ? ' · ' + nx.notes.join(', ') : '') : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
     btn: B }, run }
 }
 
