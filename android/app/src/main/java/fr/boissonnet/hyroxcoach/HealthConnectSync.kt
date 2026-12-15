@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -75,7 +76,10 @@ class HealthConnectSync(private val context: Context) {
     suspend fun granted(): Set<String> = if (isAvailable) client.permissionController.getGrantedPermissions() else emptySet()
 
     /** Une synchro à la fois : la suivante attend la fin de celle en cours */
-    suspend fun sync(): JSONObject = mutex.withLock { runSync() }
+    /** Toujours hors du fil de l'interface, et jamais plus de 3 minutes (le bouton ne tourne plus sans fin) */
+    suspend fun sync(): JSONObject = withContext(Dispatchers.IO) {
+        withTimeout(180_000) { mutex.withLock { runSync() } }
+    }
 
     private suspend fun runSync(): JSONObject {
         val endpoint = prefs.getString("endpoint", null)
@@ -98,10 +102,15 @@ class HealthConnectSync(private val context: Context) {
         }
         fun pt(t: Instant, v: Double) = JSONObject().put("date", iso(t)).put("qty", v)
 
+        // Fréquence cardiaque : souvent très dense (une mesure toutes les quelques secondes selon la montre).
+        // Première fois : 3 jours seulement ; une mesure toutes les 10 s au plus ; envoyée à part, par paquets.
+        val hr = mutableListOf<Pair<Instant, Double>>()
         if (has(HeartRateRecord::class)) {
-            val a = JSONArray()
-            readAll(HeartRateRecord::class, range).forEach { r -> r.samples.forEach { s -> a.put(pt(s.time, s.beatsPerMinute.toDouble())) } }
-            metric("heart_rate", "count/min", a)
+            val hrSince = if (lastSync > 0) since else now.minus(Duration.ofDays(3))
+            var lastT = Instant.EPOCH
+            readAll(HeartRateRecord::class, TimeRangeFilter.between(hrSince, now)).flatMap { it.samples }.sortedBy { it.time }.forEach { smp ->
+                if (Duration.between(lastT, smp.time).seconds >= 10) { hr.add(Pair(smp.time, smp.beatsPerMinute.toDouble())); lastT = smp.time }
+            }
         }
         if (has(RestingHeartRateRecord::class)) { val a = JSONArray(); readAll(RestingHeartRateRecord::class, range).forEach { a.put(pt(it.time, it.beatsPerMinute.toDouble())) }; metric("resting_heart_rate", "count/min", a) }
         // Health Connect donne la VFC en RMSSD (Apple : SDNN) : mêmes ordres de grandeur, utile pour la tendance
@@ -174,11 +183,23 @@ class HealthConnectSync(private val context: Context) {
             workouts.put(o)
         }
 
-        val body = JSONObject().put("timezone", zone.id).put("source", "App Android")
-            .put("data", JSONObject().put("metrics", metrics).put("workouts", workouts))
-        val (code, out) = withContext(Dispatchers.IO) { post(endpoint, token, body.toString()) }
+        fun payload(m: JSONArray, w: JSONArray) = JSONObject().put("timezone", zone.id).put("source", "App Android")
+            .put("data", JSONObject().put("metrics", m).put("workouts", w)).toString()
+        // 1) cardio par paquets de 3 000 mesures, 2) tout le reste (nuits, mesures du jour, entraînements)
+        var code = 200
+        var out: Any = JSONObject()
+        var sent = 0
+        for (part in hr.chunked(3000)) {
+            val a = JSONArray(); part.forEach { (t, v) -> a.put(pt(t, v)) }
+            val m = JSONArray().put(JSONObject().put("name", "heart_rate").put("units", "count/min").put("data", a))
+            val r = post(endpoint, token, payload(m, JSONArray()))
+            code = r.first; out = r.second
+            if (code != 200) break
+            sent += part.size
+        }
+        if (code == 200) { val r = post(endpoint, token, payload(metrics, workouts)); code = r.first; out = r.second }
         if (code == 200) prefs.edit().putLong("last", now.toEpochMilli()).apply()
-        return JSONObject().put("status", code).put("result", out).put("points", points).put("workouts", workouts.length())
+        return JSONObject().put("status", code).put("result", out).put("points", points + sent).put("hr_points", sent).put("workouts", workouts.length())
     }
 
     /** Toutes les pages d'une lecture (Health Connect renvoie au plus 1 000 enregistrements par page) */

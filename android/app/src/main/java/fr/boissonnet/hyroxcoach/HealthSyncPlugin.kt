@@ -16,6 +16,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
 
@@ -70,7 +71,8 @@ class HealthSyncPlugin : Plugin() {
     fun syncNow(call: PluginCall) {
         scope.launch {
             try { call.resolve(JSObject.fromJSONObject(hc.sync())) }
-            catch (e: Exception) { call.reject("Synchro Health Connect impossible : " + e.message) }
+            catch (e: TimeoutCancellationException) { call.reject("Synchro trop longue (plus de 3 min) : réessayez, la suite partira à la prochaine synchro") }
+            catch (e: Exception) { call.reject("Synchro Health Connect impossible : " + (e.message ?: e.javaClass.simpleName)) }
         }
     }
 
