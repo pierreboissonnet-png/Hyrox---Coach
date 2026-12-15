@@ -107,6 +107,7 @@ export default function SessionPage({ id, tab: tab0 }) {
     {tab === 'chrono' && custom && <CustomCoachTrigger s={s} who={who} />}
     {tab === 'temps' && (custom ? <CustomResults {...ctx} /> : <Times {...ctx} />)}
     {top === 'stats' && !keeperOnly && <>
+      {finished && isAthlete(s, profile.id) && !api.demo && <StravaExport s={s} />}
       {custom ? <CustomStats {...ctx} /> : <Stats {...ctx} />}
       <h2 className="sec" id="cardio-detail">Cardio détaillé et import</h2>
       <Cardio {...ctx} />
@@ -115,6 +116,26 @@ export default function SessionPage({ id, tab: tab0 }) {
     {tab === 'coach' && !keeperOnly && <Coach {...ctx} />}
     {tab === 'fans' && !keeperOnly && <Fans s={s} finished={!!finished} who={who} duo={duo} />}
   </Page>
+}
+
+/** Export Strava (« Hybrid Racing ») d'une séance terminée, pour l'athlète connecté */
+function StravaExport({ s }) {
+  const toast = useToast()
+  const st = useLoad(() => api.strava.call({ op: 'status' }).catch(e => ({ error: e.message })), [])
+  const [busy, setBusy] = useState(false), [url, setUrl] = useState(null)
+  const x = st.data
+  if (!x || x.error) return null
+  const done = url || ((x.exports || []).find(e => e.session_id === s.id) ? 'https://www.strava.com/activities/' + x.exports.find(e => e.session_id === s.id).activity_id : null)
+  async function send() {
+    setBusy(true)
+    try { const r = await api.strava.call({ op: 'export', session_id: s.id }); if (r.url) { setUrl(r.url); toast(r.sport_type && r.sport_type !== 'HybridRacing' ? 'Envoyé sur Strava (en « Entraînement » : changez le type en Hybrid Racing sur Strava)' : 'Envoyé sur Strava') } else toast(r.message || 'Envoyé') }
+    catch (e) { toast(e.message) } finally { setBusy(false) }
+  }
+  return <List><div className="row">
+    <span className="ico" style={{ background: '#fc4c02' }}><Icon name="upload" size={18} stroke={2} /></span>
+    <span className="label"><span className="t">{done ? 'Sur Strava' : 'Exporter vers Strava'}</span><span className="s">{!x.connected ? 'Reliez d’abord votre compte (Réglages › Strava)' : done ? 'Hybrid Racing · tours et cardio' : 'En « Hybrid Racing », avec les tours et votre cardio'}</span></span>
+    {!x.connected ? <a className="btn small glass" href="#/moi/strava">Relier</a> : done ? <a className="btn small glass" href={done} target="_blank" rel="noreferrer">Voir</a> : <button className="btn small" style={{ background: '#fc4c02' }} disabled={busy} onClick={send}>{busy ? 'Envoi…' : 'Exporter'}</button>}
+  </div></List>
 }
 
 // =====================================================================

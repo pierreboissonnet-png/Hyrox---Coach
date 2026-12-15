@@ -15,7 +15,7 @@ import { Teams, TeamDetail, PlanEditor } from './pages/Teams.jsx'
 import { Sessions, NewSession, Compare } from './pages/Sessions.jsx'
 import SessionPage from './pages/Session.jsx'
 import { NewCustom } from './pages/Custom.jsx'
-import { Me, Nutrition, Supplements, Health, Profile, Settings, Import, HealthSync } from './pages/Me.jsx'
+import { Me, Nutrition, Supplements, Health, Profile, Settings, Import, HealthSync, GarminLink, StravaPage } from './pages/Me.jsx'
 import { BugSheet, BugsPage, AnalysesPage } from './pages/Bugs.jsx'
 import { AnalysisPage } from './pages/Analysis.jsx'
 import { SuiviPage } from './pages/Suivi.jsx'
@@ -229,7 +229,7 @@ export default function App() {
   else if (a === 'seance') page = <SessionPage id={b} tab={c} />
   else if (a === 'comparer') page = <Compare />
   else if (a === 'moi' && !b) page = <Me />
-  else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage /> }[b] || <Me />
+  else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, garmin: <GarminLink />, strava: <StravaPage />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage /> }[b] || <Me />
   else page = <Home />
   const hubCur = '#/' + [a, b].filter(Boolean).join('/')
   const hub = HUBS[a] && !c && HUBS[a].tabs.some(([h]) => h === hubCur) ? { ...HUBS[a], cur: hubCur } : null

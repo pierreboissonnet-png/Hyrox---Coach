@@ -518,6 +518,7 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: "JSON invalide" }, 400);
   }
+  if (body.op === "garmin-pair") return garminPair(body);
   const raw = String(req.headers.get("x-sync-token") || (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "") || "").trim();
   if (!raw || raw.length < 20) return json({ error: "Jeton manquant" }, 401);
   const db = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
@@ -566,6 +567,8 @@ Deno.serve(async (req) => {
   }
   const bpm = Math.round(Number(body.bpm) || 0);
   const taps = Array.isArray(body.taps) ? body.taps.slice(0, 20) : [];
+  for (const t of taps) if (t && t.at == null && Number(t.ago) >= 0) t.at = Date.now() - Number(t.ago);
+  if (Array.isArray(body.hr_ago) && !body.hr) body.hr = body.hr_ago.filter((p) => Array.isArray(p)).map((p) => [Date.now() - Number(p[0]), Number(p[1])]);
   const rows = taps.filter((t) => t && typeof t.a === "string" && t.a.length < 80 && Number(t.at) > 16e11).map((t) => ({ session_id: sid, user_id: uid, action: t.a, at_ms: Math.round(Number(t.at)) }));
   const [, ins] = await Promise.all([
     bpm >= 30 && bpm <= 240 ? db.from("live_hr").upsert({ session_id: sid, user_id: uid, bpm, zone: zoneOf(zones, bpm), at: (/* @__PURE__ */ new Date()).toISOString() }) : null,
@@ -612,8 +615,36 @@ Deno.serve(async (req) => {
     await new Promise((r) => setTimeout(r, 200));
   }
   const enc = await encP;
-  return json({ enc, slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() });
+  const g = body.client === "garmin" && v && v.view ? garminRel(v.view) : void 0;
+  return json({ g, enc, slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() });
 });
+function garminRel(v) {
+  const now = Date.now(), ago = (x) => x ? Math.round((now - Number(x)) / 100) / 10 : null;
+  return {
+    t: v.done ? v.end && v.t0 ? Math.round((Number(v.end) - Number(v.t0)) / 100) / 10 : null : ago(v.t0),
+    seg: ago(v.seg0),
+    rel: v.rel ? ago(v.rel.s) : null,
+    rest: v.rest ? Math.round((Number(v.rest) - now) / 100) / 10 : null
+  };
+}
+async function garminPair(body) {
+  const device = String(body.device || "");
+  if (!/^[A-Za-z0-9]{12,64}$/.test(device)) return json({ error: "Montre inconnue" }, 400);
+  const db = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+  const { data: row } = await db.from("garmin_pairs").select("code,token,created_at").eq("device", device).maybeSingle();
+  if (row && row.token) {
+    await db.from("garmin_pairs").delete().eq("device", device);
+    return json({ token: row.token });
+  }
+  if (row && Date.now() - Date.parse(row.created_at) < 14 * 6e4) return json({ code: row.code });
+  await db.from("garmin_pairs").delete().lt("created_at", new Date(Date.now() - 60 * 6e4).toISOString());
+  for (let k = 0; k < 5; k++) {
+    const code = String(1e5 + Math.floor(Math.random() * 9e5));
+    const { error } = await db.from("garmin_pairs").upsert({ device, code, token: null, user_id: null, created_at: (/* @__PURE__ */ new Date()).toISOString() });
+    if (!error) return json({ code });
+  }
+  return json({ error: "Code indisponible, r\xE9essayez" }, 500);
+}
 async function encouragements(db, sid, slot, body) {
   if (!slot) return [];
   try {

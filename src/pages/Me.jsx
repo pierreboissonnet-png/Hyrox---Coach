@@ -511,6 +511,8 @@ export function Settings() {
     <Sec title="Données">
       <List>
         <Row icon="heart" color="#ff375f" title="Synchronisation Santé (iPhone)" sub="Sommeil et cardio envoyés automatiquement" href="#/moi/sync" />
+        <Row icon="timer" color="#30d158" title="Montre Garmin" sub="Relier l’app Hyrox de la montre (code à 6 chiffres)" href="#/moi/garmin" />
+        <Row icon="upload" color="#fc4c02" title="Strava" sub="Exporter vos séances en « Hybrid Racing »" href="#/moi/strava" />
         <Row icon="upload" color="#0a84ff" title="Exporter mes données (JSON)" onClick={exportAll} />
         {api.demo && <Row icon="undo" color="#8e8e93" title="Réinitialiser la démo" onClick={() => { api.reset(); location.reload() }} />}
         {api.demo && <Row icon="close" color="#8e8e93" title="Quitter le mode démo" onClick={() => setDemo(false)} />}
@@ -625,6 +627,66 @@ function WatchLine() {
   return <div className="small" style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line, rgba(0,0,0,.08))' }}>
     <b>Apple Watch</b> · {!x.installed ? 'installez « Hyrox Coach » depuis l’app Watch de l’iPhone (section Disponibles).' : x.configured ? 'prête : ouvrez Hyrox sur la montre, choisissez la séance, puis pointez les relais et suivez votre FC.' : 'activez d’abord la synchro Santé ci-dessus : la montre reçoit alors votre accès.'}
   </div>
+}
+/** Strava : liaison du compte (une fois) ; l'export se fait depuis chaque séance terminée */
+export function StravaPage() {
+  const toast = useToast()
+  const st = useLoad(() => api.strava.call({ op: 'status' }), [])
+  const [busy, setBusy] = useState(false)
+  // Retour de la page d'autorisation Strava (code gardé par App.jsx)
+  useEffect(() => {
+    let p = null; try { p = JSON.parse(sessionStorage.getItem('hx-strava-code') || 'null') } catch {}
+    if (!p) return
+    sessionStorage.removeItem('hx-strava-code')
+    if (p.error) { toast('Liaison Strava annulée'); return }
+    setBusy(true)
+    api.strava.call({ op: 'connect', code: p.code, scope: p.scope }).then(r => { toast('Strava relié' + (r.athlete_name ? ' : ' + r.athlete_name : '')); st.reload() }).catch(e => toast(e.message)).finally(() => setBusy(false))
+  }, [])
+  async function connect() {
+    setBusy(true)
+    try {
+      const { client_id } = await api.strava.call({ op: 'config' })
+      const url = 'https://www.strava.com/oauth/authorize?client_id=' + encodeURIComponent(client_id) + '&response_type=code&approval_prompt=auto&scope=read,activity:write&redirect_uri=' + encodeURIComponent(location.origin + '/?strava=1')
+      if (isNative()) window.open(url, '_system'); else location.href = url
+    } catch (e) { toast(e.message) } finally { setBusy(false) }
+  }
+  async function disconnect() { setBusy(true); try { await api.strava.call({ op: 'disconnect' }); st.reload(); toast('Strava délié') } catch (e) { toast(e.message) } finally { setBusy(false) } }
+  const x = st.data
+  return <Page back="#/moi/reglages" title="Strava" subtitle="Vos séances envoyées sur Strava en « Hybrid Racing », avec les tours et le cardio.">
+    {st.error ? <div className="glass card small">{st.error.message}</div> : !x ? <p className="muted">Chargement…</p> : x.connected ? <>
+      <div className="glass card" style={{ borderLeft: '4px solid #fc4c02' }}><b>✓ Strava relié</b>{x.athlete_name ? <span className="muted"> · {x.athlete_name}</span> : null}
+        <p className="small muted" style={{ margin: '6px 0 0' }}>Dans une séance terminée : onglet <b>Analyse</b> › <b>Exporter vers Strava</b>. L’activité arrive en « Hybrid Racing », avec un tour par segment (courses, Rox, ateliers), votre fréquence cardiaque et le détail des temps. {x.exports.length ? x.exports.length + ' séance(s) déjà exportée(s).' : ''}</p></div>
+      <List><Row title="Délier Strava" sub="Les activités déjà envoyées restent sur Strava" onClick={disconnect} /></List>
+    </> : <div className="glass card">
+      <p className="small" style={{ marginTop: 0 }}>Reliez votre compte Strava une fois : vous pourrez ensuite envoyer chaque séance (course, simulation, entraînement) avec ses tours et votre cardio.</p>
+      <button className="btn block" disabled={busy} style={{ background: '#fc4c02' }} onClick={connect}>{busy ? 'Un instant…' : 'Relier Strava'}</button>
+      {isNative() && <p className="tiny muted" style={{ marginBottom: 0 }}>La page Strava s’ouvre dans le navigateur : connectez-vous ensuite à Hyrox Coach dans ce navigateur si besoin, la liaison vaut aussi pour l’app.</p>}
+    </div>}
+  </Page>
+}
+/** Montre Garmin : saisie du code affiché par l'app Hyrox de la montre */
+export function GarminLink() {
+  const { profile } = useApp(), toast = useToast()
+  const [code, setCode] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false)
+  async function link() {
+    setBusy(true)
+    try {
+      const token = 'hx_' + b64url(crypto.getRandomValues(new Uint8Array(32)))
+      await api.health.addToken(await sha256hex(token), 'Montre Garmin')
+      const ok = await api.health.garminClaim(code, token)
+      if (!ok) throw new Error('Code inconnu ou expiré : relancez Hyrox sur la montre pour en avoir un nouveau')
+      setDone(true); toast('Montre reliée')
+    } catch (e) { toast(/garmin_claim|schema cache|does not exist/.test(e.message) ? 'Montre Garmin pas encore activée (script supabase/garmin.sql)' : e.message) } finally { setBusy(false) }
+  }
+  if (!profile.consent_health) return <Page back="#/moi/reglages" title="Montre Garmin"><div className="glass card"><p className="small">Activez d’abord « Données de santé » dans les réglages : la montre envoie votre fréquence cardiaque.</p></div></Page>
+  return <Page back="#/moi/reglages" title="Montre Garmin" subtitle="App Hyrox sur Garmin (Instinct 2…) : séances, pointage, cardio en direct.">
+    {done ? <div className="glass card"><b>✓ Montre reliée</b><p className="small muted">Sur la montre, la liste de vos séances du jour s’affiche dans quelques secondes. Choisissez la séance : le bouton START pointe (tour, relais, fin d’atelier), le bouton BAS ouvre les autres actions.</p></div> : <>
+      <div className="glass card small" style={{ lineHeight: 1.5 }}>Ouvrez l’app <b>Hyrox</b> sur la montre : elle affiche un <b>code à 6 chiffres</b>. Saisissez-le ici (valable 15 minutes). La montre passe par l’app Garmin Connect du téléphone pour Internet.</div>
+      <List><Field label="Code de la montre"><input inputMode="numeric" maxLength={7} value={code} onChange={e => setCode(e.target.value.replace(/[^0-9 ]/g, ''))} placeholder="123 456" style={{ width: 110, textAlign: 'center', fontSize: 20, letterSpacing: 2 }} /></Field></List>
+      <button className="btn block" disabled={busy || code.replace(/\D/g, '').length !== 6} onClick={link} style={{ marginTop: 12 }}>{busy ? 'Liaison…' : 'Relier la montre'}</button>
+    </>}
+    <p className="foot">Pour délier une montre : Synchro Santé › révoquez le jeton « Montre Garmin ».</p>
+  </Page>
 }
 export function HealthSync() {
   const { profile } = useApp(), toast = useToast()

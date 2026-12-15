@@ -5,6 +5,14 @@ import { installCapture } from './lib/bugs.js'
 import './styles.css'
 
 installCapture()
+// Retour de l'autorisation Strava (?strava=1&code=…) : code gardé pour la page Réglages › Strava
+{
+  const q = new URLSearchParams(location.search)
+  if (q.get('strava')) {
+    try { sessionStorage.setItem('hx-strava-code', JSON.stringify({ code: q.get('code'), scope: q.get('scope'), error: q.get('error') })) } catch {}
+    history.replaceState(null, '', location.pathname + '#/moi/strava')
+  }
+}
 applySettings(loadSettings())
 // Mode spectateur : #/suivre/<jeton> s'ouvre sans compte, hors de l'app
 const Spectate = lazy(() => import('./pages/Spectate.jsx'))

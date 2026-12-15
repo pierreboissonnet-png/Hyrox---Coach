@@ -85,3 +85,18 @@ test('montre : tours de piste pointés avec l’objectif du tour, rappel de cons
   assert.equal(cur.view.btn[0].id, 'exit'); assert.equal(cur.view.btn[0].label, 'Fin SkiErg')
   d2 = applyTap(cur, d2, cur.view.k + '|exit', T0 + 480_000); assert.equal(d2.cp[2], 480_000)
 })
+
+test('Strava : TCX avec un tour par segment, FC et description', async () => {
+  const { buildTcx, stravaText, stravaLaps, stravaTag } = await import('../src/lib/strava.js')
+  const d = emptyData(1); d.startedAt = T0
+  SEGS.forEach((g, i) => { d.cp[i] = (i + 1) * 120_000 })
+  const s = { name: 'Hyrox Paris', kind: 'course', data: d }
+  const laps = stravaLaps(s)
+  assert.equal(laps.length, SEGS.length); assert.equal(laps[0].label, 'Course 1'); assert.equal(laps[2].label, 'SkiErg')
+  const hr = { t: Array.from({ length: 400 }, (_, k) => k * 10), bpm: Array.from({ length: 400 }, () => 160), offset_s: 0 }
+  const x = buildTcx(s, hr)
+  assert.match(x, /<Lap StartTime="/); assert.equal((x.match(/<Lap /g) || []).length, SEGS.length); assert.match(x, /<HeartRateBpm><Value>160<\/Value>/)
+  const t = stravaText(s, plan, 'Laurent')
+  assert.match(t.description, /en duo avec Laurent/); assert.match(t.description, /SkiErg 2:00/)
+  assert.equal(stravaTag('course'), 'Race')
+})

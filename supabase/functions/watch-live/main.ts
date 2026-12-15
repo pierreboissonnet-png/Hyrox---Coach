@@ -34,6 +34,8 @@ Deno.serve(async req => {
   if (req.method !== 'POST') return json({ error: 'POST attendu' }, 405)
   let body: any
   try { body = await req.json() } catch { return json({ error: 'JSON invalide' }, 400) }
+  // Montre Garmin : liaison par code (avant tout jeton). Voir supabase/garmin.sql
+  if (body.op === 'garmin-pair') return garminPair(body)
   const raw = String(req.headers.get('x-sync-token') || (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || '').trim()
   if (!raw || raw.length < 20) return json({ error: 'Jeton manquant' }, 401)
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
@@ -86,6 +88,9 @@ Deno.serve(async req => {
 
   const bpm = Math.round(Number(body.bpm) || 0)
   const taps = Array.isArray(body.taps) ? body.taps.slice(0, 20) : []
+  // Montre Garmin : heure du tap envoyée en « il y a n ms » (pas de grands nombres sur la montre)
+  for (const t of taps) if (t && t.at == null && Number(t.ago) >= 0) t.at = Date.now() - Number(t.ago)
+  if (Array.isArray(body.hr_ago) && !body.hr) body.hr = body.hr_ago.filter((p: any) => Array.isArray(p)).map((p: any) => [Date.now() - Number(p[0]), Number(p[1])])
   const rows = taps.filter((t: any) => t && typeof t.a === 'string' && t.a.length < 80 && Number(t.at) > 1.6e12).map((t: any) => ({ session_id: sid, user_id: uid, action: t.a, at_ms: Math.round(Number(t.at)) }))
   // Taps et FC du moment en parallèle (latence : chaque aller-retour compte)
   const [, ins] = await Promise.all([
@@ -141,8 +146,34 @@ Deno.serve(async req => {
     await new Promise(r => setTimeout(r, 200))
   }
   const enc = await encP
-  return json({ enc, slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() })
+  // Montre Garmin : temps relatifs en secondes (la montre ne lit pas bien les grands nombres)
+  const g = body.client === 'garmin' && v && v.view ? garminRel(v.view) : undefined
+  return json({ g, enc, slot: slotOf(s, uid), zones, zone: bpm ? zoneOf(zones, bpm) : null, view: v ? v.view : null, view_at: v ? v.updated_at : null, taps: rows.length, hr_ok: hrOk, started_at: st, now: Date.now() })
 })
+
+/** Temps relatifs pour la montre Garmin (s, à l'instant de la réponse) */
+function garminRel(v: any) {
+  const now = Date.now(), ago = (x: any) => x ? Math.round((now - Number(x)) / 100) / 10 : null
+  return { t: v.done ? (v.end && v.t0 ? Math.round((Number(v.end) - Number(v.t0)) / 100) / 10 : null) : ago(v.t0), seg: ago(v.seg0), rel: v.rel ? ago(v.rel.s) : null,
+    rest: v.rest ? Math.round((Number(v.rest) - now) / 100) / 10 : null }
+}
+
+/** Liaison d'une montre Garmin : code à 6 chiffres, puis remise du jeton (une seule fois) */
+async function garminPair(body: any) {
+  const device = String(body.device || '')
+  if (!/^[A-Za-z0-9]{12,64}$/.test(device)) return json({ error: 'Montre inconnue' }, 400)
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const { data: row } = await db.from('garmin_pairs').select('code,token,created_at').eq('device', device).maybeSingle()
+  if (row && row.token) { await db.from('garmin_pairs').delete().eq('device', device); return json({ token: row.token }) }
+  if (row && Date.now() - Date.parse(row.created_at) < 14 * 60e3) return json({ code: row.code })
+  await db.from('garmin_pairs').delete().lt('created_at', new Date(Date.now() - 60 * 60e3).toISOString())   // ménage
+  for (let k = 0; k < 5; k++) {
+    const code = String(100000 + Math.floor(Math.random() * 900000))
+    const { error } = await db.from('garmin_pairs').upsert({ device, code, token: null, user_id: null, created_at: new Date().toISOString() })
+    if (!error) return json({ code })
+  }
+  return json({ error: 'Code indisponible, réessayez' }, 500)
+}
 
 /** Encouragements à afficher (5 dernières minutes, pas encore vus) ; marque comme vus ceux renvoyés par la montre */
 async function encouragements(db: any, sid: string, slot: string | null, body: any) {

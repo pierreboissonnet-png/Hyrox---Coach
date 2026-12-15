@@ -78,6 +78,15 @@ const supaApi = {
       return () => sb.removeChannel(ch)
     },
   },
+  // Strava (fonction « strava », supabase/strava.sql) : liaison et export « Hybrid Racing »
+  strava: {
+    async call(body) {
+      const { data, error } = await sb.functions.invoke('strava', { body })
+      if (error) { let m = error.message; try { const j = await error.context.json(); m = j.error || m } catch {} throw new Error(m) }
+      if (data && data.error) throw new Error(data.error)
+      return data
+    },
+  },
   // Mode spectateur (supabase/spectateur.sql) : lien de suivi, encouragements et tchat
   spectate: {
     get: async sid => ok(await sb.from('spectate').select('*').eq('session_id', sid).maybeSingle()),
@@ -113,6 +122,8 @@ const supaApi = {
   health: {
     endpoint: () => URL_ + '/functions/v1/health-sync',
     tokens: async () => ok(await sb.from('health_tokens').select('id,label,created_at,last_used,last_summary').order('created_at', { ascending: false })),
+    /** Montre Garmin : rattache le code affiché sur la montre au jeton créé ici (supabase/garmin.sql) */
+    garminClaim: async (code, token) => ok(await sb.rpc('garmin_claim', { p_code: code, p_token: token })),
     addToken: async (hash, label) => ok(await sb.from('health_tokens').insert({ token_hash: hash, label }).select('id').single()),
     removeToken: async id => ok(await sb.from('health_tokens').delete().eq('id', id)),
     samples: async (uid, days) => ok(await sb.from('hr_samples').select('day,t,bpm,source').eq('user_id', uid).in('day', days)),
