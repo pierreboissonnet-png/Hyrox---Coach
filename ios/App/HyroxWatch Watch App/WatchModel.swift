@@ -75,6 +75,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         configured = endpoint != nil && token != nil
         if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
         workout.onHR = { [weak self] v, d in Task { @MainActor in self?.receive(bpm: v, at: d) } }
+        workout.onError = { [weak self] m in Task { @MainActor in self?.error = m } }
     }
 
     // MARK: Configuration (envoyée par l'app iPhone)
@@ -178,6 +179,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         encQueue = []; encDone = []; encBanner = nil; lastBannerAt = nil; lastTapAt = nil
         sessionStart = Date()
         await workout.requestAuthorization()
+        if workout.healthDenied { self.error = "Accès Santé refusé : sur la montre, Réglages › Santé › Apps › Hyrox › tout autoriser (ou iPhone › Réglages › Santé › Accès aux données)." }
         do { try await workout.start() } catch { self.error = "Séance impossible : \(error.localizedDescription)" }
         // Bouton Action (Ultra) : pendant la séance, chaque pression = « Relais suivant »
         donateNextStepAction()

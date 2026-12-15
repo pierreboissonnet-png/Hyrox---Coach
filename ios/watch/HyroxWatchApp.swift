@@ -143,6 +143,7 @@ struct ControlsView: View {
                 Button(role: .destructive) { Task { await m.finish() } } label: { Label("Terminer", systemImage: "xmark") }
                     .tint(.red)
                 Text("Enregistré dans Activité (renforcement fonctionnel)").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red).multilineTextAlignment(.center) }
                 if m.bpm == 0 {
                     Text("Pas de cardio ? Réglages › Santé › Apps › Hyrox : tout autoriser. Et ne lancez pas une autre app d'exercice en même temps.").font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center)
                 }

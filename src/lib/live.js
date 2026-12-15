@@ -43,8 +43,11 @@ export function hyroxView(s, d, plan, who, duo, actions) {
   else if (!duo) B.push(btn('end', 'Fin ' + STATION[st.id].label, 'red', '→ Rox', null))
   else if (open) {
     const w2 = other(open.w)
-    B.push(btn('swap:' + w2, 'Relais → ' + nm(w2), w2, nextPlanned ? (nextPlanned.w === w2 ? 'prévu ' + nextPlanned.label : 'hors plan') : 'au-delà du plan', null))
-    B.push(btn('exit', 'Sortie atelier', 'red', null, null))
+    // Dernier relais du plan en cours : le bouton principal (et le bouton Action / double tape) termine l'atelier
+    const last = pr.length > 0 && rels.length >= pr.length
+    const swapB = btn('swap:' + w2, 'Relais → ' + nm(w2), w2, nextPlanned ? (nextPlanned.w === w2 ? 'prévu ' + nextPlanned.label : 'hors plan') : 'au-delà du plan', null)
+    const exitB = btn('exit', last ? 'Fin ' + STATION[st.id].label : 'Sortie atelier', 'red', last ? 'dernier relais du plan' : null, null)
+    if (last) B.push(exitB, swapB); else B.push(swapB, exitB)
     B.push(btn('stop', 'Pause relais', 'plain', null, null))
   } else { const f = (nextPlanned && nextPlanned.w) || 'A'; [f, other(f)].forEach(w => B.push(btn('rel:' + w, 'Départ ' + nm(w), w, w === f && nextPlanned ? nextPlanned.label : null, null))); B.push(btn('exit', 'Sortie atelier', 'red', null, null)) }
   // Actions (toutes reçoivent la copie des données et le temps relatif au départ)

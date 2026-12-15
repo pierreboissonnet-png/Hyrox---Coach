@@ -16,6 +16,12 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
     private(set) var startDate: Date?
     /// FC reçue du capteur (valeur, date de mesure)
     var onHR: ((Double, Date) -> Void)?
+    /// Séance arrêtée par watchOS (autre app d'exercice lancée, accès refusé…) : message affiché sur la montre
+    var onError: ((String) -> Void)?
+    /// Accès Santé refusé à Hyrox (enregistrement des séances ou de la FC) : sans lui, pas de cardio
+    var healthDenied: Bool {
+        store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingDenied || store.authorizationStatus(for: HKQuantityType(.heartRate)) == .sharingDenied
+    }
     private let bpmUnit = HKUnit.count().unitDivided(by: .minute())
 
     func requestAuthorization() async {
@@ -78,7 +84,9 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
 
     // MARK: HKWorkoutSessionDelegate
     func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {}
-    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {}
+    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        onError?("Séance arrêtée par la montre : " + error.localizedDescription + " (une autre app d'exercice est-elle lancée ?)")
+    }
 
     // MARK: HKLiveWorkoutBuilderDelegate
     func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}

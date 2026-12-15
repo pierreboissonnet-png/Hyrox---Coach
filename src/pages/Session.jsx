@@ -209,6 +209,11 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
   else if (g.type === 'rox' && !duo) pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Début {STATION[st.id].label}<small>fin du Rox</small></button>
   else if (g.type === 'rox') { const first = (pr[0] && pr[0].w) || 'A'; pad = <>{sBtn(first, 'Départ ' + nm(first), actions.roxStart, 'premier relais (plan)')}{sBtn(other(first), 'Départ ' + nm(other(first)), actions.roxStart, 'hors plan')}</> }
   else if (!duo) pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Fin {STATION[st.id].label}<small>→ Rox</small></button>
+  else if (open && pr.length > 0 && rels.length >= pr.length) pad = <>
+    <button className="btn red full" onClick={() => act(actions.exitStation)}>Fin {STATION[st.id].label}<small>dernier relais du plan terminé</small></button>
+    {sBtn(other(open.w), 'Relais → ' + nm(other(open.w)), actions.swapRelay, 'hors plan')}
+    <button className="btn glass small" style={{ minHeight: 44 }} onClick={() => act(actions.stopRelay)}>Pause</button>
+  </>
   else if (open) pad = <>
     {sBtn(other(open.w), 'Relais → ' + nm(other(open.w)), actions.swapRelay, nextPlanned ? (nextPlanned.w === other(open.w) ? 'prévu ' + nextPlanned.label : 'hors plan') : 'au-delà du plan')}
     <button className="btn red" onClick={() => act(actions.exitStation)}>Sortie atelier<small>fin du dernier relais</small></button>
