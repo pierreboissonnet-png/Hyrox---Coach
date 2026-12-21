@@ -243,7 +243,7 @@ struct WeekView: View {
     let e: HXEntry
     @Environment(\.widgetFamily) var family
     var body: some View {
-        let p = e.g?.weekProgress(at: e.date) ?? (0, 0)
+        let p = e.g?.weekProgress(at: e.date) ?? (done: 0, planned: 0)
         let frac = p.planned > 0 ? min(1, Double(p.done) / Double(p.planned)) : 0
         switch family {
         case .accessoryCircular:
@@ -311,7 +311,7 @@ struct DayDots: View {
 struct WeekLarge: View {
     let e: HXEntry
     var body: some View {
-        let today = HXGlance.iso(e.date), p = e.g?.weekProgress(at: e.date) ?? (0, 0)
+        let today = HXGlance.iso(e.date), p = e.g?.weekProgress(at: e.date) ?? (done: 0, planned: 0)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("MA SEMAINE").font(.system(size: 11, weight: .bold)).tracking(0.6).foregroundStyle(hxGreen)
