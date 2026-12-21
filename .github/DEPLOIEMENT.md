@@ -19,6 +19,10 @@ Ajoutez ces **7 secrets** dans **GitHub › Settings › Secrets and variables �
 | `APPLE_CERTIFICATE_PASSWORD` | Mot de passe choisi à l'export du `.p12` |
 | `IOS_PROVISION_PROFILE_BASE64` | Profil **App Store Connect** de `fr.boissonnet.hyroxcoach` en base64 |
 | `WATCH_PROVISION_PROFILE_BASE64` | Profil **App Store Connect** de `fr.boissonnet.hyroxcoach.watchkitapp` en base64 |
+| `WIDGET_PROVISION_PROFILE_BASE64` | Profil **App Store Connect** de `fr.boissonnet.hyroxcoach.widget` (widgets iPhone, Live Activity) en base64 |
+| `WATCH_WIDGET_PROVISION_PROFILE_BASE64` | Profil **App Store Connect** de `fr.boissonnet.hyroxcoach.watchkitapp.widget` (complications) en base64 |
+
+Les 4 Bundle IDs doivent avoir la capacité **App Groups** avec `group.fr.boissonnet.hyroxcoach` ; régénérez les profils après l'avoir activée. Sous Windows : `[Convert]::ToBase64String([IO.File]::ReadAllBytes("chemin\fichier.mobileprovision")) | Set-Clipboard`.
 | `APP_STORE_CONNECT_KEY_ID` | Key ID de la clé API App Store Connect (10 caractères) |
 | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID App Store Connect (UUID) |
 | `APP_STORE_CONNECT_PRIVATE_KEY` | Contenu complet du fichier `AuthKey_XXXXXXXXXX.p8` (texte brut ou base64) |
