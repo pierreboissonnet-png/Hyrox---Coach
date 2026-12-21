@@ -41,6 +41,8 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
           WATCH_PROVISION_PROFILE_BASE64: ${{ secrets.WATCH_PROVISION_PROFILE_BASE64 }}
+          WIDGET_PROVISION_PROFILE_BASE64: ${{ secrets.WIDGET_PROVISION_PROFILE_BASE64 }}
+          WATCH_WIDGET_PROVISION_PROFILE_BASE64: ${{ secrets.WATCH_WIDGET_PROVISION_PROFILE_BASE64 }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
@@ -50,6 +52,8 @@ jobs:
           [ -z "$APPLE_CERTIFICATE_PASSWORD" ] && missing+=("APPLE_CERTIFICATE_PASSWORD")
           [ -z "$IOS_PROVISION_PROFILE_BASE64" ] && missing+=("IOS_PROVISION_PROFILE_BASE64")
           [ -z "$WATCH_PROVISION_PROFILE_BASE64" ] && missing+=("WATCH_PROVISION_PROFILE_BASE64")
+          [ -z "$WIDGET_PROVISION_PROFILE_BASE64" ] && missing+=("WIDGET_PROVISION_PROFILE_BASE64")
+          [ -z "$WATCH_WIDGET_PROVISION_PROFILE_BASE64" ] && missing+=("WATCH_WIDGET_PROVISION_PROFILE_BASE64")
           [ -z "$APP_STORE_CONNECT_KEY_ID" ] && missing+=("APP_STORE_CONNECT_KEY_ID")
           [ -z "$APP_STORE_CONNECT_ISSUER_ID" ] && missing+=("APP_STORE_CONNECT_ISSUER_ID")
           [ -z "$APP_STORE_CONNECT_PRIVATE_KEY" ] && missing+=("APP_STORE_CONNECT_PRIVATE_KEY")
@@ -136,19 +140,27 @@ jobs:
         env:
           IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
           WATCH_PROVISION_PROFILE_BASE64: ${{ secrets.WATCH_PROVISION_PROFILE_BASE64 }}
+          WIDGET_PROVISION_PROFILE_BASE64: ${{ secrets.WIDGET_PROVISION_PROFILE_BASE64 }}
+          WATCH_WIDGET_PROVISION_PROFILE_BASE64: ${{ secrets.WATCH_WIDGET_PROVISION_PROFILE_BASE64 }}
           INPUT_MARKETING_VERSION: ${{ inputs.marketing_version }}
           BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
           IOS_PROFILE="$RUNNER_TEMP/ios.mobileprovision"
           WATCH_PROFILE="$RUNNER_TEMP/watch.mobileprovision"
+          WIDGET_PROFILE="$RUNNER_TEMP/widget.mobileprovision"
+          WATCH_WIDGET_PROFILE="$RUNNER_TEMP/watch-widget.mobileprovision"
 
           printf '%s' "$IOS_PROVISION_PROFILE_BASE64" | tr -d '[:space:]' | base64 --decode > "$IOS_PROFILE"
           printf '%s' "$WATCH_PROVISION_PROFILE_BASE64" | tr -d '[:space:]' | base64 --decode > "$WATCH_PROFILE"
+          printf '%s' "$WIDGET_PROVISION_PROFILE_BASE64" | tr -d '[:space:]' | base64 --decode > "$WIDGET_PROFILE"
+          printf '%s' "$WATCH_WIDGET_PROVISION_PROFILE_BASE64" | tr -d '[:space:]' | base64 --decode > "$WATCH_WIDGET_PROFILE"
 
           python3 .github/scripts/prepare-ios-signing.py \
             --pbxproj ios/App/App.xcodeproj/project.pbxproj \
             --ios-profile "$IOS_PROFILE" \
             --watch-profile "$WATCH_PROFILE" \
+            --widget-profile "$WIDGET_PROFILE" \
+            --watch-widget-profile "$WATCH_WIDGET_PROFILE" \
             --export-options "$RUNNER_TEMP/ExportOptions.plist" \
             --build-number "$BUILD_NUMBER" \
             --marketing-version "$INPUT_MARKETING_VERSION"
@@ -169,6 +181,10 @@ jobs:
             exit 1
           fi
           echo "App watchOS vérifiée dans l'archive : $WATCH_APP"
+          for EXT in "$RUNNER_TEMP/HyroxCoach.xcarchive/Products/Applications/App.app/PlugIns/HyroxWidgetExtension.appex" "$WATCH_APP/PlugIns/HyroxWatchWidgetExtension.appex"; do
+            if [ ! -d "$EXT" ]; then echo "::error::Widget absent de l'archive ($EXT)."; exit 1; fi
+            echo "Widget vérifié dans l'archive : $EXT"
+          done
 
       - name: Publier sur TestFlight (App Store Connect)
         env:
@@ -199,6 +215,8 @@ jobs:
           rm -f "$RUNNER_TEMP/apple_distribution.p12" \
                 "$RUNNER_TEMP/ios.mobileprovision" \
                 "$RUNNER_TEMP/watch.mobileprovision" \
+                "$RUNNER_TEMP/widget.mobileprovision" \
+                "$RUNNER_TEMP/watch-widget.mobileprovision" \
                 "$RUNNER_TEMP"/AuthKey_*.p8 \
                 "$RUNNER_TEMP/ExportOptions.plist"
 
@@ -208,6 +226,6 @@ jobs:
             echo "## Publication iOS & watchOS (TestFlight)"
             echo "- **Statut** : Envoyé sur App Store Connect (TestFlight)"
             echo "- **Version** : \`${{ steps.signing.outputs.marketing_version }}\` (build \`${{ steps.signing.outputs.build_number }}\`)"
-            echo "- **Cibles incluses** : iPhone (\`fr.boissonnet.hyroxcoach\`) + Apple Watch (\`fr.boissonnet.hyroxcoach.watchkitapp\`)"
+            echo "- **Cibles incluses** : iPhone (\`fr.boissonnet.hyroxcoach\`) + Apple Watch (\`fr.boissonnet.hyroxcoach.watchkitapp\`) + widgets (\`.widget\`, \`.watchkitapp.widget\`)"
             echo "- **Commit** : \`${GITHUB_SHA::7}\`"
           } >> "$GITHUB_STEP_SUMMARY"
