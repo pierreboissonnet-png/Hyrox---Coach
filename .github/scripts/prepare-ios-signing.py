@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+APP_GROUP = "group.fr.boissonnet.hyroxcoach"
+
 
 def parse_mobileprovision(path: Path) -> dict:
     raw = path.read_bytes()
@@ -64,8 +66,8 @@ def validate_profile(profile: dict, expected_bundle_id: str, label: str) -> tupl
             f"Profil {label} (« {name} ») ne correspond pas au Bundle ID attendu.\n"
             f"  Attendu : {expected_app_id}\n"
             f"  Trouvé  : {app_id}\n"
-            "Vérifiez que IOS_PROVISION_PROFILE_BASE64 et WATCH_PROVISION_PROFILE_BASE64 "
-            "ne sont pas inversés."
+            "Vérifiez que les secrets *_PROVISION_PROFILE_BASE64 ne sont pas inversés "
+            "(iPhone, montre, widget iPhone, widget montre)."
         )
 
     if isinstance(expiration, dt.datetime):
@@ -79,6 +81,14 @@ def validate_profile(profile: dict, expected_bundle_id: str, label: str) -> tupl
                 f"Profil {label} (« {name} ») expiré le {exp_utc.isoformat()}. "
                 "Régénérez-le dans Apple Developer Portal et mettez à jour le secret GitHub."
             )
+
+    groups = entitlements.get("com.apple.security.application-groups") or []
+    if APP_GROUP not in groups:
+        raise ValueError(
+            f"Profil {label} (« {name} ») sans l'App Group {APP_GROUP}.\n"
+            "Dans Apple Developer › Identifiers, cochez « App Groups » sur ce Bundle ID et choisissez le groupe, "
+            "puis Profiles › ce profil › Edit › Save › Download, et mettez à jour le secret GitHub."
+        )
 
     return uuid, name, team_id
 
@@ -206,11 +216,15 @@ def main() -> int:
     parser.add_argument("--pbxproj", type=Path, required=True)
     parser.add_argument("--ios-profile", type=Path, required=True)
     parser.add_argument("--watch-profile", type=Path, required=True)
+    parser.add_argument("--widget-profile", type=Path, required=True)
+    parser.add_argument("--watch-widget-profile", type=Path, required=True)
     parser.add_argument("--export-options", type=Path, required=True)
     parser.add_argument("--build-number", required=True)
     parser.add_argument("--marketing-version", default="")
     parser.add_argument("--ios-bundle-id", default="fr.boissonnet.hyroxcoach")
     parser.add_argument("--watch-bundle-id", default="fr.boissonnet.hyroxcoach.watchkitapp")
+    parser.add_argument("--widget-bundle-id", default="fr.boissonnet.hyroxcoach.widget")
+    parser.add_argument("--watch-widget-bundle-id", default="fr.boissonnet.hyroxcoach.watchkitapp.widget")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -224,26 +238,24 @@ def main() -> int:
             f"marketing_version invalide (format attendu ex. 1.0 ou 1.2.3) : {marketing_version!r}"
         )
 
-    ios_plist = parse_mobileprovision(args.ios_profile)
-    watch_plist = parse_mobileprovision(args.watch_profile)
-
-    ios_uuid, ios_name, ios_team = validate_profile(ios_plist, args.ios_bundle_id, "iOS")
-    watch_uuid, watch_name, watch_team = validate_profile(watch_plist, args.watch_bundle_id, "watchOS")
-
-    if ios_team != watch_team:
-        raise ValueError(
-            f"Team ID différent entre les profils iOS ({ios_team}) et watchOS ({watch_team})."
-        )
-
-    team_id = ios_team
-    bundle_profiles = {
-        args.ios_bundle_id: ios_uuid,
-        args.watch_bundle_id: watch_uuid,
-    }
-
-    if not args.dry_run:
-        install_profile(args.ios_profile, ios_uuid)
-        install_profile(args.watch_profile, watch_uuid)
+    targets = [
+        ("iOS", args.ios_profile, args.ios_bundle_id),
+        ("watchOS", args.watch_profile, args.watch_bundle_id),
+        ("widget iPhone", args.widget_profile, args.widget_bundle_id),
+        ("widget montre", args.watch_widget_profile, args.watch_widget_bundle_id),
+    ]
+    bundle_profiles: dict[str, str] = {}
+    names: list[str] = []
+    team_id = ""
+    for label, path, bundle in targets:
+        uuid, name, team = validate_profile(parse_mobileprovision(path), bundle, label)
+        if team_id and team != team_id:
+            raise ValueError(f"Team ID différent entre les profils ({team_id} / {team} pour {label}).")
+        team_id = team
+        bundle_profiles[bundle] = uuid
+        names.append(f"Profil {label:<14}: {name} ({uuid})")
+        if not args.dry_run:
+            install_profile(path, uuid)
 
     original = args.pbxproj.read_text(encoding="utf-8")
     updated, resolved_mv = patch_pbxproj(
@@ -260,8 +272,8 @@ def main() -> int:
 
     print(f"Team ID          : {team_id}")
     print(f"Version          : {resolved_mv} (build {build_number})")
-    print(f"Profil iOS       : {ios_name} ({ios_uuid})")
-    print(f"Profil watchOS   : {watch_name} ({watch_uuid})")
+    for line in names:
+        print(line)
     print(f"ExportOptions    : {args.export_options}")
 
     github_output = os.environ.get("GITHUB_OUTPUT")
