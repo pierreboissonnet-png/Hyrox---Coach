@@ -309,7 +309,8 @@ html::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-i
 html::before { top: 0; height: calc(env(safe-area-inset-top) + 58px);
   background: linear-gradient(to bottom, var(--bg1) 0%, color-mix(in srgb, var(--bg1) 85%, transparent) 55%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); mask-image: linear-gradient(to bottom, #000 65%, transparent) }
-html:has(.sticky-tabs)::before { height: calc(env(safe-area-inset-top) + 112px) }
+/* Onglets collants : bande floutée agrandie seulement une fois le grand titre défilé (sinon le titre « Plan » était flouté) */
+html.hx-scrolled:has(.sticky-tabs)::before { height: calc(env(safe-area-inset-top) + 112px) }
 body::after { bottom: 0; height: calc(env(safe-area-inset-bottom) + 92px);
   background: linear-gradient(to top, var(--bg2) 0%, color-mix(in srgb, var(--bg2) 80%, transparent) 50%, transparent 100%);
   -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent) }

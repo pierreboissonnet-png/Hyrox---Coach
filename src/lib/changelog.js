@@ -1,5 +1,6 @@
 // Historique des versions (menu discret : Moi › Versions et nouveautés). La plus récente en premier.
 export const CHANGELOG = [
+  { v: '2.1.1', d: '2026-12-21', t: 'Corrections', items: ['Le titre des écrans à onglets (Plan, Moi…) n’est plus flouté en haut de page.'] },
   { v: '2.1.0', d: '2026-12-21', t: 'Équipes à plusieurs et nouveaux widgets', items: [
     'Équipes : duo (2), relais Hyrox (4) ou groupe jusqu’à 30 (Hurricane Heat, marathon, semi, 10 km…).',
     'Groupe et relais : course commune (J-X chez chaque membre), membres et séances de la semaine, fil des séances (sans cardio ni santé), suivi en direct le jour J.',

@@ -70,6 +70,12 @@ export function Nav({ back, title, actions }) {
     <div className="actions">{actions}<a className="icon-btn glass" href="#/recherche" aria-label="Rechercher un menu ou une fonction" title="Rechercher"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg></a><button className="icon-btn glass bugbtn" data-bug onClick={() => dispatchEvent(new Event('hx-bug'))} aria-label="Signaler un problème" title="Signaler un problème"><Icon name="bug" size={20} /></button>{acc && <button className="avatar-btn" onClick={acc.open} aria-label="Mon compte" title="Mon compte">{acc.initial}</button>}</div>
   </div>
 }
+// Page défilée (au-delà du grand titre) : sert au flou du haut d'écran (styles.css, .hx-scrolled)
+if (typeof window !== 'undefined' && !window.__hxScrollWatch) {
+  window.__hxScrollWatch = true
+  const f = () => document.documentElement.classList.toggle('hx-scrolled', window.scrollY > 40)
+  window.addEventListener('scroll', f, { passive: true }); window.addEventListener('hashchange', () => setTimeout(f, 50)); f()
+}
 export function Page({ title: title0, subtitle, back: back0, actions, children }) {
   // Dans un onglet à sous-parties : titre de l'onglet, pas de « Retour », et la barre des sous-parties
   const hub = useContext(HubCtx)
