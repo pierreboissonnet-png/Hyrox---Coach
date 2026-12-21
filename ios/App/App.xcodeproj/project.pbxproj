@@ -24,6 +24,15 @@
 		B00C00000000000000000007 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000007 /* WatchBridge.swift */; };
 		B00C00000000000000000008 /* HXLivePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000008 /* HXLivePlugin.swift */; };
 		B00C00000000000000000009 /* AppleAIPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000009 /* AppleAIPlugin.swift */; };
+		AB0100000000000000000001 /* HXGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000003 /* HXGlance.swift */; };
+		AB0100000000000000000002 /* HyroxWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000001 /* HyroxWidget.swift */; };
+		AB0100000000000000000003 /* HyroxLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000002 /* HyroxLiveActivity.swift */; };
+		AB0100000000000000000004 /* HXGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000003 /* HXGlance.swift */; };
+		AB0100000000000000000005 /* HXShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D00000000000000000005 /* HXShared.swift */; };
+		AB0100000000000000000006 /* HyroxWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000001 /* HyroxWidget.swift */; };
+		AB0100000000000000000007 /* HXGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000003 /* HXGlance.swift */; };
+		AB0100000000000000000008 /* HyroxWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000006 /* HyroxWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AB0100000000000000000009 /* HyroxWatchWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000009 /* HyroxWatchWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,6 +42,20 @@
 			proxyType = 1;
 			remoteGlobalIDString = A86ADD6030C0A2AD00E0AECA;
 			remoteInfo = "HyroxWatch Watch App";
+		};
+		AB0400000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB0200000000000000000001;
+			remoteInfo = HyroxWidgetExtension;
+		};
+		AB0400000000000000000004 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB0300000000000000000001;
+			remoteInfo = HyroxWatchWidgetExtension;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -46,6 +69,28 @@
 				A86ADD6B30C0A2AE00E0AECA /* HyroxWatch Watch App.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0400000000000000000001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AB0100000000000000000008 /* HyroxWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0400000000000000000002 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AB0100000000000000000009 /* HyroxWatchWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -72,6 +117,15 @@
 		F00D00000000000000000007 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
 		F00D00000000000000000008 /* HXLivePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXLivePlugin.swift; sourceTree = "<group>"; };
 		F00D00000000000000000009 /* AppleAIPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleAIPlugin.swift; sourceTree = "<group>"; };
+		AB0000000000000000000001 /* HyroxWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HyroxWidget.swift; sourceTree = "<group>"; };
+		AB0000000000000000000002 /* HyroxLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HyroxLiveActivity.swift; sourceTree = "<group>"; };
+		AB0000000000000000000003 /* HXGlance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXGlance.swift; sourceTree = "<group>"; };
+		AB0000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AB0000000000000000000005 /* HyroxWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HyroxWidget.entitlements; sourceTree = "<group>"; };
+		AB0000000000000000000006 /* HyroxWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HyroxWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB0000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AB0000000000000000000008 /* HyroxWatchWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HyroxWatchWidget.entitlements; sourceTree = "<group>"; };
+		AB0000000000000000000009 /* HyroxWatchWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HyroxWatchWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -94,6 +148,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AB0200000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0300000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -104,6 +172,8 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				A86ADD6230C0A2AD00E0AECA /* HyroxWatch Watch App */,
+				AB000000000000000000000A /* HyroxWidget */,
+				AB000000000000000000000B /* HyroxWatchWidget */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -113,6 +183,8 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				A86ADD6130C0A2AD00E0AECA /* HyroxWatch Watch App.app */,
+				AB0000000000000000000006 /* HyroxWidgetExtension.appex */,
+				AB0000000000000000000009 /* HyroxWatchWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -141,6 +213,27 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		AB000000000000000000000A /* HyroxWidget */ = {
+			isa = PBXGroup;
+			children = (
+				AB0000000000000000000001 /* HyroxWidget.swift */,
+				AB0000000000000000000002 /* HyroxLiveActivity.swift */,
+				AB0000000000000000000003 /* HXGlance.swift */,
+				AB0000000000000000000005 /* HyroxWidget.entitlements */,
+				AB0000000000000000000004 /* Info.plist */,
+			);
+			path = HyroxWidget;
+			sourceTree = "<group>";
+		};
+		AB000000000000000000000B /* HyroxWatchWidget */ = {
+			isa = PBXGroup;
+			children = (
+				AB0000000000000000000008 /* HyroxWatchWidget.entitlements */,
+				AB0000000000000000000007 /* Info.plist */,
+			);
+			path = HyroxWatchWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -152,11 +245,13 @@
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				A86ADD6F30C0A2AE00E0AECA /* Embed Watch Content */,
+				AB0400000000000000000001 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				A86ADD6A30C0A2AE00E0AECA /* PBXTargetDependency */,
+				AB0400000000000000000005 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -173,10 +268,12 @@
 				A86ADD5D30C0A2AD00E0AECA /* Sources */,
 				A86ADD5E30C0A2AD00E0AECA /* Frameworks */,
 				A86ADD5F30C0A2AD00E0AECA /* Resources */,
+				AB0400000000000000000002 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AB0400000000000000000006 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A86ADD6230C0A2AD00E0AECA /* HyroxWatch Watch App */,
@@ -187,6 +284,44 @@
 			productName = "HyroxWatch Watch App";
 			productReference = A86ADD6130C0A2AD00E0AECA /* HyroxWatch Watch App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		AB0200000000000000000001 /* HyroxWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB0200000000000000000005 /* Build configuration list for PBXNativeTarget "HyroxWidgetExtension" */;
+			buildPhases = (
+				AB0200000000000000000002 /* Sources */,
+				AB0200000000000000000003 /* Frameworks */,
+				AB0200000000000000000004 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HyroxWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = HyroxWidgetExtension;
+			productReference = AB0000000000000000000006 /* HyroxWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AB0300000000000000000001 /* HyroxWatchWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB0300000000000000000005 /* Build configuration list for PBXNativeTarget "HyroxWatchWidgetExtension" */;
+			buildPhases = (
+				AB0300000000000000000002 /* Sources */,
+				AB0300000000000000000003 /* Frameworks */,
+				AB0300000000000000000004 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HyroxWatchWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = HyroxWatchWidgetExtension;
+			productReference = AB0000000000000000000009 /* HyroxWatchWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -203,6 +338,12 @@
 						ProvisioningStyle = Automatic;
 					};
 					A86ADD6030C0A2AD00E0AECA = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					AB0200000000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					AB0300000000000000000001 = {
 						CreatedOnToolsVersion = 27.2;
 					};
 				};
@@ -225,6 +366,8 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				A86ADD6030C0A2AD00E0AECA /* HyroxWatch Watch App */,
+				AB0200000000000000000001 /* HyroxWidgetExtension */,
+				AB0300000000000000000001 /* HyroxWatchWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -250,6 +393,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AB0200000000000000000004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0300000000000000000004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -266,6 +423,7 @@
 				B00C00000000000000000007 /* WatchBridge.swift in Sources */,
 				B00C00000000000000000008 /* HXLivePlugin.swift in Sources */,
 				B00C00000000000000000009 /* AppleAIPlugin.swift in Sources */,
+				AB0100000000000000000001 /* HXGlance.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -276,6 +434,26 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AB0200000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB0100000000000000000002 /* HyroxWidget.swift in Sources */,
+				AB0100000000000000000003 /* HyroxLiveActivity.swift in Sources */,
+				AB0100000000000000000004 /* HXGlance.swift in Sources */,
+				AB0100000000000000000005 /* HXShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB0300000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB0100000000000000000006 /* HyroxWidget.swift in Sources */,
+				AB0100000000000000000007 /* HXGlance.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -283,6 +461,16 @@
 			isa = PBXTargetDependency;
 			target = A86ADD6030C0A2AD00E0AECA /* HyroxWatch Watch App */;
 			targetProxy = A86ADD6930C0A2AE00E0AECA /* PBXContainerItemProxy */;
+		};
+		AB0400000000000000000005 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB0200000000000000000001 /* HyroxWidgetExtension */;
+			targetProxy = AB0400000000000000000003 /* PBXContainerItemProxy */;
+		};
+		AB0400000000000000000006 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB0300000000000000000001 /* HyroxWatchWidgetExtension */;
+			targetProxy = AB0400000000000000000004 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -557,6 +745,120 @@
 			};
 			name = Release;
 		};
+		AB0200000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ZRL39X5T3H;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Hyrox Coach";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				CODE_SIGN_ENTITLEMENTS = HyroxWidget/HyroxWidget.entitlements;
+				INFOPLIST_FILE = HyroxWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.boissonnet.hyroxcoach.widget;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+			name = Debug;
+		};
+		AB0200000000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ZRL39X5T3H;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Hyrox Coach";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				CODE_SIGN_ENTITLEMENTS = HyroxWidget/HyroxWidget.entitlements;
+				INFOPLIST_FILE = HyroxWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.boissonnet.hyroxcoach.widget;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		AB0300000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ZRL39X5T3H;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Hyrox Coach";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				CODE_SIGN_ENTITLEMENTS = HyroxWatchWidget/HyroxWatchWidget.entitlements;
+				INFOPLIST_FILE = HyroxWatchWidget/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.boissonnet.hyroxcoach.watchkitapp.widget;
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+			name = Debug;
+		};
+		AB0300000000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ZRL39X5T3H;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Hyrox Coach";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				CODE_SIGN_ENTITLEMENTS = HyroxWatchWidget/HyroxWatchWidget.entitlements;
+				INFOPLIST_FILE = HyroxWatchWidget/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.boissonnet.hyroxcoach.watchkitapp.widget;
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -583,6 +885,24 @@
 			buildConfigurations = (
 				A86ADD6D30C0A2AE00E0AECA /* Debug */,
 				A86ADD6E30C0A2AE00E0AECA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AB0200000000000000000005 /* Build configuration list for PBXNativeTarget "HyroxWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB0200000000000000000006 /* Debug */,
+				AB0200000000000000000007 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AB0300000000000000000005 /* Build configuration list for PBXNativeTarget "HyroxWatchWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB0300000000000000000006 /* Debug */,
+				AB0300000000000000000007 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

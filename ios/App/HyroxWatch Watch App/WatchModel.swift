@@ -84,6 +84,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     // MARK: Configuration (envoyée par l'app iPhone)
     private func store(_ c: [String: Any]) {
         if let p = c["prefs"] as? [String: Any] { WatchPrefs.restore(p) }
+        if let g = c["glance"] as? Data { HXGlance.store(g) }      // complications du cadran
         guard let e = c["endpoint"] as? String, let t = c["token"] as? String else { return }
         UserDefaults.standard.set(e, forKey: "endpoint"); UserDefaults.standard.set(t, forKey: "token")
         configured = true
@@ -101,6 +102,10 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     }
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         Task { @MainActor in self.store(applicationContext) }
+    }
+    /// Prochaine course et séances du plan, envoyées par l'iPhone pour les complications
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if let g = userInfo["glance"] as? Data { HXGlance.store(g) }
     }
     func askPhone() {
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }

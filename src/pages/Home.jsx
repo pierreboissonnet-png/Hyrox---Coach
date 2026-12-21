@@ -23,6 +23,8 @@ import { TrainSheet } from './Train.jsx'
 import { todayISO } from '../lib/hyrox.js'
 import { toneOf } from '../lib/tone.js'
 import { scheduleReminders } from '../lib/notify.js'
+import { widgetGlance } from '../lib/native.js'
+import { glanceOf } from '../lib/glance.js'
 
 export default function Home() {
   const { profile, races, sessions, teams, loaded } = useApp()
@@ -100,6 +102,10 @@ export default function Home() {
   React.useEffect(() => { if (!loaded) return
     scheduleReminders({ today: todayISO(), plan: tp && tp.d.key !== 'repos' ? { title: tp.d.title, done: !!tp.done || plannedToday.length > 0 } : null, race: next || null, testDue: !!main && (testDays == null || testDays >= 28), tone: toneOf(profile) }, settings.notif !== false)
   }, [loaded, tp && tp.done, next && next.id, settings.notif])
+  // Widgets iPhone et complications de la montre : prochaine course et séances des deux semaines
+  React.useEffect(() => { if (!loaded) return
+    widgetGlance(glanceOf({ today: todayISO(), race: next, raceType: next ? RACE_TYPE(next) : '', goal: next && next.goal_seconds ? fmt(next.goal_seconds) : '', tp, planned: plannedToday.map(s => s.name) }))
+  }, [loaded, tp && tp.done, tp && tp.week, next && next.id, plannedToday.length])
   const longDate = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   return <Page title={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')} subtitle={longDate.charAt(0).toUpperCase() + longDate.slice(1)}>
     {demoBar}

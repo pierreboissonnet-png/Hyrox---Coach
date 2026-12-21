@@ -50,6 +50,15 @@ export function liveActivity(sid, name, view, bpm, zone) {
   p.update({ sid, name: name || 'Séance', view, bpm: bpm || 0, zone: zone || 0 }).catch(() => {})
 }
 
+// ---------------------------------------------------------------- Widgets iPhone et complications Apple Watch
+let glLast = ''
+/** g : { race: { name, date, type, goal } | null, days: [{ date, title, detail, rest, done }] } */
+export function widgetGlance(g) {
+  const p = isIOS() ? plugin('HXLive') : null; if (!p || !p.glance) return
+  const key = JSON.stringify(g); if (key === glLast) return; glLast = key
+  p.glance(g).catch(() => {})   // ancienne app sans widgets : rien
+}
+
 // ---------------------------------------------------------------- Apple Intelligence (modèle sur l'iPhone)
 /** { available, reason } : Apple Intelligence utilisable sur cet iPhone (iPhone 15 Pro ou plus récent, iOS 26) */
 export async function appleAI() { const p = isIOS() ? plugin('AppleAI') : null; if (!p) return { available: false, reason: 'web' }; try { return await p.status() } catch { return { available: false, reason: 'module absent' } } }

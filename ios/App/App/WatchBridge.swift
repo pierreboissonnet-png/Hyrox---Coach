@@ -26,12 +26,23 @@ final class WatchBridge: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate {
         guard let e = HXLive.endpoint, let t = HXLive.token else { return nil }
         var c: [String: Any] = ["endpoint": e.absoluteString, "token": t]
         if let p = UserDefaults.standard.dictionary(forKey: "hx.watch.prefs") { c["prefs"] = p }
+        if let g = HXGlance.defaults.data(forKey: HXGlance.key) { c["glance"] = g }
         return c
     }
     /// À appeler dès que la synchro Santé est configurée (nouveau jeton)
     func pushConfig() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isPaired, let c = config else { return }
         try? WCSession.default.updateApplicationContext(c)
+    }
+    /// Widgets de la montre (complications) : la montre range ces données dans son propre App Group.
+    /// Si une complication Hyrox est sur le cadran, le transfert prioritaire réveille l'app montre (budget limité par jour).
+    func sendGlance(_ data: Data) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
+        let s = WCSession.default
+        for t in s.outstandingUserInfoTransfers where t.userInfo["glance"] != nil { t.cancel() }   // seule la dernière version compte
+        if s.isComplicationEnabled && s.remainingComplicationUserInfoTransfers > 0 { s.transferCurrentComplicationUserInfo(["glance": data]) }
+        else { s.transferUserInfo(["glance": data]) }
+        pushConfig()
     }
     var status: [String: Any] {
         guard WCSession.isSupported() else { return ["supported": false] }

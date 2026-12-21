@@ -79,15 +79,14 @@ Une mise à jour du site sur Vercel arrive dans l'app sans la reconstruire. Seul
    - `Privacy - Health Share Usage Description` : « Hyrox Coach lit votre fréquence cardiaque pendant la séance. »
    - `Privacy - Health Update Usage Description` : « Hyrox Coach enregistre vos séances dans Santé et Activité. »
 
-## E. Ajouter la Live Activity (une seule fois)
+## E. Widgets, complications et Live Activity
 
-1. **File › New › Target… › iOS › Widget Extension** › Next.
-   - Product Name : **`HyroxWidget`**.
-   - Cochez **Include Live Activity**. Décochez Configuration App Intent et Control.
-   - Cliquez sur **Finish**, puis **Activate**.
-2. Dans le Finder, videz le dossier **HyroxWidget** créé par Xcode de ses fichiers `.swift`. Copiez-y `ios/widget/HyroxLiveActivity.swift`.
-3. Cible **HyroxWidgetExtension** › **General** › **Minimum Deployments** : **iOS 17.0**.
-4. Dans Xcode, sélectionnez le fichier **App/HXShared.swift**. Dans le panneau de droite, **Target Membership** : cochez **App** ET **HyroxWidgetExtension**.
+Rien à faire dans Xcode : le projet contient déjà les deux extensions.
+- **HyroxWidgetExtension** (`fr.boissonnet.hyroxcoach.widget`, dossier `App/HyroxWidget`) : widgets « Compte à rebours » et « Séance du jour » de l'iPhone, et la Live Activity.
+- **HyroxWatchWidgetExtension** (`fr.boissonnet.hyroxcoach.watchkitapp.widget`, dossier `App/HyroxWatchWidget`) : complications du cadran. Elle utilise les fichiers `HyroxWidget.swift` et `HXGlance.swift` du dossier `HyroxWidget`.
+
+Les 4 cibles partagent l'App Group `group.fr.boissonnet.hyroxcoach`. Sur le portail Apple, il doit être coché sur les 4 Bundle IDs (voir `.github/DEPLOIEMENT.md`).
+`HXGlance.swift` existe en double, dans `HyroxWidget/` et `HyroxWatch Watch App/` : gardez les deux identiques (`npm test` le vérifie).
 
 ## F. Lancer
 

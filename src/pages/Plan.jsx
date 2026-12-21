@@ -366,7 +366,7 @@ export function useTodayPlan() {
   if (!P.plan) return null
   const w = P.plan.weeks.find(x => x.start === mondayOf(P.today)); if (!w) return null
   const d = w.days.find(x => x.date === P.today)
-  return d ? { d, phase: w.phase, done: P.doneOn(P.today), prog: P.prog, week: w, doneOn: P.doneOn, gaps: P.an.gaps, vitals: P.vitals, today: P.today, created: P.plan.created, extraOn: P.extraOn, extrasAll: P.extrasAll, wi: P.plan.weeks.indexOf(w), W: P.plan.weeks.length, raceName: P.plan.raceName } : null
+  return d ? { d, phase: w.phase, done: P.doneOn(P.today), prog: P.prog, week: w, doneOn: P.doneOn, gaps: P.an.gaps, vitals: P.vitals, today: P.today, created: P.plan.created, extraOn: P.extraOn, extrasAll: P.extrasAll, wi: P.plan.weeks.indexOf(w), W: P.plan.weeks.length, weekNext: P.plan.weeks[P.plan.weeks.indexOf(w) + 1] || null, raceName: P.plan.raceName } : null
 }
 
 /** Semaine type : cours avec coach (fixes), créneaux de renfo libre, repos imposés */

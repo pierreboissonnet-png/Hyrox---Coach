@@ -1,5 +1,9 @@
 // Historique des versions (menu discret : Moi › Versions et nouveautés). La plus récente en premier.
 export const CHANGELOG = [
+  { v: '2.0.1', d: '2026-12-21', t: 'Widgets et complications', items: [
+    'iPhone : widgets « Compte à rebours » (J-X avant la prochaine course) et « Séance du jour », sur l’écran d’accueil et l’écran verrouillé.',
+    'Apple Watch : complications J-X et séance du jour sur le cadran.',
+    'Live Activity de la séance (écran verrouillé, Dynamic Island) enfin affichée.'] },
   { v: '2.0.0', d: '2026-12-21', t: 'Version 2', items: [
     'Navigation : Accueil · Plan · + · Social · Moi (Progrès et Stats sont dans Moi). Nouvelle icône.',
     'Accueil : prochaine course en tête (J-X, objectif), accès rapides et un rappel utile au bon moment (séance du jour, nuit courte, test de niveau).',
