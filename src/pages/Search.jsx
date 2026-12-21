@@ -13,6 +13,8 @@ export const ENTRIES = [
   E('undo', '#8e8e93', 'Versions et nouveautés', 'Historique des mises à jour', '#/moi/versions', 'version versions nouveautes changelog historique mise a jour'),
   E('spark', '#ff9f0a', 'Générer une séance', 'Seul ou en groupe, cibles pour chacun', '#/seance/generer', 'generateur generer seance groupe plusieurs personnes amis materiel'),
   E('sound', '#ff453a', 'Ton du coach', 'Bienveillant, classique, motivant, exigeant, sergent-chef ; coach vocal', '#/moi/coach', 'ton coach voix vocal airpods sergent chef humeur motivation'),
+  E('flag', '#ff9f0a', 'Défis', 'Défis entre amis : classement, code', '#/social', 'defi defis challenge classement amis club wall balls'),
+  E('user', '#5e5ce6', 'Mode coach', 'Choisir mon coach, suivre mes athlètes', '#/social', 'coach entraineur athlete athletes suivre programmer'),
   E('team', '#ff9f0a', 'Équipes', 'Mes duos, invitations, courbe du duo', '#/equipe', 'equipe duo coequipier partenaire inviter invitation binome'),
   E('timer', '#0a84ff', 'Mes séances', 'Historique, séances prévues, activités', '#/plan/historique', 'seances historique entrainements liste activites strava'),
   E('play', '#30d158', 'Nouvelle séance Hyrox (chrono)', 'Chronométrer une simulation, en solo ou en duo', '#/seance/nouvelle', 'chrono chronometre simulation nouvelle seance lancer demarrer relais stopwatch'),

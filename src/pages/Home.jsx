@@ -22,6 +22,7 @@ import { LiveNow } from './Fans.jsx'
 import { TrainSheet } from './Train.jsx'
 import { todayISO } from '../lib/hyrox.js'
 import { toneOf } from '../lib/tone.js'
+import { scheduleReminders } from '../lib/notify.js'
 
 export default function Home() {
   const { profile, races, sessions, teams, loaded } = useApp()
@@ -94,6 +95,11 @@ export default function Home() {
     if (main && (testDays == null || testDays >= 28)) return { t: 'Test de niveau conseillé', s: (testDays == null ? 'Pas encore fait' : 'Le dernier date de ' + testDays + ' jours') + ' : il recalcule vos objectifs et la projection', h: '#/seance/specifique?tpl=test-niveau', c: '#1f9d4d' }
     return null
   })()
+  // Notifications (app iPhone / Android) : séance du jour à 18 h, veille et J-7 de course, test de niveau
+  const { settings } = useApp()
+  React.useEffect(() => { if (!loaded) return
+    scheduleReminders({ today: todayISO(), plan: tp && tp.d.key !== 'repos' ? { title: tp.d.title, done: !!tp.done || plannedToday.length > 0 } : null, race: next || null, testDue: !!main && (testDays == null || testDays >= 28), tone: toneOf(profile) }, settings.notif !== false)
+  }, [loaded, tp && tp.done, next && next.id, settings.notif])
   const longDate = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   return <Page title={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')} subtitle={longDate.charAt(0).toUpperCase() + longDate.slice(1)}>
     {demoBar}

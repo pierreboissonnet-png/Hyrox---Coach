@@ -268,7 +268,10 @@ class LiveView extends WatchUi.View {
             dc.drawText(w / 2, 122, Graphics.FONT_XTINY, Fmt.cut(banner, 26), Graphics.TEXT_JUSTIFY_CENTER);
         } else {
             var t = totalE();
-            var bottom = (t != null ? Fmt.mmss(t) : "") + (view["pass"] != null ? " / " + Fmt.mmss(view["pass"]) : "");
+            // Version 2 : arrivée estimée (plan total + écart en direct) à la place du temps de passage
+            var bottom = (t != null ? Fmt.mmss(t) : "");
+            if (view["tot"] != null && plan != null) { bottom += "  ~" + Fmt.mmss(view["tot"] + plan); }
+            else if (view["pass"] != null) { bottom += " / " + Fmt.mmss(view["pass"]); }
             if (offline) { bottom = "Hors ligne - garde"; }
             dc.drawText(w / 2, 122, Graphics.FONT_XTINY, bottom, Graphics.TEXT_JUSTIFY_CENTER);
         }

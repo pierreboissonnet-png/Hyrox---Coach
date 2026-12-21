@@ -525,6 +525,9 @@ export function Settings() {
         {COACH_MODE === 'claude' && <div className="row"><span className="label"><span className="t">Coach IA (Claude)</span><span className="s">Analyse automatique après chaque séance</span></span><Switch checked={profile.consent_ai} onChange={v => set({ consent_ai: v })} label="Coach IA" /></div>}
       </List>
     </Sec>
+    {isNative() && <Sec title="Rappels" foot="Au plus une notification utile par jour : séance du jour à 18 h si elle n’est pas faite, veille et J-7 de course, test de niveau.">
+      <List><div className="row"><span className="label"><span className="t">Notifications de rappel</span></span><Switch checked={settings.notif !== false} onChange={v => setSettings({ notif: v })} label="Notifications" /></div></List>
+    </Sec>}
     <Sec title="Données">
       <List>
         <Row icon="heart" color="#ff375f" title="Synchronisation Santé (iPhone)" sub="Sommeil et cardio envoyés automatiquement" href="#/moi/sync" />

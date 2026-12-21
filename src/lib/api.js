@@ -85,6 +85,25 @@ const supaApi = {
     list: async () => ok(await sb.rpc('list_friends')) || [],
     remove: async (me, id) => ok(await sb.from('friendships').delete().or(`and(a.eq.${me},b.eq.${id}),and(a.eq.${id},b.eq.${me})`)),
   },
+  // Défis entre amis (supabase/v2.sql)
+  challenges: {
+    list: async () => ok(await sb.from('challenges').select('*').order('ends', { ascending: false })) || [],
+    create: async c => ok(await sb.rpc('create_challenge', { p_title: c.title, p_kind: c.kind, p_unit: c.unit || '', p_target: c.target || null, p_starts: c.starts, p_ends: c.ends })),
+    join: async code => ok(await sb.rpc('join_challenge', { p_code: code })),
+    invite: async (cid, fid) => ok(await sb.rpc('invite_to_challenge', { p_challenge: cid, p_friend: fid })),
+    board: async cid => ok(await sb.rpc('challenge_board', { p_challenge: cid })) || [],
+    log: async (cid, uid, amount, note) => ok(await sb.from('challenge_log').insert({ challenge_id: cid, user_id: uid, amount, note: note || '' })),
+    leave: async (cid, uid) => ok(await sb.from('challenge_members').delete().eq('challenge_id', cid).eq('user_id', uid)),
+  },
+  // Mode coach (supabase/v2.sql)
+  coaching: {
+    list: async () => ok(await sb.rpc('my_coaching')) || [],
+    setCoach: async code => ok(await sb.rpc('set_coach', { p_code: code })),
+    remove: async (coach, athlete) => ok(await sb.from('coach_links').delete().eq('coach', coach).eq('athlete', athlete)),
+    sessions: async uid => ok(await sb.rpc('coach_sessions', { p_athlete: uid })) || [],
+    races: async uid => ok(await sb.rpc('coach_races', { p_athlete: uid })) || [],
+    plan: async (athlete, name, date, data) => ok(await sb.rpc('coach_plan_session', { p_athlete: athlete, p_name: name, p_date: date, p_data: data })),
+  },
   // Strava (fonction « strava », supabase/strava.sql) : liaison et export « Hybrid Racing »
   strava: {
     async call(body) {

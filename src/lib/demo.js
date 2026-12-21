@@ -177,6 +177,18 @@ export const demoApi = {
       remove: (me, id) => { L = L.filter(f => f.id !== id); return wait(null) },
     }
   })(),
+  challenges: (() => {
+    let L = [{ id: 'c1', title: '1 000 wall balls en décembre', kind: 'reps', unit: 'wall balls', target: 1000, starts: '2026-12-01', ends: '2026-12-31', code: 'DEMO42' }]
+    const logs = { c1: [{ u: 'demo-me', n: 'Vous (démo)', a: 420 }, { u: 'demo-partner', n: 'Camille', a: 610 }, { u: 'demo-f2', n: 'Julie', a: 380 }] }
+    return {
+      list: () => wait(L), create: c => { const id = 'c' + Date.now(); L = [{ ...c, id, code: 'NEW123' }, ...L]; logs[id] = [{ u: 'demo-me', n: 'Vous (démo)', a: 0 }]; return wait(id) },
+      join: () => Promise.reject(new Error('Code de défi inconnu')), invite: () => wait(null),
+      board: cid => wait((logs[cid] || []).map(x => ({ user_id: x.u, display_name: x.n, total: x.a })).sort((a, b) => b.total - a.total)),
+      log: (cid, uid, amount) => { const r = (logs[cid] || []).find(x => x.u === 'demo-me'); if (r) r.a += +amount; return wait(null) },
+      leave: (cid) => { L = L.filter(c => c.id !== cid); return wait(null) },
+    }
+  })(),
+  coaching: { list: () => wait([]), setCoach: () => Promise.reject(new Error('Indisponible en mode démo')), remove: () => wait(null), sessions: () => wait([]), races: () => wait([]), plan: () => Promise.reject(new Error('Indisponible en mode démo')) },
   strava: { async call(b) { if (b.op === 'status') return { connected: false, exports: [], app: null }; throw new Error('Strava n’est pas disponible en mode démo') } },
   health: {
     endpoint: () => location.origin + '/functions/v1/health-sync (démo : non disponible)',

@@ -18,6 +18,7 @@ import { NewCustom } from './pages/Custom.jsx'
 import Social from './pages/Social.jsx'
 import { VersionsPage } from './pages/Versions.jsx'
 import { GeneratorPage, CoachTonePage } from './pages/V2.jsx'
+import { ChallengePage, AthletePage } from './pages/V2b.jsx'
 import { Me, Nutrition, Supplements, Health, Profile, Settings, Import, HealthSync, GarminLink, StravaPage } from './pages/Me.jsx'
 import { BugSheet, BugsPage, AnalysesPage } from './pages/Bugs.jsx'
 import { AnalysisPage } from './pages/Analysis.jsx'
@@ -225,6 +226,8 @@ export default function App() {
   else if (a === 'progres' && b === 'analyses') page = <AnalysesPage />
   else if (a === 'course' && b) page = <RaceDetail id={b} />
   else if (a === 'recherche') page = <SearchPage />
+  else if (a === 'social' && b === 'defi' && c) page = <ChallengePage id={c} />
+  else if (a === 'social' && b === 'athlete' && c) page = <AthletePage id={c} />
   else if (a === 'social') page = <Social />
   else if (a === 'equipe' && !b) page = <Teams />
   else if (a === 'equipe' && c === 'plan') page = <PlanEditor id={b} />

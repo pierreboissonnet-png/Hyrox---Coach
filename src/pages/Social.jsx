@@ -8,6 +8,7 @@ import { activeTeams, partnerOf, nameOf } from './common.js'
 import { LiveNow } from './Fans.jsx'
 import { ClaimSheet } from './Sessions.jsx'
 import { isPlanned, isQuick } from '../lib/custom.js'
+import { ChallengesBlock, CoachBlock } from './V2b.jsx'
 
 const COLORS = ['#e0662a', '#5e5ce6', '#1f9d4d', '#0a84ff', '#bf5af2', '#ff9f0a']
 const colorOf = s => COLORS[[...String(s || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length]
@@ -85,6 +86,8 @@ export default function Social() {
       </List>
     </Sec>
     <Sec title="Mes amis"><FriendsBlock /></Sec>
+    <Sec title="Défis"><ChallengesBlock /></Sec>
+    <Sec title="Coach"><CoachBlock /></Sec>
     {feed.length > 0 && <Sec title="Activité">
       <List>{feed.map(({ s, u }) => { const n = nameOf(u, teams, profile)
         return <a key={s.id + u} className="row" href={'#/seance/' + s.id + '/stats'} style={{ gap: 10, color: 'inherit' }}>
