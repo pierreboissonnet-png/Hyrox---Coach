@@ -78,6 +78,13 @@ const supaApi = {
       return () => sb.removeChannel(ch)
     },
   },
+  // Amis (supabase/v2.sql) : code ami, liste, amitié automatique entre membres d'un duo
+  friends: {
+    code: async () => ok(await sb.rpc('my_friend_code')),
+    add: async code => ok(await sb.rpc('add_friend', { p_code: code })),
+    list: async () => ok(await sb.rpc('list_friends')) || [],
+    remove: async (me, id) => ok(await sb.from('friendships').delete().or(`and(a.eq.${me},b.eq.${id}),and(a.eq.${id},b.eq.${me})`)),
+  },
   // Strava (fonction « strava », supabase/strava.sql) : liaison et export « Hybrid Racing »
   strava: {
     async call(body) {

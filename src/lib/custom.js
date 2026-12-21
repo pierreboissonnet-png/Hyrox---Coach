@@ -81,6 +81,7 @@ export const EXERCISES = [
   X('foam', 'Rouleau de massage', 'mob', ['time'], { met: 2 }),
   X('yoga', 'Yoga', 'mob', ['time'], { met: 3 }),
   X('strength', 'Renforcement (séance libre)', 'sport', ['time'], { met: 5 }),
+  X('ruck', 'Marche lestée (sac)', 'sport', ['meters', 'time'], { met: 7, z: ['dos', 'genou', 'cheville'] }),
   X('hike', 'Randonnée', 'sport', ['meters', 'time'], { met: 6, z: ['genou', 'cheville'] }),
   X('teamsport', 'Sport collectif', 'sport', ['time'], { met: 8, z: ['genou', 'cheville'] }),
   X('racket', 'Sport de raquette', 'sport', ['time'], { met: 7.5, z: ['epaule', 'coude', 'genou'] }),
@@ -187,7 +188,7 @@ export function achievement(st) {
 }
 export const e1rm = (load, reps) => load && reps ? load * (1 + Math.min(reps, 12) / 30) : null   // formule d'Epley
 /** Dénivelé positif : 100 m de D+ comptent comme 1 km de plat en course ou à pied (règle du « km-effort »), 1 km pour 1000 m… en vélo, 10 m par km */
-export const DPLUS_EX = ['run', 'walk', 'hike', 'bike']
+export const DPLUS_EX = ['run', 'walk', 'hike', 'bike', 'ruck']
 export function kmEffort(ex, km, dplus) { if (!km) return null; const d = +dplus || 0; return ex === 'bike' ? km + d / 1000 * 10 : km + d / 100 }
 export function paceOf(st) {
   const d = doneOf(st); if (!d.time) return null

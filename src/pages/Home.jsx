@@ -21,6 +21,7 @@ import { useTodayPlan } from './Plan.jsx'
 import { LiveNow } from './Fans.jsx'
 import { TrainSheet } from './Train.jsx'
 import { todayISO } from '../lib/hyrox.js'
+import { toneOf } from '../lib/tone.js'
 
 export default function Home() {
   const { profile, races, sessions, teams, loaded } = useApp()
@@ -69,15 +70,37 @@ export default function Home() {
     && (isCustom(s) ? customSummary(s).done > 0 : normData(s.data).cp.some(v => v != null)) && sessionRPE(s, profile.id) == null).slice(0, 3)
 
   const demoBar = api.demo ? <div className="note" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ flex: 1 }}><b>Mode démo</b> : données fictives, gardées dans ce navigateur.</span><button className="btn small" onClick={() => setDemo(false)}>Quitter</button></div> : null
-  const nextCard = next ? <a href={'#/course/' + next.id} className="glass card" style={{ display: 'flex', alignItems: 'center', gap: 14, color: 'inherit' }}>
-      <div style={{ textAlign: 'center', minWidth: 64 }}><div className="num" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>{days === 0 ? 'J' : days}</div><div className="tiny muted">{days === 0 ? 'Jour J' : days > 1 ? 'jours' : 'jour'}</div></div>
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 17 }}>{next.name}</div>
-        <div className="muted small">{frDate(next.race_date)}{next.city ? ' · ' + next.city : ''}{next.goal_seconds ? ' · objectif ' + fmt(next.goal_seconds) : ''}</div></div>
-      <Icon name="chev" size={16} className="chev" />
-    </a> : <a href="#/plan/courses" className="glass card" style={{ display: 'block', color: 'inherit' }}><b>Aucune course prévue</b><div className="small muted">Ajoutez votre prochain Hyrox pour construire le plan →</div></a>
-  return <Page title="Aujourd’hui" subtitle={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')}>
+  const nextCard = next ? <a href={'#/course/' + next.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, color: '#fff', background: '#11151c', borderRadius: 22, marginTop: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="tiny" style={{ fontWeight: 700, letterSpacing: '.06em', color: '#ffb340' }}>PROCHAINE COURSE</span><span className="spacer" /><span className="tiny" style={{ color: '#b7bfcc' }}>{frDate(next.race_date)}</span></div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12 }}>
+        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, fontSize: 19 }}>{next.name}</div>
+          <div className="small" style={{ color: '#b7bfcc' }}>{[RACE_TYPE(next), next.city].filter(Boolean).join(' · ')}</div></div>
+        <div className="num" style={{ fontSize: 38, fontWeight: 800, lineHeight: 1 }}>{days === 0 ? 'Jour J' : 'J-' + days}</div>
+      </div>
+      {next.goal_seconds ? <div className="small" style={{ color: '#d6dbe4' }}>Objectif <b style={{ color: '#fff' }}>{fmt(next.goal_seconds)}</b>{ups.length > 1 ? ' · ensuite : ' + ups[1].name : ''}</div>
+        : ups.length > 1 ? <div className="small" style={{ color: '#d6dbe4' }}>Ensuite : {ups[1].name} · {frDate(ups[1].race_date)}</div> : null}
+    </a> : <a href="#/plan/courses" className="glass card" style={{ display: 'block', color: 'inherit', marginTop: 0 }}><b>Aucune course prévue</b><div className="small muted">Ajoutez votre prochaine course pour construire le plan →</div></a>
+  const quickBtns = <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, margin: '10px 0' }}>
+    {[['#/plan', 'cal', '#0a84ff', 'Mon plan', 'semaine et courses'], ['#/seance/specifique', 'plus', '#1f9d4d', 'Exercice', 'composer une séance'], ['#/moi/sante?t=forme', 'heart', '#e0662a', 'Forme', formeToday ? formeToday.toLowerCase() : 'à saisir']].map(([h, i, c, t, sub]) =>
+      <a key={h} href={h} className="glass card" style={{ margin: 0, padding: '10px 12px', color: 'inherit', display: 'flex', flexDirection: 'column', gap: 4 }}><Icon name={i} size={20} style={{ color: c }} /><b style={{ fontSize: 14 }}>{t}</b><span className="tiny muted">{sub}</span></a>)}
+  </div>
+  // Rappel intelligent (version 2) : une seule chose utile à faire maintenant, la plus importante
+  const lastTest = sessions.find(x => /test de niveau/i.test(x.name || ''))
+  const testDays = lastTest ? Math.round((Date.now() - Date.parse(lastTest.session_date)) / 864e5) : null
+  const sgt = toneOf(profile) === 'sergent'
+  const reminder = (() => {
+    if (tp && !tp.done && tp.d.key !== 'repos' && hour >= 17 && !plannedToday.length) return { t: (sgt ? 'Debout, soldat : ' : '') + 'ta séance du jour t’attend', s: tp.d.title + ' · ' + tp.d.min + ' min', h: '#/plan', c: '#0a84ff' }
+    if (lastNight && lastNight.data && lastNight.data.asleep < 360 && lastNight.day >= new Date(Date.now() - 864e5).toISOString().slice(0, 10)) return { t: 'Nuit courte (' + fmtH(lastNight.data.asleep) + ')', s: 'Séance allégée possible : notez votre forme, le programme s’adapte', h: '#/moi/sante?t=forme', c: '#5e5ce6' }
+    if (main && (testDays == null || testDays >= 28)) return { t: 'Test de niveau conseillé', s: (testDays == null ? 'Pas encore fait' : 'Le dernier date de ' + testDays + ' jours') + ' : il recalcule vos objectifs et la projection', h: '#/seance/specifique?tpl=test-niveau', c: '#1f9d4d' }
+    return null
+  })()
+  const longDate = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  return <Page title={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')} subtitle={longDate.charAt(0).toUpperCase() + longDate.slice(1)}>
     {demoBar}
     <LiveNow sessions={sessions} me={profile.id} />
+    {nextCard}
+    {quickBtns}
+    {reminder && <a href={reminder.h} className="glass card" style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'inherit', borderLeft: '4px solid ' + reminder.c, marginTop: 0 }}><Icon name="spark" size={20} style={{ color: reminder.c }} /><span style={{ flex: 1 }}><b>{reminder.t}</b><div className="small muted">{reminder.s}</div></span><Icon name="chev" size={14} className="chev" /></a>}
     {openToday.length > 0 && <List>{openToday.slice(0, 3).map(s => { const other = ['A', 'B'].find(w => s.athletes && s.athletes[w] && s.athletes[w] !== profile.id)
       const started = s.data && s.data.startedAt != null
       return <Row key={s.id} icon={started ? 'play' : 'timer'} color={started ? '#30d158' : '#0a84ff'} title={s.name}
@@ -108,8 +131,6 @@ export default function Home() {
       {toRate.map(s => <Row key={s.id} icon="spark" color="#ff9f0a" title="Noter mon ressenti" sub={s.name + ' · ' + frDate(s.session_date)} href={'#/seance/' + s.id + '/temps'} />)}
     </List>}
     {profile.consent_health && <SyncStale />}
-    <h2 className="sec">Prochaine course</h2>
-    {nextCard}
     {train && <TrainSheet tp={tp} onClose={() => setTrain(false)} />}
     {quick && <QuickSheet onClose={() => setQuick(false)} />}
     {tp && <h2 className="sec">Ma semaine</h2>}

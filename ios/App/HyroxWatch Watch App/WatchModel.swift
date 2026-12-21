@@ -10,6 +10,7 @@ import WatchConnectivity
 import WatchKit
 import SwiftUI
 import AppIntents
+import AVFoundation
 
 struct WButton: Codable, Hashable, Identifiable { var id: String; var label: String; var tone: String?; var sub: String? }
 struct WRelay: Codable, Hashable { var w: String; var s: Double; var T: Double?; var amt: String? }
@@ -32,6 +33,8 @@ struct WView: Codable, Hashable {
     var pass: Double?   // plan de passage : temps cumulé prévu à la fin du segment (s)
     var gap: Double?    // écart au dernier pointage (s) : + retard, - avance
     var ph: String?     // phase : run, rox, st, rest, trans (encouragements : seulement en course ou en pause)
+    var proj: Double?   // projection du temps final (s) : plan total corrigé de l'écart
+    var tot: Double?    // temps total prévu par le plan (s)
     func name(_ w: String) -> String { (names?[w] ?? nil) ?? w }
 }
 /// Encouragement d'un spectateur (mode spectateur) et bandeau affiché
@@ -153,6 +156,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
             let r = try await call(["op": "sessions", "today": f.string(from: Date())])   // date du jour sur la montre
             if let n = r["me"] as? String { me = n }
+            if let t = r["tone"] as? String { UserDefaults.standard.set(t, forKey: "hx.tone") }
             sessions = (r["sessions"] as? [[String: Any]] ?? []).compactMap { o in
                 guard let id = o["id"] as? String else { return nil }
                 return WSession(id: id, name: o["name"] as? String ?? "Séance", live: o["live"] as? Bool ?? false, started: o["started"] as? Bool ?? false, slot: o["slot"] as? String)
@@ -285,6 +289,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if pendingK == nil { pendingK = v.k }
         pendingUntil = Date().addingTimeInterval(15)
         view = predicted(v, b, at: now)
+        if let n = view { voice(n) }
         Task { await flushTaps(wait: true) }
     }
     /// Écran prévu après le tap (remplacé par le vrai dès qu'il arrive)
@@ -299,10 +304,13 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             let o = w == "A" ? "B" : "A"
             n.btn = [WButton(id: "swap:" + o, label: "Relais → " + v.name(o), tone: o, sub: nil)] + v.btn.filter { !$0.id.hasPrefix("swap:") && !$0.id.hasPrefix("rox:") && !$0.id.hasPrefix("rel:") && !$0.id.hasPrefix("go:") }
         } else if act == "start" {
-            n.t0 = at; n.seg0 = at; n.title = "C'est parti"; n.btn = []
+            n.t0 = at; n.seg0 = at; n.title = "C'est parti"; n.btn = [WButton(id: "next", label: "Étape suivante", tone: "plain", sub: offline ? "hors ligne" : nil)]
         } else {
             // fin de segment, sortie d'atelier, étape terminée : nouveau segment qui démarre maintenant
-            n.rel = nil; n.seg0 = at; n.segT = nil; n.countdown = nil; n.pass = nil; n.gap = nil; n.title = v.next.map { $0.replacingOccurrences(of: "Ensuite : ", with: "") } ?? "Suivant"; n.sub = nil; n.btn = []
+            n.rel = nil; n.seg0 = at; n.segT = nil; n.countdown = nil; n.pass = nil; n.gap = nil; n.title = v.next.map { $0.replacingOccurrences(of: "Ensuite : ", with: "") } ?? "Suivant"; n.sub = nil
+            // Hors ligne (ou en attente du pointeur) : on peut continuer à pointer pour suivre son allure ; le serveur
+            // applique chaque « Étape suivante » comme le bouton principal de l'écran du moment, puis fusionne avec le partenaire
+            n.btn = [WButton(id: "next", label: "Étape suivante", tone: "plain", sub: offline ? "hors ligne" : nil)]
         }
         return n
     }
@@ -332,6 +340,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
                 if pendingK == nil, let o = view, o.k != w.k { onNewView(old: o, new: w) }   // changement venu du pointeur
                 pendingK = nil; pending = nil; view = w
             }
+            voice(w)
             workout.sendToPhone(["sid": s.id, "name": s.name, "view": v, "bpm": bpm, "zone": zone])
         }
         receiveEnc(r); maybeShowEnc()
@@ -423,6 +432,48 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     // MARK: Vibrations (comme les bips du chrono)
     // 5 s avant la fin du relais / de la récup : une tape par seconde ; à zéro : double tape ; mi-relais : tape montante
     private var fired = Set<String>()
+    // MARK: Coach vocal (version 2, réglage « Voix » de la montre) : dans les AirPods reliés à la montre
+    private let speech = AVSpeechSynthesizer()
+    private var spokenK: String?, spokenTitle: String?
+    private func voice(_ w: WView) {
+        guard UserDefaults.standard.bool(forKey: "hx.voice"), w.t0 != nil, w.k != spokenK else { return }
+        spokenK = w.k
+        let title = (w.title ?? "").replacingOccurrences(of: " · ", with: ", ")
+        if w.done == true { say("Séance terminée. Bravo !"); return }
+        guard title != spokenTitle else { return }
+        spokenTitle = title
+        let tone = zone >= 5 ? "classique" : (UserDefaults.standard.string(forKey: "hx.tone") ?? "classique")   // garde-fou : zone 5 → ton classique
+        var txt = title
+        if let T = w.rel?.T ?? w.segT, T > 0 { txt += ", objectif " + Self.spoken(T) }
+        if let g = w.gap { txt += ". " + Self.gapLine(tone, g) }
+        say(txt)
+    }
+    private func say(_ t: String) {
+        let u = AVSpeechUtterance(string: t); u.voice = AVSpeechSynthesisVoice(language: "fr-FR"); u.rate = 0.52
+        speech.speak(u)
+    }
+    static func spoken(_ s: Double) -> String { let t = Int(s.rounded()), m = t / 60, x = t % 60; return m > 0 ? "\(m) minute\(m > 1 ? "s" : "")" + (x > 0 ? " \(x)" : "") : "\(x) secondes" }
+    static func gapLine(_ tone: String, _ sec: Double) -> String {
+        let n = Int(abs(sec).rounded())
+        if n < 3 { return tone == "sergent" ? "Dans le plan. Ne te repose pas dessus, soldat." : "Dans le plan." }
+        if sec < 0 {
+            switch tone {
+            case "bienveillant": return "\(n) secondes d'avance, très bien."
+            case "motivant": return "\(n) secondes d'avance, superbe !"
+            case "exigeant": return "\(n) secondes d'avance. Ne relâche pas."
+            case "sergent": return "\(n) secondes d'avance. Ne prends pas la grosse tête, soldat."
+            default: return "\(n) secondes d'avance."
+            }
+        }
+        switch tone {
+        case "bienveillant": return "\(n) secondes de retard, rien de grave. Reprends ton allure."
+        case "motivant": return "Allez, \(n) secondes, ça se reprend !"
+        case "exigeant": return "\(n) secondes perdues. Remets du rythme, maintenant."
+        case "sergent": return "\(n) secondes ! Tu te promènes ? Lève les genoux, soldat !"
+        default: return "\(n) secondes de retard."
+        }
+    }
+
     private func onNewView(old: WView?, new: WView) {
         guard let o = old else { return }
         if o.k != new.k { WKInterfaceDevice.current().play(.success) }        // relais ou étape suivante pointé
@@ -466,12 +517,15 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 /// Réglages de la montre (Mouvements, Relais auto, Encouragements, Vibrer) recopiés sur l'iPhone :
 /// une mise à jour qui réinstalle l'app montre efface ses données, l'iPhone les lui rend alors au démarrage.
 enum WatchPrefs {
-    static let keys = [MotionRecorder.enabledKey, AutoRelay.key, "encOn", "encHaptic"]
+    static let keys = [MotionRecorder.enabledKey, AutoRelay.key, "encOn", "encHaptic", "hx.bg", "hx.proj", "hx.voice"]
     private static let setKey = "hx.prefs.set"
     static var isSet: Bool { UserDefaults.standard.bool(forKey: setKey) }
-    static func snapshot() -> [String: Bool] {
-        var r: [String: Bool] = [:]
-        for k in keys { if let v = UserDefaults.standard.object(forKey: k) as? Bool { r[k] = v } }
+    static func snapshot() -> [String: Any] {
+        var r: [String: Any] = [:]
+        for k in keys {
+            if let v = UserDefaults.standard.object(forKey: k) as? Bool { r[k] = v }
+            else if let v = UserDefaults.standard.string(forKey: k) { r[k] = v }
+        }
         return r
     }
     /// Après un changement fait sur la montre
@@ -483,7 +537,10 @@ enum WatchPrefs {
     /// Réglages gardés par l'iPhone : appliqués seulement si la montre n'en a pas (app fraîchement installée)
     static func restore(_ p: [String: Any]) {
         guard !isSet, !p.isEmpty else { return }
-        for k in keys { if let v = p[k] as? Bool { UserDefaults.standard.set(v, forKey: k) } }
+        for k in keys {
+            if let v = p[k] as? Bool { UserDefaults.standard.set(v, forKey: k) }
+            else if let v = p[k] as? String { UserDefaults.standard.set(v, forKey: k) }
+        }
         UserDefaults.standard.set(true, forKey: setKey)
     }
 }

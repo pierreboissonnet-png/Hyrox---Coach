@@ -15,6 +15,9 @@ import { Teams, TeamDetail, PlanEditor } from './pages/Teams.jsx'
 import { Sessions, NewSession, Compare } from './pages/Sessions.jsx'
 import SessionPage from './pages/Session.jsx'
 import { NewCustom } from './pages/Custom.jsx'
+import Social from './pages/Social.jsx'
+import { VersionsPage } from './pages/Versions.jsx'
+import { GeneratorPage, CoachTonePage } from './pages/V2.jsx'
 import { Me, Nutrition, Supplements, Health, Profile, Settings, Import, HealthSync, GarminLink, StravaPage } from './pages/Me.jsx'
 import { BugSheet, BugsPage, AnalysesPage } from './pages/Bugs.jsx'
 import { AnalysisPage } from './pages/Analysis.jsx'
@@ -77,8 +80,8 @@ class Boundary extends Component {
   }
 }
 
-// Barre du bas : 4 onglets et le bouton « + » au centre ; le compte est dans l'avatar de l'en-tête
-const TABS = [['#/', 'home', 'Aujourd’hui', ['']], ['#/stats', 'grid', 'Stats', ['stats']], null, ['#/progres', 'chart', 'Progrès', ['progres']], ['#/equipe', 'team', 'Duo', ['equipe']]]
+// Barre du bas (version 2) : Accueil · Plan · + · Social · Moi ; Progrès et Stats sont dans Moi
+const TABS = [['#/', 'home', 'Accueil', ['']], ['#/plan', 'cal', 'Plan', ['plan', 'course']], null, ['#/social', 'team', 'Social', ['social', 'equipe']], ['#/moi', 'user', 'Moi', ['moi', 'stats', 'progres']]]
 const HUBS = {
   plan: { title: 'Plan', tabs: [['#/plan', 'Semaine'], ['#/plan/historique', 'Historique'], ['#/plan/courses', 'Courses']] },
   progres: { title: 'Progrès', tabs: [['#/progres', 'Suivi'], ['#/progres/niveau', 'Niveau'], ['#/progres/ateliers', 'Ateliers'], ['#/progres/analyses', 'Analyses']] },
@@ -111,6 +114,7 @@ function AccountSheet({ onClose, onGuide }) {
         <Row icon="gear" color="#8e8e93" title="Réglages" sub="Apparence, accords, coach IA" href="#/moi/reglages" />
         <Row icon="bug" color="#ff453a" title="Signalements" sub="Suivre les corrections" href="#/moi/bugs" />
         <Row icon="spark" color="#ff9f0a" title="Guide de l’app" sub="Revoir la présentation en une minute" onClick={onGuide} chev />
+        <Row icon="undo" color="#8e8e93" title="Versions et nouveautés" href="#/moi/versions" />
         <Row icon="chev" color="#8e8e93" title="Tout le menu" href="#/moi" />
       </List>
     </div>
@@ -221,15 +225,17 @@ export default function App() {
   else if (a === 'progres' && b === 'analyses') page = <AnalysesPage />
   else if (a === 'course' && b) page = <RaceDetail id={b} />
   else if (a === 'recherche') page = <SearchPage />
+  else if (a === 'social') page = <Social />
   else if (a === 'equipe' && !b) page = <Teams />
   else if (a === 'equipe' && c === 'plan') page = <PlanEditor id={b} />
   else if (a === 'equipe') page = <TeamDetail id={b} />
   else if (a === 'seance' && b === 'nouvelle') page = <NewSession />
   else if (a === 'seance' && b === 'specifique') page = <NewCustom />
+  else if (a === 'seance' && b === 'generer') page = <GeneratorPage />
   else if (a === 'seance') page = <SessionPage id={b} tab={c} />
   else if (a === 'comparer') page = <Compare />
   else if (a === 'moi' && !b) page = <Me />
-  else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, garmin: <GarminLink />, strava: <StravaPage />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage /> }[b] || <Me />
+  else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, garmin: <GarminLink />, strava: <StravaPage />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage />, versions: <VersionsPage />, coach: <CoachTonePage /> }[b] || <Me />
   else page = <Home />
   const hubCur = '#/' + [a, b].filter(Boolean).join('/')
   const hub = HUBS[a] && !c && HUBS[a].tabs.some(([h]) => h === hubCur) ? { ...HUBS[a], cur: hubCur } : null

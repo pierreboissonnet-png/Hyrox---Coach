@@ -48,12 +48,20 @@ const SYSTEM = `Tu es un coach Hyrox expérimenté (format duo et solo). Tu anal
 Sois concret, bref (moins de 250 mots), utilise les temps fournis, n'invente aucune donnée.
 Pas de diagnostic médical ; si une donnée de santé paraît anormale, conseille d'en parler à un médecin.`
 
+// Ton du coach choisi par l'athlète (Moi › Ton du coach) : consignes fixes, jamais de texte libre venu du client
+const TONES: Record<string, string> = {
+  bienveillant: 'Ton bienveillant et rassurant, tutoiement : souligne les progrès, formule les points à travailler avec douceur.',
+  motivant: 'Ton motivant et énergique, tutoiement, phrases courtes.',
+  exigeant: 'Ton exigeant et direct, tutoiement : pas de compliment gratuit, chaque écart au plan est relevé sans détour.',
+  sergent: "Ton de sergent-chef militaire, choisi par l'athlète pour être poussé : tutoiement, phrases courtes et cinglantes, sarcasme sur les temps et le manque d'engagement. Limites strictes : jamais de remarque sur le physique, le poids, la santé, l'origine, le genre ou la vie privée, jamais d'insulte grossière ; si une douleur, une blessure ou une donnée de santé anormale apparaît, reviens au ton classique pour ce point.",
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
     const { user, service, me } = await clients(req)
     if (!me) return json({ error: 'Non connecté' }, 401)
-    const { session_id, scope = 'session', station = null, summary } = await req.json()
+    const { session_id, scope = 'session', station = null, summary, tone = 'classique' } = await req.json()
     if (!session_id || !summary) return json({ error: 'session_id et summary requis' }, 400)
 
     // Lecture avec les droits de l'utilisateur : échoue s'il ne voit pas la séance
@@ -69,7 +77,7 @@ Deno.serve(async req => {
 
     const prompt = (scope === 'station' ? `Concentre-toi sur l'atelier ${station}.\n\n` : '') +
       'Données de la séance (JSON) :\n' + JSON.stringify(summary)
-    const { text, model } = await askClaude(SYSTEM, prompt)
+    const { text, model } = await askClaude(TONES[tone] ? SYSTEM + '\n' + TONES[tone] : SYSTEM, prompt)
     const { data: row, error } = await service.from('coach_feedback')
       .insert({ session_id, user_id: me.id, scope, station, content: text, model }).select().single()
     if (error) throw error

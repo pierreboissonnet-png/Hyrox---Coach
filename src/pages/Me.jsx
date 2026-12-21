@@ -18,17 +18,26 @@ import { upcoming, plansOf, activeTeams, RACE_TYPE, mainRace } from './common.js
 import { slotsOf } from './Teams.jsx'
 import { Pains } from './Body.jsx'
 import { ShortcutGuide } from './SyncGuide.jsx'
+import { APP_VERSION } from '../lib/bugs.js'
 import { isNative, isAndroid, nativeHealthStatus, setupNativeHealth, nativeHealthSyncNow, watchStatus, openHealthSettings } from '../lib/native.js'
 
 export function Me() {
   const { profile, races } = useApp()
   const next = upcoming(races)[0]
-  return <Page back="#/" title="Mon compte" subtitle={`${profile.display_name} · ${profile.sex === 'F' ? 'Femme' : profile.sex === 'M' ? 'Homme' : 'Autre'} · ${new Date().getFullYear() - profile.birth_year} ans · ${profile.weight_kg} kg`}>
+  return <Page title="Moi" subtitle={`${profile.display_name} · ${profile.sex === 'F' ? 'Femme' : profile.sex === 'M' ? 'Homme' : 'Autre'} · ${new Date().getFullYear() - profile.birth_year} ans · ${profile.weight_kg} kg`}>
     <a className="search-box glass" href="#/recherche"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg><span className="muted">Rechercher un menu ou une fonction…</span></a>
-    <Sec title="Entraînement" foot="Le plan, l’historique et les courses sont dans l’onglet Plan ; le suivi, le niveau, les fiches atelier et les analyses dans l’onglet Progrès.">
+    <Sec title="Mes progrès">
+      <List>
+        <Row icon="chart" color="#30d158" title="Progrès" sub="Suivi, niveau, fiches atelier, analyses" href="#/progres" />
+        <Row icon="grid" color="#0a84ff" title="Stats" sub="Volumes, temps et cardio" href="#/stats" />
+      </List>
+    </Sec>
+    <Sec title="Entraînement" foot="Le plan, l’historique et les courses sont dans l’onglet Plan ; duo, amis et pointage dans l’onglet Social.">
       <List>
         <Row icon="bolt" color="#bf5af2" title="Bibliothèque de séances" sub="Séances types et mes modèles, à lancer ou planifier" href="#/seance/specifique?lib=1" />
         <Row icon="leaf" color="#64d2ff" title="Étirements et mobilité" sub="Routines minutées, banque par zone" href="#/moi/etirements" />
+        <Row icon="spark" color="#ff9f0a" title="Générer une séance" sub="Seul ou en groupe, avec le matériel disponible" href="#/seance/generer" />
+        <Row icon="sound" color="#ff453a" title="Ton du coach" sub="De bienveillant à sergent-chef : voix et analyses" href="#/moi/coach" />
         <Row icon="spark" color="#5e5ce6" title="Analyse globale par Claude" sub="Toute votre préparation passée au crible" href="#/moi/analyse" />
       </List>
     </Sec>
@@ -60,6 +69,7 @@ export function Me() {
         <Row icon="bug" color="#ff453a" title="Signalements" sub="Signaler un problème, suivre les corrections" href="#/moi/bugs" />
       </List>
     </Sec>
+    <p className="foot" style={{ textAlign: 'center' }}><a className="muted" href="#/moi/versions">Version {APP_VERSION} · nouveautés</a></p>
   </Page>
 }
 

@@ -19,9 +19,17 @@ const TEMPLATES = {
   course: ['z2', 'rappel', 'repos', 'z2', 'repos', 'repos'],
   entretien: ['z2', 'force', 'ateliers', 'seuil', 'z2', 'z2'],
 }
-export const INTENSE = ['seuil', 'compromis', 'simu', 'rappel', 'allure']
-const ZONE = { z2: 'Z2', seuil: 'Z4', allure: 'Z4', force: 'Z3', ateliers: 'Z3–Z4', compromis: 'Z4', simu: 'Z4', rappel: 'Z4', repos: '—' }
-const BASE_MIN = { z2: 45, seuil: 50, allure: 50, force: 60, ateliers: 55, compromis: 55, simu: 75, rappel: 35, repos: 20 }
+// Autres formats (version 2, lib/formats.js) : course à pied, trail, obstacles (Spartan), Hurricane Heat
+const C = (o) => ({ ...o, entretien: o.fondation })
+const TEMPLATES_BY = {
+  run: C({ fondation: ['z2', 'force', 'vma', 'z2', 'seuil', 'longue'], developpement: ['seuil', 'force', 'vma', 'z2', 'allure', 'longue'], specifique: ['allure', 'force', 'vma', 'z2', 'seuil', 'longue'], affutage: ['seuil', 'z2', 'vma', 'z2', 'allure', 'repos'], course: ['z2', 'rappelr', 'repos', 'z2', 'repos', 'repos'] }),
+  trail: C({ fondation: ['z2', 'force', 'cote', 'z2', 'seuil', 'longue'], developpement: ['cote', 'force', 'seuil', 'z2', 'longue', 'z2'], specifique: ['cote', 'force', 'longue', 'z2', 'seuil', 'z2'], affutage: ['cote', 'z2', 'seuil', 'z2', 'z2', 'repos'], course: ['z2', 'rappelr', 'repos', 'z2', 'repos', 'repos'] }),
+  ocr: C({ fondation: ['z2', 'force', 'portes', 'z2', 'cote', 'longue'], developpement: ['seuil', 'force', 'obstacles', 'z2', 'portes', 'longue'], specifique: ['obstacles', 'force', 'cote', 'z2', 'longue', 'portes'], affutage: ['seuil', 'obstacles', 'z2', 'portes', 'z2', 'repos'], course: ['z2', 'rappelr', 'repos', 'z2', 'repos', 'repos'] }),
+  hh: C({ fondation: ['z2', 'force', 'portes', 'z2', 'ruck', 'z2'], developpement: ['ruck', 'force', 'portes', 'z2', 'obstacles', 'z2'], specifique: ['ruck', 'force', 'portes', 'z2', 'obstacles', 'ruck'], affutage: ['ruck', 'portes', 'z2', 'obstacles', 'z2', 'repos'], course: ['z2', 'rappelr', 'repos', 'z2', 'repos', 'repos'] }),
+}
+export const INTENSE = ['seuil', 'compromis', 'simu', 'rappel', 'allure', 'vma', 'cote', 'obstacles', 'rappelr']
+const ZONE = { z2: 'Z2', seuil: 'Z4', allure: 'Z4', force: 'Z3', ateliers: 'Z3–Z4', compromis: 'Z4', simu: 'Z4', rappel: 'Z4', repos: '—', vma: 'Z5', longue: 'Z2', cote: 'Z4', portes: 'Z3', obstacles: 'Z4', ruck: 'Z2', rappelr: 'Z4' }
+const BASE_MIN = { z2: 45, seuil: 50, allure: 50, force: 60, ateliers: 55, compromis: 55, simu: 75, rappel: 35, repos: 20, vma: 45, longue: 80, cote: 55, portes: 50, obstacles: 55, ruck: 90, rappelr: 30 }
 
 // --------------------------------------------------------------- blocs prêts à lancer
 const r5 = v => Math.round(v / 5) * 5, r25 = v => Math.round(v / 2.5) * 2.5
@@ -83,6 +91,14 @@ export function blocksFor(key, ctx = {}) {
         items: [{ ex: 'run', name: '', target: { meters: 1000, time: Math.round(pace) }, note: 'allure course' }, withNeed({ ex: a, name: '', target: quarter(a), note: '', sets: 1, rest: 0 }, a, ctx), { ex: 'run', name: '', target: { meters: 1000, time: Math.round(pace) }, note: '' }, withNeed({ ex: b, name: '', target: quarter(b), note: '', sets: 1, rest: 0 }, b, ctx)] }]
     }
     case 'rappel': return [blk({ ex: 'run', sets: 3, rest: 90, target: { meters: 500, time: Math.round(pace / 2) }, note: 'allure course, rien de nouveau' }), ...focus.slice(0, 2).map(st => withNeed(blk({ ex: st, sets: 1, rest: 90, target: quarter(st) }), st, ctx))]
+    case 'rappelr': return [blk({ ex: 'run', sets: 1, rest: 60, target: { time: 900 }, note: 'footing facile' }), blk({ ex: 'run', sets: 3, rest: 90, target: { meters: 500, time: Math.round(pace / 2) }, note: 'allure course, rien de nouveau' })]
+    case 'vma': return [blk({ ex: 'run', sets: 1, rest: 60, target: { time: 900 }, note: 'échauffement + 3 accélérations' }), blk({ ex: 'run', sets: sc(8, f), rest: 60, target: { meters: 400, time: Math.round(pace * 0.4 * 0.88) }, note: 'vite mais régulier (VMA)' })]
+    case 'longue': return [blk({ ex: ctx.sport === 'trail' || ctx.sport === 'ocr' ? 'hike' : 'run', sets: 1, rest: 0, target: { time: (ctx.min || 80) * 60 }, note: ctx.sport === 'run' ? 'sortie longue en zone 2, derniers 15 min à allure course' : 'sortie longue en nature, avec dénivelé : marche active dans les fortes pentes' })]
+    case 'cote': return [blk({ ex: 'run', sets: 1, rest: 60, target: { time: 900 }, note: 'échauffement' }), blk({ ex: 'run', sets: sc(8, f), rest: 90, target: { time: 60 }, note: 'montée en côte, retour en marchant' }), blk({ ex: 'lunges', sets: 3, rest: 60, target: { reps: 12 }, note: 'descente : renfo excentrique, par jambe' })]
+    case 'portes': return [blk({ ex: 'farm', sets: sc(5, f), rest: 90, target: { meters: 100 }, note: 'lourd : seau, sac, kettlebells' }), blk({ ex: 'sbclean', sets: 4, rest: 90, target: { reps: 10 }, note: 'sandbag' }), blk({ ex: 'hang', sets: 4, rest: 60, target: { time: 40 }, note: 'grip : suspension à la barre' }), blk({ ex: 'pullup', sets: 4, rest: 90, target: { reps: 6 }, note: 'pour la corde et les murs' })]
+    case 'obstacles': return [{ type: 'group', fmt: 'circuit', rounds: f < 0.9 ? 3 : 4, rest: 120, restItem: 0, minutes: 12, work: 40, target: {}, w: 'A',
+      items: [{ ex: 'run', name: '', target: { meters: 800 }, note: 'terrain varié si possible' }, { ex: 'pullup', name: '', target: { reps: 6 }, note: '' }, { ex: 'farm', name: '', target: { meters: 50 }, note: '' }, { ex: 'burpee', name: '', target: { reps: ctx.phase === 'specifique' ? 30 : 15 }, note: 'pénalité Spartan : 30' }, { ex: 'hang', name: '', target: { time: 30 }, note: '' }] }]
+    case 'ruck': return [blk({ ex: 'ruck', sets: 1, rest: 0, target: { time: (ctx.min || 90) * 60 }, note: 'sac lesté (débuter à 8–10 kg), chaussures et matériel du jour J ; buvez et mangez en marchant' }), blk({ ex: 'burpee', sets: 3, rest: 60, target: { reps: 20 }, note: 'sac sur le dos si possible' })]
     default: return null
   }
 }
@@ -100,9 +116,26 @@ function describe(key, ctx) {
     case 'compromis': return [ctx.duo ? 'Compromised running en duo' : 'Compromised running', `${ctx.factor < 0.9 ? 2 : 4} × (1 km à ${pace} + 1 atelier : ${fl.slice(0, 2).join(', ') || 'Wall Balls, SkiErg'}).` + duo]
     case 'simu': return [ctx.duo ? 'Simulation duo' : 'Simulation', (ctx.phase === 'affutage' ? 'Demi-simulation (4 courses + 4 ateliers) à allure course.' : 'Simulation complète ou 3/4, pointage dans l’app.') + duo]
     case 'rappel': return ['Rappel d’intensité', '3 × 500 m allure course + 2 ateliers courts. Rien de nouveau.']
+    case 'rappelr': return ['Rappel d’intensité', '15 min facile puis 3 × 500 m allure course. Rien de nouveau.']
+    case 'vma': return ['Fractionné court (VMA)', `${sc(8, ctx.factor || 1)} × 400 m vite, récup 1 min.`]
+    case 'longue': return ['Sortie longue', ctx.sport === 'run' ? `${ctx.min || 80} min en zone 2, les 15 dernières à allure course.` : `${ctx.min || 80} min en nature avec dénivelé, marche active dans les fortes pentes.`]
+    case 'cote': return ['Côtes', `${sc(8, ctx.factor || 1)} × 1 min en montée, retour en marchant, puis fentes pour les descentes.`]
+    case 'portes': return ['Portés et grip', 'Farmer carry, sandbag, suspension à la barre, tractions : ce que demandent seaux, sacs, corde et barres.']
+    case 'obstacles': return ['Circuit obstacles', `${(ctx.factor || 1) < 0.9 ? 3 : 4} tours : 800 m + tractions + portés + burpees (pénalité Spartan : 30) + suspension.`]
+    case 'ruck': return ['Marche lestée (rucking)', `${ctx.min || 90} min avec le sac lesté et le matériel du jour J, puis 3 × 20 burpees. Durée en hausse chaque semaine.`]
     default: return ['Repos ou mobilité', 'Marche, étirements, rouleau. Sommeil 8 h.']
   }
 }
+
+/** Type de semaine selon le format de la course (Hyrox par défaut) */
+export function planKind(race) {
+  const sp = race && race.sport
+  if (!sp || sp === 'hyrox' || sp === 'fitness' || sp === 'libre') return 'hyrox'
+  if (sp === 'ocr') return /^hh/.test(race.variant || '') ? 'hh' : race.variant === 'strail' ? 'trail' : 'ocr'
+  return sp === 'trail' ? 'trail' : 'run'
+}
+const hhHours = r => ({ hh4: 4, hh12: 12, hh24: 24 })[(r && r.variant) || ''] || 4
+const raceKm = r => (r && r.km) || ({ '5k': 5, '10k': 10, semi: 21.1, marathon: 42.2 })[(r && r.variant) || ''] || 10
 
 /**
  * Génère les semaines du plan à partir de la semaine de `from` jusqu'à la semaine de course (8 semaines sans course).
@@ -130,9 +163,10 @@ export function generateWeeks(o) {
     let factor = ph.id === 'affutage' ? 0.7 : ph.id === 'course' ? 0.5 : Math.min(1.15, 0.9 + 0.05 * (k % 4) + 0.02 * Math.floor(k / 4))
     if (deload) factor = 0.75
     factor = Math.max(0.5, Math.round((factor + 0.07 * (o.level || 0) * (build ? 1 : 0.4)) * 100) / 100)
-    let keys = TEMPLATES[ph.id].slice(0, perWeek)
-    if (runGap && (ph.id === 'developpement' || ph.id === 'specifique')) { const z = keys.lastIndexOf('z2'); if (z >= 0) keys[z] = 'allure' }
-    if (compNeed && (ph.id === 'developpement' || ph.id === 'fondation') && !keys.includes('compromis')) { const z = keys.lastIndexOf('z2'); if (z >= 0) keys[z] = 'compromis' }
+    const kind = planKind(o.race)
+    let keys = (kind === 'hyrox' ? TEMPLATES : TEMPLATES_BY[kind])[ph.id].slice(0, perWeek)
+    if (kind === 'hyrox' && runGap && (ph.id === 'developpement' || ph.id === 'specifique')) { const z = keys.lastIndexOf('z2'); if (z >= 0) keys[z] = 'allure' }
+    if (kind === 'hyrox' && compNeed && (ph.id === 'developpement' || ph.id === 'fondation') && !keys.includes('compromis')) { const z = keys.lastIndexOf('z2'); if (z >= 0) keys[z] = 'compromis' }
     if (deload) keys = keys.map(x => x === 'simu' ? 'ateliers' : x)
     // lacunes en priorité chaque semaine ; les autres ateliers tournent pour garder la technique
     const focus = (pool.length >= 3 ? [0, 1, 2].map(j => pool[(w * 2 + j) % pool.length]) : [...pool, ...[0, 1, 2].map(j => others[(w * 2 + j) % others.length])]).filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 3)
@@ -143,8 +177,11 @@ export function generateWeeks(o) {
       if (key === 'coach') { const t = pk.coach, cl = (COACH_ACTS.find(a => a[0] === t.act) || [0, 'Cours'])[1]
         return { date, day: label, key, title: (t.label || cl) + ' (avec coach)', detail: `${(COACH_INFO[t.act] || COACH_INFO.autre).what.replace(/^./, c => c.toUpperCase())}, ${+t.min || 60} min. Rien d’autre à prévoir pour ce créneau.` + (pk.replaces ? ` Il compte pour « ${describe(pk.replaces, { phase: ph.id, factor })[0]} » dans le plan.` : ''), zone: COACH_ZONE[t.intensity] || 'Z3', min: +t.min || 60, focus: [], duo: false, blocks: null, coach: { act: t.act, intensity: t.intensity || 'modere' }, fixed: true, slot, replaces: pk.replaces || null } }
       const isDuo = !!duoKey && key === duoKey
-      const ctx = { focus: isDuo ? [...new Set([...(duo.focus || []), ...focus])] : focus, e1rm: o.e1rm, phase: ph.id, factor, pace: o.pace, duo: isDuo, partner: duo && duo.partner, self, prog: W > 1 ? w / (W - 1) : 1 }
+      const ctx = { sport: kind, focus: isDuo ? [...new Set([...(duo.focus || []), ...focus])] : focus, e1rm: o.e1rm, phase: ph.id, factor, pace: o.pace, duo: isDuo, partner: duo && duo.partner, self, prog: W > 1 ? w / (W - 1) : 1 }
       let min = r5(BASE_MIN[key] * (key === 'repos' ? 1 : factor) + (engineGap && key === 'z2' ? 10 : 0))
+      // Hurricane Heat : la marche lestée s'allonge au fil des semaines (jusqu'à environ la moitié de l'épreuve)
+      if (key === 'ruck') min = r5(Math.min(hhHours(o.race) * 30, 60 + 150 * (W > 1 ? w / (W - 1) : 1)) * (ph.id === 'affutage' ? 0.6 : 1))
+      if (key === 'longue' && kind === 'run') min = r5(Math.min(raceKm(o.race) >= 30 ? 150 : raceKm(o.race) >= 20 ? 105 : 70, 50 + 70 * (W > 1 ? w / (W - 1) : 1)) * factor)
       if (pk.renfo && pk.slotMin) min = r5(pk.slotMin)   // créneau sans coach : la durée choisie dans la semaine type est respectée
       ctx.min = min
       const [title, detail0] = describe(key, ctx), blocks = blocksFor(key, ctx)

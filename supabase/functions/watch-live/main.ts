@@ -61,7 +61,9 @@ Deno.serve(async req => {
     const startedAt = (s: any) => s.data && s.data.startedAt != null ? Number(s.data.startedAt) : null
     const open = unfinished.filter(s => recent.has(s.id) || (startedAt(s) != null ? Date.now() - startedAt(s)! < 6 * 3600e3 : s.session_date === today))
     const rank = (s: any) => recent.has(s.id) ? 0 : startedAt(s) != null ? 1 : 2
-    return json({ me: prof.display_name, zones, sessions: open.sort((a, b) => rank(a) - rank(b)).map(s => ({ id: s.id, name: s.name, date: s.session_date, started: startedAt(s) != null, live: recent.has(s.id), slot: slotOf(s, uid) })) })
+    // Ton du coach (version 2) : pour le coach vocal de la montre ; colonne absente avant le script v2 → classique
+    const { data: tn } = await db.from('profiles').select('coach_tone').eq('id', uid).maybeSingle()
+    return json({ me: prof.display_name, zones, tone: (tn && tn.coach_tone) || 'classique', sessions: open.sort((a, b) => rank(a) - rank(b)).map(s => ({ id: s.id, name: s.name, date: s.session_date, started: startedAt(s) != null, live: recent.has(s.id), slot: slotOf(s, uid) })) })
   }
 
   const sid = String(body.session_id || '')
@@ -202,7 +204,7 @@ async function autonomous(db: any, sid: string, uid: string, ids: number[], lv0:
   const who = (w: string) => { const u = s.athletes && s.athletes[w]; const p = (profs || []).find((x: any) => x.id === u); return (p && p.display_name) || (s.names && s.names[w]) || w }
   let data = s.data
   if (ids.length) {
-    const { data: claimed } = await db.from('live_taps').update({ done_by: uid }).in('id', ids).is('done_by', null).select('id,action,at_ms')
+    const { data: claimed } = await db.from('live_taps').update({ done_by: uid }).in('id', ids).is('done_by', null).select('id,action,at_ms,user_id')
     if (claimed && claimed.length) {
       const nd = applyTaps(s, teamPlan, who, claimed)
       if (nd) { data = nd; await db.from('sessions').update({ data: nd, updated_at: new Date().toISOString() }).eq('id', sid) }

@@ -1,5 +1,6 @@
 // Aides partagées entre les écrans.
 import { todayISO } from '../lib/hyrox.js'
+import { sportLabel } from '../lib/formats.js'
 
 export const plansOf = teams => Object.fromEntries(teams.map(t => [t.id, t.plan || {}]))
 export const activeTeams = (teams, uid) => teams.filter(t => t.members.some(m => m.user_id === uid && !m.left_at))
@@ -19,7 +20,7 @@ export const upcoming = races => races.filter(r => r.race_date >= todayISO()).so
 export const mainRace = races => { const U = upcoming(races); return U.find(r => r.priority === 'A') || U[0] }
 export const PRIORITY = { A: 'Objectif principal', B: 'Course importante', C: 'Préparation' }
 export const teamName = (teams, id) => (teams.find(t => t.id === id) || {}).name
-export const RACE_TYPE = r => `${r.format === 'duo' ? 'Duo' : 'Solo'} · ${r.division === 'pro' ? 'Pro' : 'Open'}${r.category ? ' · ' + r.category : ''}`
+export const RACE_TYPE = r => sportLabel(r) || `${r.format === 'duo' ? 'Duo' : 'Solo'} · ${r.division === 'pro' ? 'Pro' : 'Open'}${r.category ? ' · ' + r.category : ''}`
 export const KIND = { entrainement: 'Entraînement', simulation: 'Simulation', course: 'Course' }
 
 /** Personnes connues (membres actuels ou anciens de mes duos), pour confier le pointage */

@@ -95,7 +95,7 @@ export function buildProgram(o = {}) {
 }
 
 // ---------- adaptation au cycle menstruel ----------
-const INTENSE = ['seuil', 'compromis', 'simu', 'rappel', 'allure']
+const INTENSE = ['seuil', 'compromis', 'simu', 'rappel', 'allure', 'vma', 'cote', 'obstacles', 'rappelr']
 /** Ajuste une journée selon la phase du cycle (c = {phase, day, symptoms}) */
 export function adaptToCycle(d, c, S) {
   if (!c || !c.phase) return d

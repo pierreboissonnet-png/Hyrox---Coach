@@ -24,6 +24,7 @@ export function TrainSheet({ onClose, tp }) {
     </List></>}
     <h2 className="sec">Nouvelle séance</h2>
     <List>
+      <Row icon="spark" color="#ff9f0a" title="Générer une séance" sub="Seul ou à plusieurs : nombre de personnes, durée, matériel" href="#/seance/generer" />
       <Row icon="bolt" color="#bf5af2" title="Séance personnalisée" sub="Renfo, circuits, EMOM, course… à composer" href="#/seance/specifique" />
       <Row icon="cal" color="#bf5af2" title="Depuis la bibliothèque" sub="Séances types, test de niveau, mes modèles" href="#/seance/specifique?lib=1" />
       <Row icon="timer" color="#0a84ff" title="Format Hyrox" sub="Simulation ou entraînement sur les 8 ateliers, relais en duo" href="#/seance/nouvelle" />

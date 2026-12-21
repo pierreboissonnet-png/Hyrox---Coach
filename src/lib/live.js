@@ -71,7 +71,10 @@ export function hyroxView(s, d, plan, who, duo, actions) {
     pass = Math.round(lapCum(lapN + 1)) || null
     if (lapN > 0) gap = Math.round(lapStart / 1000 - lapCum(lapN))
   }
-  return { view: { ...base, k, since, title: g.label + (LT ? ' · tour ' + (lapN + 1) + '/' + LT.length : ''), sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
+  // Projection du temps final : plan total corrigé de l'avance / du retard au dernier pointage
+  const tot = cum(SEGS.length) || null
+  const proj = tot && gap != null ? Math.round(tot + gap) : tot && i === 0 ? tot : null
+  return { view: { ...base, k, since, proj, tot, title: g.label + (LT ? ' · tour ' + (lapN + 1) + '/' + LT.length : ''), sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
     seg0: d.startedAt + (lapStart != null ? lapStart : segStart(d, i)), segT: LT ? Math.round(LT[lapN]) : plan.obj[g.id] || null, rel: relInfo, pass, gap, ph: g.type,
     next: LT && lapN < LT.length - 1 ? 'Ensuite : tour ' + (lapN + 2) + '/' + LT.length : nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label + (nx.notes && nx.notes.length ? ' · ' + nx.notes.join(', ') : '') : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
     btn: B }, run }
@@ -113,17 +116,63 @@ export function customView(s, who, { stepLabel, exLabel, relaysOf, team }) {
     next: steps[cur + 1] ? 'Ensuite : ' + stepLabel(steps[cur + 1]) : null, btn: B }, run }
 }
 
-/** Applique un tap de la montre « k|id » s'il correspond encore à l'écran courant */
-export function applyTap(cur, d, action, atMs) {
-  const [k, id] = String(action).split('|')
-  if (!cur || !cur.run[id]) return null
-  // Tap fait sur un écran déjà dépassé (montre hors ligne un moment, ou qui n'a pas encore reçu le nouvel écran) :
-  // appliqué quand même si ce bouton existe dans l'écran actuel et que le tap est postérieur (≥ 2 s) au début
-  // de l'état actuel. Un double tap accidentel (< 2 s) reste ignoré.
-  if (k !== cur.view.k && !(cur.view.since && atMs >= cur.view.since + 2000)) return null
-  const t = d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0
-  return cur.run[id](d, t, atMs)
+/** Applique un tap de la montre « k|id » s'il correspond encore à l'écran courant.
+ * by = identifiant de la personne qui a tapé (montre de l'athlète) : sert à fusionner les pointages des deux partenaires.
+ * Règle de fusion (version 2) : deux pointages de la même étape par deux personnes différentes
+ *  - écart < 10 % de la durée de l'étape (ou < 3 s) : le premier reçu est gardé, l'autre ignoré ;
+ *  - écart plus grand : le premier est appliqué et l'écart est noté dans d.conflicts (à confirmer après la séance).
+ * « next » (montre hors ligne) = bouton principal de l'écran actuel. */
+export function applyTap(cur, d, action, atMs, by) {
+  let [k, id] = String(action).split('|')
+  if (!cur) return null
+  if (id === 'next') id = cur.view.btn && cur.view.btn[0] ? cur.view.btn[0].id : null
+  const log = Array.isArray(d.tapLog) ? d.tapLog : []
+  const done = nd => {
+    if (!nd) return null
+    const entry = { k: cur.view.k, id, at: atMs, since: cur.view.since || d.startedAt || atMs, by: by || null, title: cur.view.title || '' }
+    return { ...nd, tapLog: [...(Array.isArray(nd.tapLog) ? nd.tapLog : log), entry].slice(-80) }
+  }
+  const conflict = (L, label) => ({ ...d, conflicts: [...(d.conflicts || []), { k: L.k, label: label || L.title || '', a: { by: L.by, at: L.at }, b: { by, at: atMs }, since: L.since }] })
+  const near = L => { const dur = Math.max(0, Math.max(L.at, atMs) - L.since); return Math.abs(atMs - L.at) <= Math.max(3000, 0.1 * dur) }
+  // 1. Tap sur l'écran courant
+  if (k === cur.view.k && id && cur.run[id]) return done(cur.run[id](d, d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0, atMs))
+  // 2. La même étape a déjà été pointée par l'autre partenaire : doublon (ignoré) ou écart à confirmer
+  if (by) {
+    const L = [...log].reverse().find(e => e.k === k && e.by && e.by !== by)
+    if (L) return near(L) ? null : (d.conflicts || []).some(c => c.k === L.k && c.b.by === by) ? null : conflict(L)
+  }
+  // 3. Écran déjà dépassé mais tap postérieur au début de l'état actuel (montre un moment hors ligne) : appliqué
+  if (id && cur.run[id] && cur.view.since && atMs >= cur.view.since + 2000) return done(cur.run[id](d, d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0, atMs))
+  // 4. Tap ancien reçu en retard (montre hors ligne) : comparé à l'étape pointée par l'autre au plus près dans le temps
+  if (by && atMs < (cur.view.since || 0)) {
+    const C = log.filter(e => e.by && e.by !== by)
+    if (!C.length) return null
+    const L = C.reduce((p, q) => Math.abs(q.at - atMs) < Math.abs(p.at - atMs) ? q : p)
+    if (near(L)) return null
+    const dur = Math.max(1, L.at - L.since)
+    if (Math.abs(atMs - L.at) > 0.5 * dur || (d.conflicts || []).some(c => c.k === L.k && c.b.by === by)) return null
+    return conflict(L)
+  }
+  return null
 }
+
+/** Résout un écart : garde le temps de la personne choisie (remplace partout l'ancien temps relatif par le nouveau) */
+export function resolveConflict(d, idx, pick) {
+  const c = (d.conflicts || [])[idx]
+  if (!c || c.done) return d
+  const out = JSON.parse(JSON.stringify(d))
+  out.conflicts[idx] = { ...c, done: pick }
+  if (pick === 'b' && d.startedAt != null) {
+    const from = Math.max(0, c.a.at - d.startedAt), to = Math.max(0, c.b.at - d.startedAt)
+    const walk = (o, key) => {
+      if (Array.isArray(o)) o.forEach((v, i) => { if (v === from) o[i] = to; else if (v && typeof v === 'object') walk(v) })
+      else if (o && typeof o === 'object') for (const kk of Object.keys(o)) { if (['startedAt', 'tapLog', 'conflicts'].includes(kk)) continue; const v = o[kk]; if (v === from) o[kk] = to; else if (v && typeof v === 'object') walk(v) }
+    }
+    walk(out)
+  }
+  return out
+}
+export const openConflicts = d => ((d && d.conflicts) || []).map((c, i) => ({ ...c, i })).filter(c => !c.done)
 
 export const ZONE_COLORS = ['#8e8e93', '#0a84ff', '#30d158', '#ff9f0a', '#ff453a']
 export const ZONE_LABELS = ['Récup', 'Endurance', 'Tempo', 'Seuil', 'Max']

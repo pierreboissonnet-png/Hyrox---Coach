@@ -72,6 +72,7 @@ struct SessionListView: View {
                 Button { Task { await m.start(nil) } } label: { Label("Cardio seul", systemImage: "heart") }
                 MotionToggle()
                 EncToggle()
+                ScreenPrefs()
                 if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red) }
                 if let me = m.me { Text("Compte : " + me).font(.caption2).foregroundStyle(.secondary) }
             }
@@ -99,6 +100,27 @@ struct MotionToggle: View {
             Text("Enregistre les gestes du poignet pendant les séances pointées, pour apprendre à reconnaître les exercices. Privé, comme le cardio.").font(.system(size: 10)).foregroundStyle(.secondary)
             Toggle("Relais auto", isOn: $auto).onChange(of: auto) { _, _ in WatchPrefs.changed() }
             Text("En duo, quand vous repartez après votre récupération, la montre pointe le relais toute seule. Le clic reste possible. Utile sans personne pour pointer.").font(.system(size: 10)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Version 2 : couleur du fond pendant la séance (cardio, objectif ou aucune) et projection du temps final
+struct ScreenPrefs: View {
+    @AppStorage("hx.bg") private var bg = "cardio"
+    @AppStorage("hx.proj") private var proj = false
+    @AppStorage("hx.voice") private var voice = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Picker("Couleur du fond", selection: $bg) {
+                Text("Cardio").tag("cardio")
+                Text("Objectif").tag("objectif")
+                Text("Aucune").tag("aucune")
+            }.onChange(of: bg) { _, _ in WatchPrefs.changed() }
+            Text("Cardio : couleur de la zone. Objectif : vert en avance, rouge en retard, gris dans le plan.").font(.system(size: 10)).foregroundStyle(.secondary)
+            Toggle("Arrivée estimée", isOn: $proj).onChange(of: proj) { _, _ in WatchPrefs.changed() }
+            Text("Affiche le temps final projeté d'après le plan et votre avance ou retard.").font(.system(size: 10)).foregroundStyle(.secondary)
+            Toggle("Coach vocal", isOn: $voice).onChange(of: voice) { _, _ in WatchPrefs.changed() }
+            Text("Annonce les étapes et l'écart au plan dans les AirPods reliés à la montre, dans le ton choisi sur le téléphone (Moi › Ton du coach).").font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
 }
@@ -163,9 +185,12 @@ let small = screenW < 190
 /// sur les grandes montres, et sur l'écran de gauche (glisser) sur les petites.
 struct LiveScreen: View {
     @EnvironmentObject var m: WatchModel
+    @AppStorage("hx.bg") private var bgMode = "cardio"
+    @AppStorage("hx.proj") private var showProj = false
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
             let now = ctx.date.timeIntervalSince1970
+            let bg = bgColor(m.view, now: now)
             VStack(alignment: .leading, spacing: small ? 2 : 4) {
                 if let v = m.view { content(v, now: now) }
                 else {
@@ -178,7 +203,32 @@ struct LiveScreen: View {
                 else if m.offline { Label("Hors ligne · tout est gardé", systemImage: "icloud.slash").font(.system(size: 11 * ks)).foregroundStyle(.orange).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(bg.ignoresSafeArea().animation(.easeInOut(duration: 0.6), value: bg))
         }
+    }
+
+    /// Écart au plan en direct (s) : avance (−) / retard (+), en comptant le dépassement de l'objectif en cours
+    func livePlan(_ v: WView, now: Double) -> Double? {
+        let e: Double? = v.seg0.map { now - $0 / 1000 }
+        let target = v.segT ?? 0
+        let over = (e != nil && target > 0) ? max(0, e! - target) : 0
+        if let g = v.gap { return g + over }
+        return (e != nil && target > 0) ? over : nil
+    }
+    /// Fond de l'écran : couleur de la zone cardio, ou vert / gris / rouge selon l'écart au plan (réglage de la montre)
+    func bgColor(_ v: WView?, now: Double) -> Color {
+        guard let v, v.t0 != nil, v.done != true, m.encBanner == nil else { return .black }
+        if bgMode == "cardio" {
+            guard m.bpm > 0, m.zone > 0 else { return .black }
+            let C = [Color(red: 0.25, green: 0.26, blue: 0.3), Color(red: 0.08, green: 0.27, blue: 0.56), Color(red: 0.09, green: 0.42, blue: 0.21), Color(red: 0.62, green: 0.28, blue: 0), Color(red: 0.58, green: 0.1, blue: 0.1)]
+            return C[min(4, max(0, m.zone - 1))]
+        }
+        if bgMode == "objectif", let p = livePlan(v, now: now) {
+            if p < -5 { return Color(red: 0.08, green: 0.37, blue: 0.19) }
+            if p > 5 { return Color(red: 0.56, green: 0.1, blue: 0.1) }
+            return Color(red: 0.22, green: 0.23, blue: 0.26)
+        }
+        return .black
     }
 
     @ViewBuilder func content(_ v: WView, now: Double) -> some View {
@@ -219,6 +269,10 @@ struct LiveScreen: View {
         hrLine(total: shownTotal)
         let two = !small && v.btn.count >= 2
         if m.encBanner == nil, v.t0 != nil, v.done != true, (v.segT ?? 0) > 0 || v.gap != nil { planLine(v, now: now) }
+        if showProj, !small, m.encBanner == nil, v.done != true, let tot = v.tot, tot > 0 {
+            let p = tot + (livePlan(v, now: now) ?? 0)
+            Text("Arrivée estimée " + hms(p)).font(.system(size: 12 * ks, weight: .semibold).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+        }
         if !two, !small, m.encBanner == nil, let n = v.next { Text(n).font(.system(size: 11 * ks)).foregroundStyle(.secondary).lineLimit(1) }
         Spacer(minLength: 0)
         // Deux boutons (ex. « Départ Laurent » / « Départ Pierre ») : côte à côte, le principal plus large
@@ -278,13 +332,17 @@ struct LiveScreen: View {
         }
         .font(.system(size: 12 * ks, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
     }
+    func hms(_ x: Double) -> String {
+        let t = Int(max(0, x).rounded()); let h = t / 3600, mn = (t % 3600) / 60, sc = t % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, mn, sc) : String(format: "%d:%02d", mn, sc)
+    }
     func signed(_ x: Double) -> String {
         let sign = x > 0.5 ? "+" : (x < -0.5 ? "−" : "±")
         return sign + mmss(abs(x))
     }
     func hrLine(total: Double?) -> some View {
         HStack(spacing: 6) {
-            Text(m.bpm > 0 ? "\(m.bpm)" : "--").font(.system(size: 26 * ks, weight: .heavy).monospacedDigit()).foregroundStyle(m.zone > 0 ? zoneColors[m.zone - 1] : .primary)
+            Text(m.bpm > 0 ? "\(m.bpm)" : "--").font(.system(size: 26 * ks, weight: .heavy).monospacedDigit()).foregroundStyle(m.zone > 0 && bgMode != "cardio" ? zoneColors[m.zone - 1] : .primary)
             VStack(alignment: .leading, spacing: 0) {
                 if m.bpm == 0, let st = m.sessionStart, Date().timeIntervalSince(st) > 20 {
                     // Pas de cardio après 20 s : accès Santé refusé, ou une autre app d'exercice tourne en même temps

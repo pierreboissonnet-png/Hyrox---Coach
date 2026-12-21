@@ -15,7 +15,7 @@ import { QuickSheet } from './Activity.jsx'
 import { CustomChrono, CustomResults, CustomStats, hrBySteps } from './Custom.jsx'
 import { StretchSuggest } from './Body.jsx'
 import { localCoach } from '../lib/coachLocal.js'
-import { hyroxView } from '../lib/live.js'
+import { hyroxView, resolveConflict, openConflicts } from '../lib/live.js'
 import { useSoloPlan } from './SoloPlan.jsx'
 import { appleAI, appleAIWrite } from '../lib/native.js'
 import { useWatchLink, LiveHR } from './Live.jsx'
@@ -24,9 +24,10 @@ import { readHRFile, series, zonesOf, ZONE_NAMES, seriesFromSamples } from '../l
 import { KIND, plansOf, profileOf, nameOf, isKeeperOnly, isAthlete, athleteNames } from './common.js'
 import { KeeperPicker } from './Sessions.jsx'
 import { HRZoom } from './HRZoom.jsx'
-import { RelayBeeper, BeepToggle, BeepTest } from './Beeps.jsx'
+import { RelayBeeper, BeepToggle, BeepTest, VoiceCoach, VoiceToggle } from './Beeps.jsx'
 import { unlockAudio } from '../lib/beep.js'
 import { EffortCard } from './Effort.jsx'
+import { toneOf, TONE_PROMPT, analysisIntro } from '../lib/tone.js'
 import { logError } from '../lib/bugs.js'
 
 
@@ -105,9 +106,12 @@ export default function SessionPage({ id, tab: tab0 }) {
     {tab === 'chrono' && <KeeperBar {...ctx} setS={setS} />}
     {tab === 'chrono' && (custom ? <CustomChrono {...ctx} /> : <Chrono {...ctx} />)}
     {tab === 'chrono' && custom && <CustomCoachTrigger s={s} who={who} />}
+    {tab === 'temps' && !keeperOnly && <ConflictsCard s={s} who={who} commit={commit} />}
     {tab === 'temps' && (custom ? <CustomResults {...ctx} /> : <Times {...ctx} />)}
     {top === 'stats' && !keeperOnly && <>
+      {!keeperOnly && <ConflictsCard s={s} who={who} commit={commit} />}
       {finished && isAthlete(s, profile.id) && !api.demo && <StravaExport s={s} />}
+      {finished && !custom && <ShareRecap s={s} d={d} plan={plan} who={who} duo={duo} />}
       {custom ? <CustomStats {...ctx} /> : <Stats {...ctx} />}
       <h2 className="sec" id="cardio-detail">Cardio détaillé et import</h2>
       <Cardio {...ctx} />
@@ -116,6 +120,60 @@ export default function SessionPage({ id, tab: tab0 }) {
     {tab === 'coach' && !keeperOnly && <Coach {...ctx} />}
     {tab === 'fans' && !keeperOnly && <Fans s={s} finished={!!finished} who={who} duo={duo} />}
   </Page>
+}
+
+/** Bilan d'après-course partageable : une image (temps, écart au plan, points forts et à travailler) envoyée par la feuille de partage */
+function ShareRecap({ s, d, plan, who, duo }) {
+  const toast = useToast(), [busy, setBusy] = useState(false)
+  async function go() {
+    setBusy(true)
+    try {
+      const sum = summary(s, plan), W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H
+      const g = c.getContext('2d'), F = 'Inter, -apple-system, Helvetica, Arial, sans-serif'
+      g.fillStyle = '#11151c'; g.fillRect(0, 0, W, H)
+      g.fillStyle = '#ff9f0a'; g.font = '700 34px ' + F; g.fillText('HYROX COACH · BILAN', 80, 120)
+      g.fillStyle = '#fff'; g.font = '800 64px ' + F; g.fillText(s.name.slice(0, 26), 80, 210)
+      g.fillStyle = '#b7bfcc'; g.font = '500 34px ' + F; g.fillText(frDate(s.session_date) + (duo ? ' · ' + who('A') + ' et ' + who('B') : ' · ' + who('A')), 80, 265)
+      g.fillStyle = '#fff'; g.font = '800 190px ' + F; g.fillText(fmt(sum.all.t), 70, 480)
+      if (sum.all.n) { const dd = sum.all.d; g.fillStyle = dd <= 0 ? '#30d158' : '#ff9f0a'; g.font = '700 48px ' + F; g.fillText(fd(dd) + ' sur l’objectif', 80, 560) }
+      const st = sum.stations.filter(x => x.t != null && x.o)
+      const best = [...st].sort((a, b) => a.d - b.d).slice(0, 3), worst = [...st].sort((a, b) => b.d - a.d).filter(x => x.d > 0).slice(0, 3)
+      let y = 680
+      g.fillStyle = '#30d158'; g.font = '700 36px ' + F; g.fillText('CE QUI A MARCHÉ', 80, y); y += 60
+      g.font = '500 40px ' + F; g.fillStyle = '#fff'
+      best.forEach(x => { g.fillText(x.label + ' · ' + fmt(x.t) + ' (' + fd(x.d) + ')', 80, y); y += 58 })
+      y += 30; g.fillStyle = '#ff9f0a'; g.font = '700 36px ' + F; g.fillText('À TRAVAILLER', 80, y); y += 60
+      g.font = '500 40px ' + F; g.fillStyle = '#fff'
+      ;(worst.length ? worst : [{ label: 'Rien à signaler', t: null, d: 0 }]).forEach(x => { g.fillText(x.label + (x.t != null ? ' · ' + fmt(x.t) + ' (' + fd(x.d) + ')' : ''), 80, y); y += 58 })
+      if (sum.pace) { g.fillStyle = '#b7bfcc'; g.font = '500 34px ' + F; g.fillText('Allure course moyenne ' + fmt(sum.pace) + '/km', 80, H - 90) }
+      const blob = await new Promise(r => c.toBlob(r, 'image/png'))
+      const file = new File([blob], 'bilan-hyrox.png', { type: 'image/png' })
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: s.name })
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'bilan-hyrox.png'; a.click() }
+    } catch (e) { if (!(e && e.name === 'AbortError')) toast('Partage impossible : ' + e.message) } finally { setBusy(false) }
+  }
+  return <button className="btn glass block" style={{ marginBottom: 12 }} disabled={busy} onClick={go}><Icon name="upload" size={18} />{busy ? 'Préparation…' : 'Partager le bilan (image)'}</button>
+}
+
+/** Duo : écarts de pointage entre les deux montres (> 10 % sur une même étape), à confirmer après la séance */
+function ConflictsCard({ s, who, commit }) {
+  const raw = s.data || {}, L = openConflicts(raw)
+  if (!L.length) return null
+  const slotOf = uid => Object.keys(s.athletes || {}).find(w => s.athletes[w] === uid)
+  const nm = uid => { const w = slotOf(uid); return w ? who(w) : 'Montre' }
+  const rel = at => raw.startedAt != null ? fmt(Math.max(0, (at - raw.startedAt) / 1000)) : '—'
+  const pick = (c, p) => commit(resolveConflict(raw, c.i, p))
+  return <div className="glass card" style={{ borderLeft: '4px solid #ff9f0a' }}>
+    <b>{L.length > 1 ? L.length + ' écarts à confirmer' : '1 écart à confirmer'}</b>
+    <div className="small muted" style={{ margin: '4px 0 8px' }}>Vos deux montres ont pointé la même étape avec plus de 10 % d’écart. Le premier pointage reçu est appliqué ; choisissez le bon.</div>
+    {L.map(c => <div key={c.i} style={{ padding: '8px 0', borderTop: '1px solid var(--line, rgba(0,0,0,.08))' }}>
+      <div className="small" style={{ fontWeight: 700 }}>{c.label || 'Étape'} · écart {Math.round(Math.abs(c.b.at - c.a.at) / 1000)} s</div>
+      <div className="row-gap" style={{ marginTop: 6 }}>
+        <button className="btn small" style={{ flex: 1 }} onClick={() => pick(c, 'a')}>{nm(c.a.by)} · {rel(c.a.at)}</button>
+        <button className="btn glass small" style={{ flex: 1 }} onClick={() => pick(c, 'b')}>{nm(c.b.by)} · {rel(c.b.at)}</button>
+      </div>
+    </div>)}
+  </div>
 }
 
 /** Export Strava (« Hybrid Racing ») d'une séance terminée, pour l'athlète connecté */
@@ -260,7 +318,7 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
     </div>
     <div className="row-gap">
       <button className="btn glass small" disabled={!canUndo} onClick={undo}><Icon name="undo" size={16} />Annuler</button>
-      {duo && <BeepToggle />}{duo && <BeepTest />}
+      {duo && <BeepToggle />}{duo && <BeepTest />}<VoiceToggle /><VoiceCoach view={live.view} calm={!!(liveHr && liveHr[profile.id] && liveHr[profile.id].zone >= 5)} />
       <span className="spacer" />
       <span className="small muted">Segment {i + 1}/{N}</span>
     </div>
@@ -656,7 +714,7 @@ export async function askCoach(s, d, plan, who, me, opt = {}) {
   if (ai && ai.available) {
     try {
       const facts = await localContent(s, plan, who, me, opt)
-      const txt = await appleAIWrite(AI_INSTR, facts.slice(0, 5000))
+      const tn = toneOf(me), txt = await appleAIWrite(tn === 'classique' ? AI_INSTR : AI_INSTR + '\n' + TONE_PROMPT[tn], facts.slice(0, 5000))
       if (txt && txt.trim().length > 80) return api.coach.save({ session_id: s.id, scope: opt.scope || 'session', station: opt.station || null, content: txt.trim() + '\n\n## Détail chiffré\n' + facts, model: 'Apple Intelligence (sur l’iPhone)' })
     } catch (e) { logError('Apple Intelligence : ' + e.message) }
   }
@@ -669,11 +727,13 @@ export async function askCoach(s, d, plan, who, me, opt = {}) {
     slots.forEach(w => { const r = rows.find(x => x.user_id === s.athletes[w]); if (!r) return
       if (isCustom(s)) { if (s.athletes[w] === me.id) hrSteps = hrBySteps(s, r) }
       else hrBy[w] = hrBySegment(s, r, profs.find(p => p.id === s.athletes[w]) || null) })
-    const content = localCoach(s, plan, who, { hrBy, hrSteps, ...opt })
+    let content = localCoach(s, plan, who, { hrBy, hrSteps, ...opt })
+    // Ton du coach choisi (Moi › Ton du coach) : une phrase d'introduction dans ce ton
+    try { const intro = !isCustom(s) && !opt.scope ? analysisIntro(toneOf(me), summary(s, plan).all.d) : null; if (intro) content = '**' + intro + '**\n\n' + content } catch {}
     return api.coach.save({ session_id: s.id, scope: opt.scope || 'session', station: opt.station || null, content, model: 'coach intégré' })
   }
   const summaryJson = await coachPayload(s, d, plan, who, me)
-  return api.coach.ask({ session_id: s.id, summary: summaryJson, ...opt })
+  return api.coach.ask({ session_id: s.id, summary: summaryJson, tone: toneOf(me), ...opt })
 }
 export function md(text) {
   // Mise en forme minimale : **gras**, titres, puces

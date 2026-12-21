@@ -288,6 +288,7 @@ var EXERCISES = [
   X("foam", "Rouleau de massage", "mob", ["time"], { met: 2 }),
   X("yoga", "Yoga", "mob", ["time"], { met: 3 }),
   X("strength", "Renforcement (s\xE9ance libre)", "sport", ["time"], { met: 5 }),
+  X("ruck", "Marche lest\xE9e (sac)", "sport", ["meters", "time"], { met: 7, z: ["dos", "genou", "cheville"] }),
   X("hike", "Randonn\xE9e", "sport", ["meters", "time"], { met: 6, z: ["genou", "cheville"] }),
   X("teamsport", "Sport collectif", "sport", ["time"], { met: 8, z: ["genou", "cheville"] }),
   X("racket", "Sport de raquette", "sport", ["time"], { met: 7.5, z: ["epaule", "coude", "genou"] }),
@@ -374,10 +375,14 @@ function hyroxView(s, d, plan, who, duo, actions2) {
     pass = Math.round(lapCum(lapN + 1)) || null;
     if (lapN > 0) gap = Math.round(lapStart / 1e3 - lapCum(lapN));
   }
+  const tot = cum(SEGS.length) || null;
+  const proj = tot && gap != null ? Math.round(tot + gap) : tot && i === 0 ? tot : null;
   return { view: {
     ...base,
     k,
     since,
+    proj,
+    tot,
     title: g.label + (LT ? " \xB7 tour " + (lapN + 1) + "/" + LT.length : ""),
     sub: [g.sub, st && duo && pr.length ? "relais " + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + "/" + pr.length : null].filter(Boolean).join(" \xB7 ") || null,
     seg0: d.startedAt + (lapStart != null ? lapStart : segStart(d, i)),
@@ -458,12 +463,37 @@ function customView(s, who, { stepLabel: stepLabel2, exLabel: exLabel2, relaysOf
     btn: B
   }, run };
 }
-function applyTap(cur, d, action, atMs) {
-  const [k, id] = String(action).split("|");
-  if (!cur || !cur.run[id]) return null;
-  if (k !== cur.view.k && !(cur.view.since && atMs >= cur.view.since + 2e3)) return null;
-  const t = d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0;
-  return cur.run[id](d, t, atMs);
+function applyTap(cur, d, action, atMs, by) {
+  let [k, id] = String(action).split("|");
+  if (!cur) return null;
+  if (id === "next") id = cur.view.btn && cur.view.btn[0] ? cur.view.btn[0].id : null;
+  const log = Array.isArray(d.tapLog) ? d.tapLog : [];
+  const done = (nd) => {
+    if (!nd) return null;
+    const entry = { k: cur.view.k, id, at: atMs, since: cur.view.since || d.startedAt || atMs, by: by || null, title: cur.view.title || "" };
+    return { ...nd, tapLog: [...Array.isArray(nd.tapLog) ? nd.tapLog : log, entry].slice(-80) };
+  };
+  const conflict = (L, label) => ({ ...d, conflicts: [...d.conflicts || [], { k: L.k, label: label || L.title || "", a: { by: L.by, at: L.at }, b: { by, at: atMs }, since: L.since }] });
+  const near = (L) => {
+    const dur = Math.max(0, Math.max(L.at, atMs) - L.since);
+    return Math.abs(atMs - L.at) <= Math.max(3e3, 0.1 * dur);
+  };
+  if (k === cur.view.k && id && cur.run[id]) return done(cur.run[id](d, d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0, atMs));
+  if (by) {
+    const L = [...log].reverse().find((e) => e.k === k && e.by && e.by !== by);
+    if (L) return near(L) ? null : (d.conflicts || []).some((c) => c.k === L.k && c.b.by === by) ? null : conflict(L);
+  }
+  if (id && cur.run[id] && cur.view.since && atMs >= cur.view.since + 2e3) return done(cur.run[id](d, d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0, atMs));
+  if (by && atMs < (cur.view.since || 0)) {
+    const C = log.filter((e) => e.by && e.by !== by);
+    if (!C.length) return null;
+    const L = C.reduce((p, q) => Math.abs(q.at - atMs) < Math.abs(p.at - atMs) ? q : p);
+    if (near(L)) return null;
+    const dur = Math.max(1, L.at - L.since);
+    if (Math.abs(atMs - L.at) > 0.5 * dur || (d.conflicts || []).some((c) => c.k === L.k && c.b.by === by)) return null;
+    return conflict(L);
+  }
+  return null;
 }
 
 // src/lib/serverlive.js
@@ -476,7 +506,7 @@ function applyTaps(s, teamPlan, who, taps) {
   let cur = { ...s, data: isCustom(s) ? s.data : normData(s.data) }, changed = false;
   for (const t of [...taps].sort((a, b) => a.at_ms - b.at_ms)) {
     const v = buildLive(cur, teamPlan, who);
-    const nd = applyTap(v, cur.data, t.action, Number(t.at_ms));
+    const nd = applyTap(v, cur.data, t.action, Number(t.at_ms), t.user_id || null);
     if (nd) {
       cur = { ...cur, data: nd };
       changed = true;
@@ -540,7 +570,8 @@ Deno.serve(async (req) => {
     const startedAt = (s2) => s2.data && s2.data.startedAt != null ? Number(s2.data.startedAt) : null;
     const open = unfinished.filter((s2) => recent.has(s2.id) || (startedAt(s2) != null ? Date.now() - startedAt(s2) < 6 * 36e5 : s2.session_date === today));
     const rank = (s2) => recent.has(s2.id) ? 0 : startedAt(s2) != null ? 1 : 2;
-    return json({ me: prof.display_name, zones, sessions: open.sort((a, b) => rank(a) - rank(b)).map((s2) => ({ id: s2.id, name: s2.name, date: s2.session_date, started: startedAt(s2) != null, live: recent.has(s2.id), slot: slotOf(s2, uid) })) });
+    const { data: tn } = await db.from("profiles").select("coach_tone").eq("id", uid).maybeSingle();
+    return json({ me: prof.display_name, zones, tone: tn && tn.coach_tone || "classique", sessions: open.sort((a, b) => rank(a) - rank(b)).map((s2) => ({ id: s2.id, name: s2.name, date: s2.session_date, started: startedAt(s2) != null, live: recent.has(s2.id), slot: slotOf(s2, uid) })) });
   }
   const sid = String(body.session_id || "");
   if (!/^[0-9a-f-]{36}$/.test(sid)) return json({ error: "S\xE9ance manquante" }, 400);
@@ -676,7 +707,7 @@ async function autonomous(db, sid, uid, ids, lv0, pointer) {
   };
   let data = s.data;
   if (ids.length) {
-    const { data: claimed } = await db.from("live_taps").update({ done_by: uid }).in("id", ids).is("done_by", null).select("id,action,at_ms");
+    const { data: claimed } = await db.from("live_taps").update({ done_by: uid }).in("id", ids).is("done_by", null).select("id,action,at_ms,user_id");
     if (claimed && claimed.length) {
       const nd = applyTaps(s, teamPlan, who, claimed);
       if (nd) {

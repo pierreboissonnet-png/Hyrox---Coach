@@ -39,11 +39,11 @@ export function useWatchLink(s, cur, d, commit, me) {
       if (!alive || row.done_by || seen.current.has(row.id)) return
       seen.current.add(row.id)
       const { cur: c, d: dd, commit: cm } = ref.current
-      if (!c || !applyTap(c, dd, row.action, Number(row.at_ms))) return   // écran déjà dépassé (tap en double ou trop tardif)
+      if (!c || !applyTap(c, dd, row.action, Number(row.at_ms), row.user_id)) return   // écran déjà dépassé (tap en double ou trop tardif)
       try {
         if (!(await api.live.claim(row.id, me.id))) return  // déjà appliqué par un autre téléphone
         const { cur: c2, d: d2, commit: cm2 } = ref.current
-        const nd = applyTap(c2, d2, row.action, Number(row.at_ms))
+        const nd = applyTap(c2, d2, row.action, Number(row.at_ms), row.user_id)
         if (nd) cm2(nd)
       } catch (e) { logError('montre (tap) : ' + e.message) }
     }

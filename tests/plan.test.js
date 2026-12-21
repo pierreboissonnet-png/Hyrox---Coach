@@ -126,3 +126,32 @@ test('renfo sans coach : la durée choisie dans la semaine type est respectée',
   assert.ok(mon.title.includes('renfo sans coach')); assert.equal(mon.min, 35)
   const sat2 = w.days.find(d => d.slot === 2); assert.ok(sat2); assert.equal(sat2.min, 70)
 })
+
+test('formats v2 : Spartan Hurricane Heat 12 h et course à pied', async () => {
+  const { generateWeeks, planKind } = await import('../src/lib/plan.js')
+  const { formatInfo } = await import('../src/lib/formats.js')
+  const hh = { race_date: '2027-09-18', sport: 'ocr', variant: 'hh12', format: 'solo' }
+  assert.equal(planKind(hh), 'hh')
+  assert.equal(formatInfo(hh).title, 'Spartan Hurricane Heat 12 h')
+  const W = generateWeeks({ race: hh, from: '2027-05-03', perWeek: 5 })
+  const keys = W.flatMap(w => w.days.map(d => d.key))
+  assert.ok(keys.includes('ruck') && keys.includes('portes'), keys.join(','))
+  const ruck = W.flatMap(w => w.days).filter(d => d.key === 'ruck')
+  assert.ok(ruck[ruck.length - 1].min >= ruck[0].min, 'la marche lestée s’allonge')
+  assert.ok(ruck.every(d => d.blocks && d.blocks.length))
+  const run = generateWeeks({ race: { race_date: '2027-04-10', sport: 'run', variant: 'semi' }, from: '2027-02-01', perWeek: 4 })
+  assert.ok(run.flatMap(w => w.days).some(d => d.key === 'vma'))
+  assert.equal(planKind({ sport: 'hyrox' }), 'hyrox')
+})
+
+test('générateur de séance : groupe de 3 sans sled', async () => {
+  const { generateSession } = await import('../src/lib/generator.js')
+  const { EX } = await import('../src/lib/custom.js')
+  const g = generateSession({ people: [{ name: 'Pierre', level: 'conf' }, { name: 'Marine', level: 'moy', sex: 'F', weak: ['wb'] }, { name: 'Invité' }], minutes: 45, goal: 'simu', equip: ['ski', 'row', 'wb', 'kb'] })
+  assert.match(g.title, /Rotation à 3 postes/)
+  assert.equal(g.targets[1].wb.reps, 25)   // point faible : 5 de plus
+  const exs = g.blocks.flatMap(b => b.type === 'group' ? b.items : [b]).map(b => b.ex)
+  assert.ok(exs.every(x => EX[x]), 'exercices connus : ' + exs.join(','))
+  for (const goal of ['force', 'cardio', 'faibles']) { const x = generateSession({ people: [{ name: 'A' }], minutes: 30, goal, equip: [] }); assert.ok(x.blocks.length >= 3)
+    assert.ok(x.blocks.flatMap(b => b.type === 'group' ? b.items : [b]).every(b => EX[b.ex]), goal) }
+})

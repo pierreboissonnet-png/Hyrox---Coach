@@ -16,7 +16,7 @@ export function applyTaps(s, teamPlan, who, taps) {
   let cur = { ...s, data: isCustom(s) ? s.data : normData(s.data) }, changed = false
   for (const t of [...taps].sort((a, b) => a.at_ms - b.at_ms)) {
     const v = buildLive(cur, teamPlan, who)
-    const nd = applyTap(v, cur.data, t.action, Number(t.at_ms))
+    const nd = applyTap(v, cur.data, t.action, Number(t.at_ms), t.user_id || null)
     if (nd) { cur = { ...cur, data: nd }; changed = true }
   }
   return changed ? cur.data : null

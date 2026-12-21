@@ -23,6 +23,7 @@ function initial() {
     races: [
       { id: 'r1', user_id: ME, team_id: team.id, name: 'Hyrox démo', city: 'Paris', race_date: addDays(27), format: 'duo', division: 'open', category: 'mixte', goal_seconds: 5100, result_seconds: null, notes: '' },
       { id: 'r2', user_id: ME, team_id: null, name: 'Hyrox solo démo', city: 'Lyon', race_date: addDays(110), format: 'solo', division: 'open', category: 'homme', goal_seconds: 5700, result_seconds: null, notes: '' },
+      { id: 'r3', user_id: ME, team_id: null, name: 'Spartan Hurricane Heat (démo)', city: '', race_date: addDays(270), format: 'solo', division: 'open', category: 'homme', goal_seconds: null, result_seconds: null, notes: '', sport: 'ocr', variant: 'hh12', priority: 'B' },
     ],
     sessions: [
       { id: 's1', owner: ME, team_id: team.id, keeper_code: 'SIM001', timekeeper: null, names: { A: 'Vous (démo)', B: 'Alex (démo)' }, name: 'Simulation (démo)', session_date: addDays(-16), kind: 'simulation', athletes: { A: ME, B: P2 }, data: seed.s1, created_at: new Date(Date.now() - 16 * 864e5).toISOString() },
@@ -167,6 +168,15 @@ export const demoApi = {
     update(id, patch) { const r = D().journal.find(j => j.id === id); Object.assign(r, patch); commit(); return wait(r) },
     remove(id) { D().journal = D().journal.filter(j => j.id !== id); commit(); return wait(null) },
   },
+  friends: (() => {
+    let L = [{ id: 'demo-partner', display_name: 'Camille', via: 'duo', since: '2025-03-01T10:00:00Z', duo: 'Les Rox (démo)' }, { id: 'demo-f2', display_name: 'Julie', via: 'code', since: '2026-11-02T10:00:00Z', duo: null }]
+    return {
+      code: () => wait('HX-DEMO'),
+      add: code => { if (!/^HX-?[A-Z0-9]{4}$/i.test(String(code).trim())) return Promise.reject(new Error('Code ami inconnu')); L = [...L, { id: 'demo-' + Date.now(), display_name: 'Thomas', via: 'code', since: new Date().toISOString(), duo: null }]; return wait('Thomas') },
+      list: () => wait(L.slice()),
+      remove: (me, id) => { L = L.filter(f => f.id !== id); return wait(null) },
+    }
+  })(),
   strava: { async call(b) { if (b.op === 'status') return { connected: false, exports: [], app: null }; throw new Error('Strava n’est pas disponible en mode démo') } },
   health: {
     endpoint: () => location.origin + '/functions/v1/health-sync (démo : non disponible)',

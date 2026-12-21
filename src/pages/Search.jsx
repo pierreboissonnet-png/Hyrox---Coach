@@ -7,8 +7,12 @@ import { frDate } from '../lib/hyrox.js'
 const E = (icon, color, title, sub, href, kw, sex) => ({ icon, color, title, sub, href, kw, sex })
 export const ENTRIES = [
   E('grid', '#5e5ce6', 'Statistiques', 'Tableau de bord personnalisable : chiffres, %, graphiques', '#/stats', 'stats statistiques tableau de bord chiffres graphiques kpi personnaliser'),
-  E('home', '#0a84ff', 'Aujourd’hui', 'Séance du jour, forme, à traiter, prochaine course', '#/', 'accueil home tableau de bord jour j compte a rebours aujourd hui'),
+  E('home', '#0a84ff', 'Accueil', 'Prochaine course, séance du jour, forme, à traiter', '#/', 'accueil home tableau de bord jour j compte a rebours aujourd hui'),
   E('flag', '#ff375f', 'Courses', 'Mes Hyrox à venir et passés', '#/plan/courses', 'course courses hyrox competition date objectif resultat inscription ajouter une course'),
+  E('team', '#ff9f0a', 'Social et amis', 'Duo, amis, code ami, pointage, courses en direct', '#/social', 'social amis ami code ami inviter ajouter friend reseau'),
+  E('undo', '#8e8e93', 'Versions et nouveautés', 'Historique des mises à jour', '#/moi/versions', 'version versions nouveautes changelog historique mise a jour'),
+  E('spark', '#ff9f0a', 'Générer une séance', 'Seul ou en groupe, cibles pour chacun', '#/seance/generer', 'generateur generer seance groupe plusieurs personnes amis materiel'),
+  E('sound', '#ff453a', 'Ton du coach', 'Bienveillant, classique, motivant, exigeant, sergent-chef ; coach vocal', '#/moi/coach', 'ton coach voix vocal airpods sergent chef humeur motivation'),
   E('team', '#ff9f0a', 'Équipes', 'Mes duos, invitations, courbe du duo', '#/equipe', 'equipe duo coequipier partenaire inviter invitation binome'),
   E('timer', '#0a84ff', 'Mes séances', 'Historique, séances prévues, activités', '#/plan/historique', 'seances historique entrainements liste activites strava'),
   E('play', '#30d158', 'Nouvelle séance Hyrox (chrono)', 'Chronométrer une simulation, en solo ou en duo', '#/seance/nouvelle', 'chrono chronometre simulation nouvelle seance lancer demarrer relais stopwatch'),

@@ -349,3 +349,31 @@ test('montre sans pointeur : le serveur applique les taps avec la logique du chr
   assert.equal(d.startedAt, t0); assert.equal(d.cp[0], 240_000)
   assert.equal(applyTaps(s, defaultPlan(), who, [{ action: 'zz|inconnu', at_ms: t0 }]), null)
 })
+
+test('duo : fusion des pointages des deux montres (< 10 % gardé, sinon écart à confirmer)', async () => {
+  const { hyroxView, applyTap, resolveConflict, openConflicts } = await import('../src/lib/live.js')
+  const { normPlan } = await import('../src/lib/hyrox.js')
+  const plan = normPlan(defaultPlan()), who = w => (w === 'A' ? 'Pierre' : 'Marine')
+  const T0 = 1_700_000_000_000
+  let d = emptyData(1)
+  d = applyTap(hyroxView({}, d, plan, who, true, actions), d, 'start|start', T0, 'p')
+  let cur = hyroxView({}, d, plan, who, true, actions)
+  const k1 = cur.view.k
+  d = applyTap(cur, d, k1 + '|end', T0 + 240_000, 'p')           // Pierre pointe la fin de la course 1
+  assert.equal(d.cp[0], 240_000)
+  cur = hyroxView({}, d, plan, who, true, actions)
+  // Marine pointe la même étape 5 s plus tard (< 10 % de 240 s) : ignoré
+  assert.equal(applyTap(cur, d, k1 + '|end', T0 + 245_000, 'm'), null)
+  // 40 s plus tard (> 10 %) : appliqué une seule fois, écart noté
+  const d2 = applyTap(cur, d, k1 + '|end', T0 + 280_000, 'm')
+  assert.ok(d2 && d2.cp[1] == null, 'pas de deuxième fin de segment')
+  assert.equal(openConflicts(d2).length, 1)
+  const r = resolveConflict(d2, 0, 'b')                              // on garde le temps de Marine
+  assert.equal(r.cp[0], 280_000)
+  assert.equal(openConflicts(r).length, 0)
+  // montre hors ligne : « next » = bouton principal de l'écran actuel
+  const d3 = applyTap(cur, d, 'vieux|next', T0 + 300_000, 'p')
+  assert.ok(d3 && d3.cp[1] != null || (d3 && Object.values(d3.relays).some(x => x.length)))
+  // projection du temps final : plan total + écart
+  assert.ok(cur.view.tot > 0 && cur.view.proj === cur.view.tot + cur.view.gap)
+})
