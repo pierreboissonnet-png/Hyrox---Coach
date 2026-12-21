@@ -22,7 +22,8 @@ function zonesOf(p: any) {
   return [0, Math.round(m * 0.69), Math.round(m * 0.76), Math.round(m * 0.83), Math.round(m * 0.9)]
 }
 const zoneOf = (z: number[], v: number) => { let k = 1; for (let i = 1; i < 5; i++) if (v >= z[i]) k = i + 1; return k }
-const slotOf = (s: any, uid: string) => s.athletes && s.athletes.A === uid ? 'A' : s.athletes && s.athletes.B === uid ? 'B' : null
+// Athlète A, B (duo) ou C, D (relais à 4)
+const slotOf = (s: any, uid: string) => (s.athletes && ['A', 'B', 'C', 'D'].find(w => s.athletes[w] === uid)) || null
 function finished(d: any) {
   if (!d) return false
   if (d.format === 'custom') return d.startedAt != null && (d.steps || []).length > 0 && (d.steps || []).every((x: any) => x.e != null)
@@ -50,7 +51,7 @@ Deno.serve(async req => {
   if (op === 'sessions') {
     const from = new Date(Date.now() - 36 * 3600e3).toISOString().slice(0, 10), to = new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10)
     const { data: list, error } = await db.from('sessions').select('id,name,kind,session_date,data,athletes,owner,updated_at')
-      .or(`owner.eq.${uid},athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte('session_date', from).lte('session_date', to).order('updated_at', { ascending: false }).limit(20)
+      .or(`owner.eq.${uid},athletes->>A.eq.${uid},athletes->>B.eq.${uid},athletes->>C.eq.${uid},athletes->>D.eq.${uid}`).gte('session_date', from).lte('session_date', to).order('updated_at', { ascending: false }).limit(20)
     if (error) return json({ error: error.message }, 500)
     const unfinished = (list || []).filter(s => !finished(s.data))
     const { data: views } = unfinished.length ? await db.from('live_view').select('session_id,updated_at').in('session_id', unfinished.map(s => s.id)) : { data: [] }
@@ -199,7 +200,7 @@ async function autonomous(db: any, sid: string, uid: string, ids: number[], lv0:
   if (!s) return
   let teamPlan = null
   if (s.team_id) { const { data: t } = await db.from('teams').select('plan').eq('id', s.team_id).maybeSingle(); teamPlan = t ? t.plan : null }
-  const ath = [s.athletes && s.athletes.A, s.athletes && s.athletes.B].filter(Boolean)
+  const ath = ['A', 'B', 'C', 'D'].map(w => s.athletes && s.athletes[w]).filter(Boolean)
   const { data: profs } = ath.length ? await db.from('profiles').select('id,display_name').in('id', ath) : { data: [] }
   const who = (w: string) => { const u = s.athletes && s.athletes[w]; const p = (profs || []).find((x: any) => x.id === u); return (p && p.display_name) || (s.names && s.names[w]) || w }
   let data = s.data

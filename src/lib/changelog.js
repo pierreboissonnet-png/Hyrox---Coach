@@ -1,5 +1,11 @@
 // Historique des versions (menu discret : Moi › Versions et nouveautés). La plus récente en premier.
 export const CHANGELOG = [
+  { v: '2.1.0', d: '2026-12-21', t: 'Équipes à plusieurs et nouveaux widgets', items: [
+    'Équipes : duo (2), relais Hyrox (4) ou groupe jusqu’à 30 (Hurricane Heat, marathon, semi, 10 km…).',
+    'Groupe et relais : course commune (J-X chez chaque membre), membres et séances de la semaine, fil des séances (sans cardio ni santé), suivi en direct le jour J.',
+    'Séance de groupe : le générateur programme la même séance pour chaque membre, qui la suit sur sa montre.',
+    'Relais Hyrox à 4 : ordre de passage, chrono commun ; la montre affiche qui est en piste et annonce le passage de relais.',
+    'Widgets : « Ma semaine » (anneau des séances, semaine complète en grand format) et « Forme » (FC au repos vs moyenne, ressenti), aussi en complications.'] },
   { v: '2.0.1', d: '2026-12-21', t: 'Widgets et complications', items: [
     'iPhone : widgets « Compte à rebours » (J-X avant la prochaine course) et « Séance du jour », sur l’écran d’accueil et l’écran verrouillé.',
     'Apple Watch : complications J-X et séance du jour sur le cadran.',

@@ -28,7 +28,7 @@ function stations(eq) {
  * Renvoie { title, format, intro, blocks (séance personnalisée), steps (texte), targets: [{ name, pace, wb }], notes }
  */
 export function generateSession(o) {
-  const people = (o.people && o.people.length ? o.people : [{ name: 'Moi', level: 'moy' }]).slice(0, 8)
+  const people = (o.people && o.people.length ? o.people : [{ name: 'Moi', level: 'moy' }]).slice(0, 30)
   const n = people.length, min = Math.max(20, Math.min(120, o.minutes || 45)), seed = o.seed || 0
   const S = stations(o.equip || []), notes = []
   const sub = k => { if (S[k][3]) notes.push(S[k][2] + ' : ' + S[k][3]) }

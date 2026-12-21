@@ -104,8 +104,8 @@ export default function Home() {
   }, [loaded, tp && tp.done, next && next.id, settings.notif])
   // Widgets iPhone et complications de la montre : prochaine course et séances des deux semaines
   React.useEffect(() => { if (!loaded) return
-    widgetGlance(glanceOf({ today: todayISO(), race: next, raceType: next ? RACE_TYPE(next) : '', goal: next && next.goal_seconds ? fmt(next.goal_seconds) : '', tp, planned: plannedToday.map(s => s.name) }))
-  }, [loaded, tp && tp.done, tp && tp.week, next && next.id, plannedToday.length])
+    widgetGlance(glanceOf({ today: todayISO(), race: next, raceType: next ? RACE_TYPE(next) : '', goal: next && next.goal_seconds ? fmt(next.goal_seconds) : '', tp, planned: plannedToday.map(s => s.name), rhr, forme: formeToday }))
+  }, [loaded, tp && tp.done, tp && tp.week, next && next.id, plannedToday.length, rhr && rhr.v, formeToday])
   const longDate = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   return <Page title={(hour < 18 ? 'Bonjour ' : 'Bonsoir ') + (profile.display_name || '')} subtitle={longDate.charAt(0).toUpperCase() + longDate.slice(1)}>
     {demoBar}

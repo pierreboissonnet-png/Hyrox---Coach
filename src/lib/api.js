@@ -40,7 +40,14 @@ const supaApi = {
       const profs = ids.length ? ok(await sb.from('profiles').select('*').in('id', ids)) : []
       return teams.map(t => ({ ...t, members: t.team_members.map(m => ({ ...m, profile: profs.find(p => p.id === m.user_id) || { id: m.user_id, display_name: '?' } })) }))
     },
-    create: async (name, division, category) => ok(await sb.rpc('create_team', { p_name: name, p_division: division, p_category: category })),
+    // kind : 'duo' (2), 'relais' (Hyrox Relay, 4) ou 'groupe' (jusqu'à 30) ; sans le script v2-1-equipes.sql, seul le duo existe
+    async create(name, division, category, kind = 'duo') {
+      if (kind === 'duo') { const r = await sb.rpc('create_team', { p_name: name, p_division: division, p_category: category }); if (!r.error) return r.data }
+      return ok(await sb.rpc('create_team', { p_name: name, p_division: division, p_category: category, p_kind: kind }))
+    },
+    feed: async (id, days = 28) => ok(await sb.rpc('team_feed', { p_team: id, p_days: days })) || [],
+    live: async id => ok(await sb.rpc('team_live', { p_team: id })) || [],
+    planSession: async (id, name, date, data) => ok(await sb.rpc('team_plan_session', { p_team: id, p_name: name, p_date: date, p_data: data })),
     join: async code => ok(await sb.rpc('join_team', { p_code: code })),
     leave: async id => ok(await sb.rpc('leave_team', { p_team: id })),
     update: async (id, patch) => ok(await sb.from('teams').update(patch).eq('id', id).select().single()),

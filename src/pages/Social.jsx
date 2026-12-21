@@ -4,7 +4,7 @@ import { useApp } from '../App.jsx'
 import { Page, Sec, List, Row, Empty, Icon, useToast, useLoad } from '../ui.jsx'
 import { api } from '../lib/api.js'
 import { frDate, todayISO } from '../lib/hyrox.js'
-import { activeTeams, partnerOf, nameOf } from './common.js'
+import { activeTeams, partnerOf, nameOf, teamSub, kindOf, TEAM_KINDS } from './common.js'
 import { LiveNow } from './Fans.jsx'
 import { ClaimSheet } from './Sessions.jsx'
 import { isPlanned, isQuick } from '../lib/custom.js'
@@ -71,13 +71,12 @@ export default function Social() {
       .flatMap(s => Object.values(s.athletes || {}).filter(u => u && u !== profile.id).map(u => ({ s, u })))
       .slice(0, 6)
   }, [sessions, profile.id])
-  return <Page title="Social" subtitle="Duo, amis, pointage et suivi en direct">
+  return <Page title="Social" subtitle="Équipes, amis, pointage et suivi en direct">
     <LiveNow sessions={sessions} me={profile.id} />
-    <Sec title="Mon duo">
-      {act.length ? <List>{act.map(t => { const p = partnerOf(t, profile.id)
-        return <Row key={t.id} icon="team" color="#30d158" title={t.name} sub={p ? 'Avec ' + p.profile.display_name : 'Code à partager : ' + t.invite_code} href={'#/equipe/' + t.id} /> })}
-        <Row icon="plus" color="#8e8e93" title="Créer ou rejoindre un duo" href="#/equipe?tous=1" /></List>
-        : <List><Row icon="plus" color="#0a84ff" title="Créer ou rejoindre un duo" sub="Un duo = deux partenaires, avec leur plan et leurs séances" href="#/equipe?tous=1" /></List>}
+    <Sec title="Mes équipes">
+      {act.length ? <List>{act.map(t => <Row key={t.id} icon="team" color={TEAM_KINDS[kindOf(t)].color} title={t.name} sub={teamSub(t, profile.id)} href={'#/equipe/' + t.id} />)}
+        <Row icon="plus" color="#8e8e93" title="Créer ou rejoindre une équipe" sub="Duo, relais (4) ou groupe (jusqu’à 30)" href="#/equipe?tous=1" /></List>
+        : <List><Row icon="plus" color="#0a84ff" title="Créer ou rejoindre une équipe" sub="Duo Hyrox, relais à 4, ou groupe pour une Hurricane Heat, un marathon, un 10 km…" href="#/equipe?tous=1" /></List>}
     </Sec>
     <Sec title="Pointer et suivre">
       <List>

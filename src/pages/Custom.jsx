@@ -15,7 +15,7 @@ import { LIBRARY, LIB_CATS, LIB } from '../lib/library.js'
 import { activeZones, hits, altFor, adaptBlocks, ZONE } from '../lib/pain.js'
 import { StretchSuggest } from './Body.jsx'
 import { series, hrStat, zonesOf, zoneOf, hrAt } from '../lib/hr.js'
-import { activeTeams, KIND } from './common.js'
+import { activeTeams, KIND, isDuo } from './common.js'
 import { slotsOf, slotName } from './Teams.jsx'
 import { KeeperPicker } from './Sessions.jsx'
 import { HRZoom } from './HRZoom.jsx'
@@ -183,7 +183,7 @@ export function NewCustom() {
   const tpls = useLoad(() => api.journal.list('workout'), [])
   const pains = useLoad(() => profile.consent_health ? api.journal.list('pain') : [], [])
   const zones = activeZones(pains.data || [])
-  const mine = activeTeams(teams, profile.id).filter(t => t.members.filter(m => !m.left_at).length === 2)
+  const mine = activeTeams(teams, profile.id).filter(t => isDuo(t) && t.members.filter(m => !m.left_at).length === 2)
   const q = new URLSearchParams(location.hash.split('?')[1] || '')
   const { sessions } = useApp()
   const editing = q.get('edit') ? sessions.find(x => x.id === q.get('edit')) : null   // modifier une séance prévue

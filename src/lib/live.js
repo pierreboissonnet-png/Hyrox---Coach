@@ -3,7 +3,7 @@
 // La montre l'affiche et renvoie les boutons touchés (live_taps) ; le chrono les applique avec l'heure du tap.
 // La FC de chaque athlète arrive dans live_hr (toutes les 3 s) et s'affiche avec sa zone.
 import { SEGS, STATION, planRelays, relayObjective, fmtU, fmt, lapTargets } from './hyrox.js'
-import { nextIdx, segStart, relObj } from './session.js'
+import { nextIdx, segStart, relObj, isRelay4, relayOwner } from './session.js'
 
 const other = w => w === 'A' ? 'B' : 'A'
 
@@ -13,7 +13,8 @@ const other = w => w === 'A' ? 'B' : 'A'
  */
 // ph (phase, pour la montre) : 'run' course, 'rox' Roxzone, 'st' atelier, 'rest' récupération, 'trans' avant une étape
 export function hyroxView(s, d, plan, who, duo, actions) {
-  const names = { A: who('A') || 'A', B: duo ? who('B') || 'B' : null }
+  const R4 = isRelay4(s); if (R4) duo = false
+  const names = R4 ? { A: who('A') || 'A', B: who('B') || 'B', C: who('C') || 'C', D: who('D') || 'D' } : { A: who('A') || 'A', B: duo ? who('B') || 'B' : null }
   const base = { v: 1, names, t0: d.startedAt || null }
   const run = {}
   const btn = (id, label, tone, sub, fn) => { run[id] = fn; return { id, label, tone, sub: sub || null } }
@@ -74,9 +75,12 @@ export function hyroxView(s, d, plan, who, duo, actions) {
   // Projection du temps final : plan total corrigé de l'avance / du retard au dernier pointage
   const tot = cum(SEGS.length) || null
   const proj = tot && gap != null ? Math.round(tot + gap) : tot && i === 0 ? tot : null
-  return { view: { ...base, k, since, proj, tot, title: g.label + (LT ? ' · tour ' + (lapN + 1) + '/' + LT.length : ''), sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
+  // Relais à 4 : nom de l'athlète en piste, et annonce du passage de relais
+  const onW = R4 ? relayOwner(g.k) : null, nextG = SEGS[i + 1], nextW = R4 && nextG ? relayOwner(nextG.k) : null
+  const r4next = R4 && nextG ? 'Ensuite : ' + nextG.label + (nextW !== onW ? ' · relais → ' + nm(nextW) : '') : null
+  return { view: { ...base, k, since, proj, tot, title: g.label + (LT ? ' · tour ' + (lapN + 1) + '/' + LT.length : '') + (R4 ? ' · ' + nm(onW) : ''), on: onW, sub: [g.sub, st && duo && pr.length ? 'relais ' + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + '/' + pr.length : null].filter(Boolean).join(' · ') || null,
     seg0: d.startedAt + (lapStart != null ? lapStart : segStart(d, i)), segT: LT ? Math.round(LT[lapN]) : plan.obj[g.id] || null, rel: relInfo, pass, gap, ph: g.type,
-    next: LT && lapN < LT.length - 1 ? 'Ensuite : tour ' + (lapN + 2) + '/' + LT.length : nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label + (nx.notes && nx.notes.length ? ' · ' + nx.notes.join(', ') : '') : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
+    next: LT && lapN < LT.length - 1 ? 'Ensuite : tour ' + (lapN + 2) + '/' + LT.length : r4next ? r4next : nx ? 'Ensuite : ' + nm(nx.w) + ' ' + nx.label + (nx.notes && nx.notes.length ? ' · ' + nx.notes.join(', ') : '') : SEGS[i + 1] ? 'Ensuite : ' + SEGS[i + 1].label : null,
     btn: B }, run }
 }
 

@@ -8,7 +8,8 @@ import { STATIONS, SEGS, STATION, normPlan, planRelays, fmt, fd, parseT, frDate,
 import { summary, athleteStats, isComplete, cyclePerformance } from '../lib/analyze.js'
 import { normData } from '../lib/session.js'
 import { predictDuo, estimatePartner, planFromPrediction } from '../lib/predict.js'
-import { plansOf, partnerOf, RACE_TYPE, upcoming } from './common.js'
+import { plansOf, partnerOf, RACE_TYPE, upcoming, kindOf, isDuo, teamSub, TEAM_KINDS } from './common.js'
+import { GroupDetail } from './Groups.jsx'
 import { gapsOf, withSelf, SELF_STATES } from '../lib/gaps.js'
 import { datesOf, soloSeries, duoSeries, realResults, expectedCurve, firstOf, lastOf, valueAt, isoOfNum, dayNum, statsAt, fillStats } from '../lib/trend.js'
 import { isErg, ergUpdate, withDur, paceOf, distOf, rowsOf, stratOf, doneQty, ergTime, ergEstimate, gainBy, fmtPace } from '../lib/relayplan.js'
@@ -30,16 +31,16 @@ export function Teams() {
   const old = teams.filter(t => !act.includes(t))
   // Un seul duo actif : l'onglet Duo l'ouvre directement
   if (act.length === 1 && !new URLSearchParams(location.hash.split('?')[1] || '').get('tous')) return <TeamDetail id={act[0].id} root />
-  return <Page title="Duo" subtitle="Un duo = deux partenaires, avec son plan, ses objectifs et ses séances.">
+  return <Page title="Équipes" subtitle="Duo Hyrox (2), relais Hyrox (4) ou groupe (Hurricane Heat, marathon, 10 km… jusqu’à 30).">
     <div className="row-gap" style={{ marginBottom: 8 }}>
-      <button className="btn" style={{ flex: 1 }} onClick={() => setSheet('create')}><Icon name="plus" size={18} />Créer un duo</button>
+      <button className="btn" style={{ flex: 1 }} onClick={() => setSheet('create')}><Icon name="plus" size={18} />Créer</button>
       <button className="btn glass" style={{ flex: 1 }} onClick={() => setSheet('join')}>Rejoindre</button>
     </div>
-    <Sec title="Mes duos">
-      {act.length ? <List>{act.map(t => { const p = partnerOf(t, profile.id); return <Row key={t.id} icon="team" color="#30d158" title={t.name} sub={(p ? 'Avec ' + p.profile.display_name : 'Code d’invitation : ' + t.invite_code) + ' · ' + (t.division === 'pro' ? 'Pro' : 'Open') + ' ' + t.category} href={'#/equipe/' + t.id} /> })}</List>
-        : <div className="glass card"><Empty icon="team">Pas encore de duo. Créez-en un et partagez le code à votre partenaire.</Empty></div>}
+    <Sec title="Mes équipes">
+      {act.length ? <List>{act.map(t => <Row key={t.id} icon="team" color={TEAM_KINDS[kindOf(t)].color} title={t.name} sub={teamSub(t, profile.id) + (isDuo(t) ? ' · ' + (t.division === 'pro' ? 'Pro' : 'Open') + ' ' + t.category : '')} href={'#/equipe/' + t.id} />)}</List>
+        : <div className="glass card"><Empty icon="team">Pas encore d’équipe. Créez-en une et partagez le code.</Empty></div>}
     </Sec>
-    {old.length > 0 && <Sec title="Anciens duos" foot="Vos séances passées restent dans vos statistiques personnelles et servent à estimer vos temps avec un nouveau partenaire.">
+    {old.length > 0 && <Sec title="Anciennes équipes" foot="Vos séances passées restent dans vos statistiques personnelles et servent à estimer vos temps avec un nouveau partenaire.">
       <List>{old.map(t => <Row key={t.id} icon="team" color="#8e8e93" title={t.name} sub={'Avec ' + ((partnerOf(t, profile.id) || {}).profile || {}).display_name} href={'#/equipe/' + t.id} />)}</List>
     </Sec>}
     {sheet && <TeamSheet mode={sheet} onClose={() => setSheet(null)} />}
@@ -48,21 +49,25 @@ export function Teams() {
 
 function TeamSheet({ mode, onClose }) {
   const { reload, profile } = useApp(), toast = useToast()
-  const [f, setF] = useState({ name: '', division: 'open', category: 'mixte', code: '' })
+  const [f, setF] = useState({ name: '', division: 'open', category: 'mixte', code: '', kind: 'duo' })
   const [err, setErr] = useState('')
   async function go() {
     setErr('')
     try {
-      const id = mode === 'create' ? await api.teams.create(f.name.trim() || 'Duo de ' + profile.display_name, f.division, f.category) : await api.teams.join(f.code)
-      await reload(); toast(mode === 'create' ? 'Duo créé : partagez le code' : 'Bienvenue dans le duo'); onClose(); location.hash = '#/equipe/' + id
-    } catch (e) { setErr(e.message) }
+      const id = mode === 'create' ? await api.teams.create(f.name.trim() || TEAM_KINDS[f.kind].label + ' de ' + profile.display_name, f.division, f.category, f.kind) : await api.teams.join(f.code)
+      await reload(); toast(mode === 'create' ? 'Équipe créée : partagez le code' : 'Bienvenue dans l’équipe'); onClose(); location.hash = '#/equipe/' + id
+    } catch (e) { setErr(/create_team|function/i.test(e.message) && f.kind !== 'duo' ? 'Relais et groupes arrivent avec la mise à jour du serveur (script v2-1-equipes.sql).' : e.message) }
   }
-  return <Sheet title={mode === 'create' ? 'Nouveau duo' : 'Rejoindre un duo'} onClose={onClose}>
+  const K = { duo: 'Hyrox à deux : plan de relais par atelier, pointage A/B, prédictions du duo.', relais: 'Hyrox Relay à 4 : chacun fait 2 courses et 2 ateliers, chrono commun, fil et suivi en direct.', groupe: 'Hurricane Heat, marathon, semi, 10 km… jusqu’à 30 : course commune, fil, séances de groupe et suivi en direct.' }
+  return <Sheet title={mode === 'create' ? 'Nouvelle équipe' : 'Rejoindre une équipe'} onClose={onClose}>
     {mode === 'create' ? <>
-      <List><Field label="Nom du duo"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Les Rox" /></Field></List>
-      <h2 className="sec">Division</h2><Seg value={f.division} onChange={v => setF({ ...f, division: v })} options={[['open', 'Open'], ['pro', 'Pro']]} />
-      <h2 className="sec">Catégorie</h2><Seg value={f.category} onChange={v => setF({ ...f, category: v })} options={[['homme', 'Hommes'], ['femme', 'Femmes'], ['mixte', 'Mixte']]} />
-      <p className="note">Changement de partenaire ? Créez un nouveau duo : l’ancien partenaire ne verra pas vos nouvelles séances, et vos temps passés serviront à proposer des objectifs.</p>
+      <Seg value={f.kind} onChange={v => setF({ ...f, kind: v })} options={[['duo', 'Duo'], ['relais', 'Relais (4)'], ['groupe', 'Groupe']]} />
+      <p className="small muted" style={{ margin: '6px 4px 10px' }}>{K[f.kind]}</p>
+      <List><Field label="Nom"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={f.kind === 'groupe' ? 'Team HH12' : f.kind === 'relais' ? 'Les 4 fantastiques' : 'Les Rox'} /></Field></List>
+      {f.kind !== 'groupe' && <><h2 className="sec">Division</h2><Seg value={f.division} onChange={v => setF({ ...f, division: v })} options={[['open', 'Open'], ['pro', 'Pro']]} />
+      <h2 className="sec">Catégorie</h2><Seg value={f.category} onChange={v => setF({ ...f, category: v })} options={[['homme', 'Hommes'], ['femme', 'Femmes'], ['mixte', 'Mixte']]} /></>}
+      {f.kind === 'duo' && <p className="note">Changement de partenaire ? Créez un nouveau duo : l’ancien partenaire ne verra pas vos nouvelles séances, et vos temps passés serviront à proposer des objectifs.</p>}
+      {f.kind !== 'duo' && <p className="note">Les membres voient les séances des autres (nom, date, durée) dans le fil, jamais leur cardio ni leurs données de santé. Ils deviennent amis automatiquement.</p>}
     </> : <List><Field label="Code reçu"><input value={f.code} onChange={e => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="AB12CD" autoCapitalize="characters" /></Field></List>}
     {err && <p className="err">{err}</p>}
     <button className="btn block" style={{ marginTop: 14 }} onClick={go} disabled={mode === 'join' && f.code.length < 4}>{mode === 'create' ? 'Créer' : 'Rejoindre'}</button>
@@ -70,6 +75,10 @@ function TeamSheet({ mode, onClose }) {
 }
 
 export function TeamDetail({ id, root }) {
+  const { teams } = useApp(), t = teams.find(x => x.id === id)
+  return t && !isDuo(t) ? <GroupDetail key={id} id={id} root={root} /> : <DuoDetail key={id} id={id} root={root} />
+}
+function DuoDetail({ id, root }) {
   const { teams, sessions, races, profile, reload } = useApp(), toast = useToast()
   const t = teams.find(x => x.id === id)
   const plans = plansOf(teams)

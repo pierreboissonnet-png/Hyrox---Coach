@@ -36,12 +36,19 @@ struct HXGlance: Codable, Equatable {
     }
     var race: Race?
     var days: [Day] = []
+    var rhr: Int? = nil           // FC au repos du jour (Santé)
+    var rhrAvg: Int? = nil        // moyenne des 4 dernières semaines
+    var forme: String = ""        // « Bonne », « Moyenne », « Fatigue » (ressenti du jour)
     var updated: Double = 0
-    init(race: Race?, days: [Day], updated: Double = 0) { self.race = race; self.days = days; self.updated = updated }
+    init(race: Race?, days: [Day], rhr: Int? = nil, rhrAvg: Int? = nil, forme: String = "", updated: Double = 0) {
+        self.race = race; self.days = days; self.rhr = rhr; self.rhrAvg = rhrAvg; self.forme = forme; self.updated = updated
+    }
     init(from dec: Decoder) throws {
         let c = try dec.container(keyedBy: CodingKeys.self)
         race = try c.decodeIfPresent(Race.self, forKey: .race)
         days = try c.decodeIfPresent([Day].self, forKey: .days) ?? []
+        rhr = try c.decodeIfPresent(Int.self, forKey: .rhr); rhrAvg = try c.decodeIfPresent(Int.self, forKey: .rhrAvg)
+        forme = try c.decodeIfPresent(String.self, forKey: .forme) ?? ""
         updated = try c.decodeIfPresent(Double.self, forKey: .updated) ?? 0
     }
 
@@ -56,7 +63,7 @@ struct HXGlance: Codable, Equatable {
     /// Range les données reçues (JSON) et rafraîchit les widgets ; renvoie false si rien n'a changé
     @discardableResult static func store(_ data: Data) -> Bool {
         guard let g = try? JSONDecoder().decode(HXGlance.self, from: data) else { return false }
-        if let old = load(), old.race == g.race, old.days == g.days { return false }
+        if var old = load() { old.updated = g.updated; if old == g { return false } }
         defaults.set(data, forKey: key)
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()
@@ -81,10 +88,24 @@ struct HXGlance: Codable, Equatable {
     }
     /// Séances prévues ce jour-là (repos inclus)
     func sessions(at now: Date) -> [Day] { let k = HXGlance.iso(now); return days.filter { $0.date == k } }
+    /// Les 7 jours (lundi → dimanche) de la semaine de `now`
+    static func week(of now: Date) -> [Date] {
+        var cal = Calendar(identifier: .gregorian); cal.firstWeekday = 2
+        let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? cal.startOfDay(for: now)
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
+    }
+    /// Semaine du plan : séances prévues (hors repos) et validées
+    func weekProgress(at now: Date) -> (done: Int, planned: Int) {
+        let keys = Set(HXGlance.week(of: now).map(HXGlance.iso))
+        let w = days.filter { keys.contains($0.date) && !$0.rest }
+        return (w.filter { $0.done }.count, w.count)
+    }
 
     static let sample = HXGlance(
         race: Race(name: "Hyrox Toulouse", date: iso(Date().addingTimeInterval(42 * 86400)), type: "Hyrox Doubles", goal: "1:15:00"),
-        days: [Day(date: iso(Date()), title: "Seuil course", detail: "50 min")], updated: 0)
+        days: week(of: Date()).enumerated().map { i, d in
+            Day(date: iso(d), title: ["Seuil course", "Repos", "Renfo Hyrox", "Footing", "Simulation", "Sortie longue", "Repos"][i], detail: i % 3 == 1 ? "" : "50 min", rest: i == 1 || i == 6, done: i < 2) },
+        rhr: 52, rhrAvg: 54, forme: "Bonne", updated: 0)
 }
 
 /// « J-42 », « Jour J »

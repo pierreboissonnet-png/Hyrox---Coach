@@ -5,7 +5,7 @@ import { api } from '../lib/api.js'
 import { Page, Sec, List, Row, Field, Seg, Empty, Icon, Sheet, useToast, Chips, TIME, parseNum, useLoad } from '../ui.jsx'
 import { DeltaBars, LineChart, COLORS } from '../charts.jsx'
 import { series, hrStat } from '../lib/hr.js'
-import { profileOf } from './common.js'
+import { profileOf, isDuo } from './common.js'
 import { SEGS, STATIONS, fmt, fd, frDate, todayISO, tone, normPlan, parseT } from '../lib/hyrox.js'
 import { emptyData, normData, split, pastData } from '../lib/session.js'
 import { summary } from '../lib/analyze.js'
@@ -89,7 +89,7 @@ export function KeeperPicker({ value, onChange, exclude = [] }) {
 
 export function NewSession() {
   const { teams, profile, user, reload } = useApp(), toast = useToast()
-  const mine = activeTeams(teams, profile.id).filter(t => t.members.filter(m => !m.left_at).length === 2)
+  const mine = activeTeams(teams, profile.id).filter(t => isDuo(t) && t.members.filter(m => !m.left_at).length === 2)
   const [f, setF] = useState({ format: mine.length ? 'duo' : 'solo', team: mine[0] ? mine[0].id : '', kind: 'entrainement', name: '', date: todayISO(), runKm: '', keeper: null })
   const [err, setErr] = useState('')
   const [mode, setMode] = useState(qs().get('apres') ? 'after' : 'live')   // chrono en direct ou saisie d'un Hyrox déjà fait

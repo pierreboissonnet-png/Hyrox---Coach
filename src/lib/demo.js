@@ -16,14 +16,17 @@ function initial() {
     profiles: [
       { id: ME, display_name: 'Vous (démo)', sex: 'M', birth_year: 1986, weight_kg: 80, height_cm: 180, hr_max: 190, hr_zones: [95, 131, 144, 157, 170], consent_health: true, consent_ai: true },
       { id: 'demo-sam', display_name: 'Sam (démo)', sex: 'M', birth_year: 1982, weight_kg: 85, height_cm: 182, hr_max: 185, hr_zones: [0, 0, 0, 0, 0], consent_health: false, consent_ai: false },
+      { id: 'demo-jo', display_name: 'Jo (démo)', sex: 'F', birth_year: 1994, weight_kg: 58, height_cm: 165, hr_max: 195, hr_zones: [0, 0, 0, 0, 0], consent_health: false, consent_ai: false },
       { id: P2, display_name: 'Alex (démo)', sex: 'F', birth_year: 1990, weight_kg: 62, height_cm: 168, hr_max: 196, hr_zones: [95, 114, 135, 154, 173], consent_health: false, consent_ai: false },
     ],
-    teams: [team, { id: 'demo-old', name: 'Ancien duo (démo)', division: 'open', category: 'homme', invite_code: 'OLD123', plan: {}, created_by: ME, created_at: '2025-01-10T10:00:00Z' }],
-    team_members: [{ team_id: 'demo-old', user_id: ME, joined_at: '2025-01-10T10:00:00Z', left_at: '2026-03-01T10:00:00Z' }, { team_id: 'demo-old', user_id: 'demo-sam', joined_at: '2025-01-11T10:00:00Z', left_at: null },{ team_id: team.id, user_id: ME, joined_at: team.created_at, left_at: null }, { team_id: team.id, user_id: P2, joined_at: team.created_at, left_at: null }],
+    teams: [team, { id: 'demo-hh', kind: 'groupe', name: 'Team HH12 (démo)', division: 'open', category: 'mixte', invite_code: 'HH1212', plan: {}, created_by: ME, created_at: new Date(Date.now() - 20 * 864e5).toISOString() },
+      { id: 'demo-old', name: 'Ancien duo (démo)', division: 'open', category: 'homme', invite_code: 'OLD123', plan: {}, created_by: ME, created_at: '2025-01-10T10:00:00Z' }],
+    team_members: [...[ME, P2, 'demo-sam', 'demo-jo'].map((u, i) => ({ team_id: 'demo-hh', user_id: u, joined_at: new Date(Date.now() - (20 - i) * 864e5).toISOString(), left_at: null })),
+      { team_id: 'demo-old', user_id: ME, joined_at: '2025-01-10T10:00:00Z', left_at: '2026-03-01T10:00:00Z' }, { team_id: 'demo-old', user_id: 'demo-sam', joined_at: '2025-01-11T10:00:00Z', left_at: null },{ team_id: team.id, user_id: ME, joined_at: team.created_at, left_at: null }, { team_id: team.id, user_id: P2, joined_at: team.created_at, left_at: null }],
     races: [
       { id: 'r1', user_id: ME, team_id: team.id, name: 'Hyrox démo', city: 'Paris', race_date: addDays(27), format: 'duo', division: 'open', category: 'mixte', goal_seconds: 5100, result_seconds: null, notes: '' },
       { id: 'r2', user_id: ME, team_id: null, name: 'Hyrox solo démo', city: 'Lyon', race_date: addDays(110), format: 'solo', division: 'open', category: 'homme', goal_seconds: 5700, result_seconds: null, notes: '' },
-      { id: 'r3', user_id: ME, team_id: null, name: 'Spartan Hurricane Heat (démo)', city: '', race_date: addDays(270), format: 'solo', division: 'open', category: 'homme', goal_seconds: null, result_seconds: null, notes: '', sport: 'ocr', variant: 'hh12', priority: 'B' },
+      { id: 'r3', user_id: ME, team_id: 'demo-hh', name: 'Spartan Hurricane Heat (démo)', city: '', race_date: addDays(270), format: 'solo', division: 'open', category: 'homme', goal_seconds: null, result_seconds: null, notes: '', sport: 'ocr', variant: 'hh12', priority: 'B' },
     ],
     sessions: [
       { id: 's1', owner: ME, team_id: team.id, keeper_code: 'SIM001', timekeeper: null, names: { A: 'Vous (démo)', B: 'Alex (démo)' }, name: 'Simulation (démo)', session_date: addDays(-16), kind: 'simulation', athletes: { A: ME, B: P2 }, data: seed.s1, created_at: new Date(Date.now() - 16 * 864e5).toISOString() },
@@ -122,8 +125,8 @@ export const demoApi = {
       const mine = d.teams.filter(t => d.team_members.some(m => m.team_id === t.id && m.user_id === ME))
       return wait(mine.map(t => ({ ...t, members: d.team_members.filter(m => m.team_id === t.id).map(m => ({ ...m, profile: d.profiles.find(p => p.id === m.user_id) })) })))
     },
-    create(name, division, category) {
-      const t = { id: uid(), name, division, category, invite_code: Math.random().toString(36).slice(2, 8).toUpperCase(), plan: {}, created_by: ME, created_at: new Date().toISOString() }
+    create(name, division, category, kind = 'duo') {
+      const t = { id: uid(), kind, name, division, category, invite_code: Math.random().toString(36).slice(2, 8).toUpperCase(), plan: {}, created_by: ME, created_at: new Date().toISOString() }
       D().teams.push(t); D().team_members.push({ team_id: t.id, user_id: ME, joined_at: t.created_at, left_at: null }); commit(); return wait(t.id)
     },
     async join(code) {
@@ -132,6 +135,26 @@ export const demoApi = {
       const m = D().team_members.find(x => x.team_id === t.id && x.user_id === ME)
       if (m) { m.left_at = null; commit(); return t.id }
       throw new Error('Ce duo a déjà ses deux membres : créez une nouvelle équipe avec votre nouveau partenaire')
+    },
+    // Fil et direct du groupe (démo) : séances fictives des autres membres
+    feed(id) {
+      const d = D(), ids = d.team_members.filter(m => m.team_id === id && !m.left_at).map(m => m.user_id)
+      const nm = u => (d.profiles.find(p => p.id === u) || {}).display_name || '?'
+      const mine = d.sessions.filter(s => s.owner === ME && s.session_date <= addDays(0)).map(s => ({ id: s.id, user_id: ME, display_name: nm(ME), name: s.name, session_date: s.session_date, kind: s.kind, data: s.data, team_id: s.team_id }))
+      const fake = [['demo-sam', 'Ruck 8 km', -1, 'entrainement'], [P2, 'Footing 45 min', -2, 'entrainement'], ['demo-jo', 'Burpees + portés', -3, 'entrainement'], ['demo-sam', 'Côtes x10', -5, 'entrainement'], ['demo-jo', 'Sortie longue 14 km', -6, 'entrainement'], [P2, 'Simulation Hyrox', -9, 'simulation']]
+        .filter(([u]) => ids.includes(u)).map(([u, n, k, kind], i) => ({ id: 'f' + i, user_id: u, display_name: nm(u), name: n, session_date: addDays(k), kind, data: { format: 'custom', startedAt: Date.now() + k * 864e5, steps: [{ ex: 'run', s: 0, e: 2400e3 }] }, team_id: null }))
+      return wait(ids.includes(ME) ? [...mine, ...fake].sort((a, b) => b.session_date.localeCompare(a.session_date)) : [])
+    },
+    live(id) {
+      if (id !== 'demo-hh') return wait([])
+      const t0 = Date.now() - 23 * 60e3
+      return wait([{ id: 'live1', user_id: 'demo-sam', display_name: 'Sam (démo)', name: 'Ruck 12 km', athletes: { A: 'demo-sam' }, names: { A: 'Sam (démo)' }, plan: null, updated_at: new Date().toISOString(),
+        data: { format: 'custom', startedAt: t0, steps: [{ ex: 'run', set: 1, of: 1, s: 0, e: 600e3 }, { ex: 'ruck', set: 1, of: 1, s: 600e3, e: null }, { ex: 'burp', set: 1, of: 1, s: null, e: null }] } }])
+    },
+    async planSession(id, name, date, data) {
+      const d = D(), M = d.team_members.filter(m => m.team_id === id && !m.left_at)
+      for (const m of M) if (m.user_id === ME) d.sessions.push({ id: uid(), owner: ME, team_id: id, name, session_date: date, kind: 'entrainement', athletes: { A: ME, B: null }, names: { A: 'Vous (démo)' }, timekeeper: null, keeper_code: uid().slice(0, 6).toUpperCase(), plan: null, data: { ...data, byTeam: id }, created_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      commit(); return wait(M.length)
     },
     leave(id) { const m = D().team_members.find(x => x.team_id === id && x.user_id === ME); if (m) m.left_at = new Date().toISOString(); commit(); return wait(null) },
     update(id, patch) { const t = D().teams.find(x => x.id === id); Object.assign(t, patch); commit(); return wait(t) },

@@ -211,6 +211,10 @@ var actions = {
   }
 };
 var hasB = (s) => !!(s && s.athletes && (s.athletes.B || s.names && s.names.B));
+var isRelay4 = (s) => !!(s && (s.data && s.data.relay4 || s.athletes && s.athletes.C));
+var RELAY_SLOTS = ["A", "B", "C", "D"];
+var relayOwner = (k) => RELAY_SLOTS[Math.min(3, Math.max(0, k >> 1))];
+var isDuoSession = (s) => hasB(s) && !isRelay4(s);
 
 // src/lib/custom.js
 var X = (id, label, cat, m, o = {}) => ({ id, label, cat, m, ...o });
@@ -313,7 +317,9 @@ function stepLabel(x) {
 // src/lib/live.js
 var other = (w) => w === "A" ? "B" : "A";
 function hyroxView(s, d, plan, who, duo, actions2) {
-  const names = { A: who("A") || "A", B: duo ? who("B") || "B" : null };
+  const R4 = isRelay4(s);
+  if (R4) duo = false;
+  const names = R4 ? { A: who("A") || "A", B: who("B") || "B", C: who("C") || "C", D: who("D") || "D" } : { A: who("A") || "A", B: duo ? who("B") || "B" : null };
   const base = { v: 1, names, t0: d.startedAt || null };
   const run = {};
   const btn = (id, label, tone, sub, fn) => {
@@ -377,13 +383,16 @@ function hyroxView(s, d, plan, who, duo, actions2) {
   }
   const tot = cum(SEGS.length) || null;
   const proj = tot && gap != null ? Math.round(tot + gap) : tot && i === 0 ? tot : null;
+  const onW = R4 ? relayOwner(g.k) : null, nextG = SEGS[i + 1], nextW = R4 && nextG ? relayOwner(nextG.k) : null;
+  const r4next = R4 && nextG ? "Ensuite : " + nextG.label + (nextW !== onW ? " \xB7 relais \u2192 " + nm(nextW) : "") : null;
   return { view: {
     ...base,
     k,
     since,
     proj,
     tot,
-    title: g.label + (LT ? " \xB7 tour " + (lapN + 1) + "/" + LT.length : ""),
+    title: g.label + (LT ? " \xB7 tour " + (lapN + 1) + "/" + LT.length : "") + (R4 ? " \xB7 " + nm(onW) : ""),
+    on: onW,
     sub: [g.sub, st && duo && pr.length ? "relais " + Math.min(rels.length + (open ? 0 : 1), Math.max(pr.length, rels.length + 1)) + "/" + pr.length : null].filter(Boolean).join(" \xB7 ") || null,
     seg0: d.startedAt + (lapStart != null ? lapStart : segStart(d, i)),
     segT: LT ? Math.round(LT[lapN]) : plan.obj[g.id] || null,
@@ -391,7 +400,7 @@ function hyroxView(s, d, plan, who, duo, actions2) {
     pass,
     gap,
     ph: g.type,
-    next: LT && lapN < LT.length - 1 ? "Ensuite : tour " + (lapN + 2) + "/" + LT.length : nx ? "Ensuite : " + nm(nx.w) + " " + nx.label + (nx.notes && nx.notes.length ? " \xB7 " + nx.notes.join(", ") : "") : SEGS[i + 1] ? "Ensuite : " + SEGS[i + 1].label : null,
+    next: LT && lapN < LT.length - 1 ? "Ensuite : tour " + (lapN + 2) + "/" + LT.length : r4next ? r4next : nx ? "Ensuite : " + nm(nx.w) + " " + nx.label + (nx.notes && nx.notes.length ? " \xB7 " + nx.notes.join(", ") : "") : SEGS[i + 1] ? "Ensuite : " + SEGS[i + 1].label : null,
     btn: B
   }, run };
 }
@@ -500,7 +509,7 @@ function applyTap(cur, d, action, atMs, by) {
 function buildLive(s, teamPlan, who) {
   const tp = teamPlan ? normPlan(teamPlan) : null;
   if (isCustom(s)) return customView(s, who, { stepLabel, exLabel, relaysOf: (ex) => tp && STATION[ex] ? planRelays(tp, ex) : [], team: tp });
-  return hyroxView(s, normData(s.data), normPlan(s.plan || teamPlan || null), who, hasB(s), actions);
+  return hyroxView(s, normData(s.data), normPlan(s.plan || teamPlan || null), who, isDuoSession(s), actions);
 }
 function applyTaps(s, teamPlan, who, taps) {
   let cur = { ...s, data: isCustom(s) ? s.data : normData(s.data) }, changed = false;
@@ -533,7 +542,7 @@ var zoneOf = (z, v) => {
   for (let i = 1; i < 5; i++) if (v >= z[i]) k = i + 1;
   return k;
 };
-var slotOf = (s, uid) => s.athletes && s.athletes.A === uid ? "A" : s.athletes && s.athletes.B === uid ? "B" : null;
+var slotOf = (s, uid) => s.athletes && ["A", "B", "C", "D"].find((w) => s.athletes[w] === uid) || null;
 function finished(d) {
   if (!d) return false;
   if (d.format === "custom") return d.startedAt != null && (d.steps || []).length > 0 && (d.steps || []).every((x) => x.e != null);
@@ -561,7 +570,7 @@ Deno.serve(async (req) => {
   const op = body.op || "tick";
   if (op === "sessions") {
     const from = new Date(Date.now() - 36 * 36e5).toISOString().slice(0, 10), to = new Date(Date.now() + 36 * 36e5).toISOString().slice(0, 10);
-    const { data: list, error } = await db.from("sessions").select("id,name,kind,session_date,data,athletes,owner,updated_at").or(`owner.eq.${uid},athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte("session_date", from).lte("session_date", to).order("updated_at", { ascending: false }).limit(20);
+    const { data: list, error } = await db.from("sessions").select("id,name,kind,session_date,data,athletes,owner,updated_at").or(`owner.eq.${uid},athletes->>A.eq.${uid},athletes->>B.eq.${uid},athletes->>C.eq.${uid},athletes->>D.eq.${uid}`).gte("session_date", from).lte("session_date", to).order("updated_at", { ascending: false }).limit(20);
     if (error) return json({ error: error.message }, 500);
     const unfinished = (list || []).filter((s2) => !finished(s2.data));
     const { data: views } = unfinished.length ? await db.from("live_view").select("session_id,updated_at").in("session_id", unfinished.map((s2) => s2.id)) : { data: [] };
@@ -698,7 +707,7 @@ async function autonomous(db, sid, uid, ids, lv0, pointer) {
     const { data: t } = await db.from("teams").select("plan").eq("id", s.team_id).maybeSingle();
     teamPlan = t ? t.plan : null;
   }
-  const ath = [s.athletes && s.athletes.A, s.athletes && s.athletes.B].filter(Boolean);
+  const ath = ["A", "B", "C", "D"].map((w) => s.athletes && s.athletes[w]).filter(Boolean);
   const { data: profs } = ath.length ? await db.from("profiles").select("id,display_name").in("id", ath) : { data: [] };
   const who = (w) => {
     const u = s.athletes && s.athletes[w];

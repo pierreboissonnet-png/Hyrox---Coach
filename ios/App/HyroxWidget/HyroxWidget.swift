@@ -1,6 +1,8 @@
 // Widgets Hyrox Coach, communs à l'iPhone (écran d'accueil, écran verrouillé) et à l'Apple Watch (complications).
 //  · « Compte à rebours » : J-X avant la prochaine course
-//  · « Séance du jour » : la séance prévue par le plan (et le J-X sur le grand format)
+//  · « Séance du jour » : la séance prévue par le plan (et le J-X sur le format moyen)
+//  · « Ma semaine » : séances validées / prévues (anneau), et la semaine complète en grand format
+//  · « Forme » : FC au repos du jour (vs moyenne) et ressenti
 // Les données viennent de l'App Group (HXGlance) ; la frise prépare une entrée par jour pour 8 jours,
 // le widget reste donc juste même si l'app n'est pas rouverte pendant plusieurs jours.
 import WidgetKit
@@ -11,6 +13,8 @@ struct HyroxWidgetBundle: WidgetBundle {
     var body: some Widget {
         HyroxCountdownWidget()
         HyroxTodayWidget()
+        HyroxWeekWidget()
+        HyroxFormWidget()
         #if os(iOS)
         HyroxLiveActivity()
         #endif
@@ -212,5 +216,192 @@ struct TodayBlock: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: Ma semaine
+
+struct HyroxWeekWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "hx.week", provider: HXProvider()) { e in
+            WeekView(e: e).containerBackground(for: .widget) { hxInk }
+        }
+        .configurationDisplayName("Ma semaine")
+        .description("Les séances validées et prévues cette semaine.")
+        #if os(watchOS)
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular])
+        #else
+        .supportedFamilies([.systemSmall, .systemLarge, .accessoryCircular, .accessoryRectangular])
+        #endif
+    }
+}
+
+private let hxGreen = Color(red: 0.19, green: 0.82, blue: 0.35)
+private let dayNames = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+
+struct WeekView: View {
+    let e: HXEntry
+    @Environment(\.widgetFamily) var family
+    var body: some View {
+        let p = e.g?.weekProgress(at: e.date) ?? (0, 0)
+        let frac = p.planned > 0 ? min(1, Double(p.done) / Double(p.planned)) : 0
+        switch family {
+        case .accessoryCircular:
+            Gauge(value: frac) { Text("Sem.") } currentValueLabel: { Text("\(p.done)/\(p.planned)").font(.system(size: 14, weight: .bold)) }
+                .gaugeStyle(.accessoryCircularCapacity).widgetAccentable()
+        #if os(watchOS)
+        case .accessoryCorner:
+            Text("\(p.done)/\(p.planned)").font(.system(size: 16, weight: .heavy))
+                .widgetCurvesContent()
+                .widgetLabel { Gauge(value: frac) { Text("Semaine") }.tint(hxGreen) }
+        #endif
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 2) {
+                Text("MA SEMAINE").font(.system(size: 10, weight: .bold)).widgetAccentable()
+                Text("\(p.done) / \(p.planned) séances").font(.headline)
+                DayDots(e: e, size: 9)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(iOS)
+        case .systemLarge:
+            WeekLarge(e: e).foregroundStyle(.white)
+        #endif
+        default:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("MA SEMAINE").font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundStyle(hxGreen)
+                Spacer(minLength: 0)
+                HStack {
+                    ZStack {
+                        Circle().stroke(Color.white.opacity(0.15), lineWidth: 8)
+                        Circle().trim(from: 0, to: frac).stroke(hxGreen, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Text("\(p.done)/\(p.planned)").font(.system(size: 17, weight: .heavy)).minimumScaleFactor(0.6)
+                    }
+                    .frame(width: 64, height: 64)
+                    Spacer(minLength: 0)
+                }
+                Text(p.planned == 0 ? (e.g == nil ? "Ouvre Hyrox Coach" : "Pas de plan cette semaine") : p.done >= p.planned ? "Semaine bouclée 💪" : "\(p.planned - p.done) à faire")
+                    .font(.caption.weight(.semibold)).lineLimit(1)
+                DayDots(e: e, size: 8)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/** Une pastille par jour : verte = validée, pleine = prévue, vide = repos ; le jour courant est entouré */
+struct DayDots: View {
+    let e: HXEntry
+    let size: CGFloat
+    var body: some View {
+        let today = HXGlance.iso(e.date)
+        HStack(spacing: size * 0.6) {
+            ForEach(HXGlance.week(of: e.date), id: \.self) { d in
+                let k = HXGlance.iso(d), L = (e.g?.days ?? []).filter { $0.date == k && !$0.rest }
+                Circle()
+                    .fill(L.isEmpty ? Color.clear : L.allSatisfy { $0.done } ? hxGreen : Color.white.opacity(0.45))
+                    .overlay(Circle().stroke(Color.white.opacity(k == today ? 0.9 : 0.3), lineWidth: k == today ? 1.5 : 1))
+                    .frame(width: size, height: size)
+            }
+        }
+    }
+}
+
+#if os(iOS)
+struct WeekLarge: View {
+    let e: HXEntry
+    var body: some View {
+        let today = HXGlance.iso(e.date), p = e.g?.weekProgress(at: e.date) ?? (0, 0)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("MA SEMAINE").font(.system(size: 11, weight: .bold)).tracking(0.6).foregroundStyle(hxGreen)
+                Text("\(p.done)/\(p.planned)").font(.caption.weight(.bold))
+                Spacer()
+                if let r = e.g?.race, let n = e.days { Text("\(hxCountdown(n)) · \(r.name)").font(.caption.weight(.semibold)).foregroundStyle(hxOrange).lineLimit(1) }
+            }
+            ForEach(Array(HXGlance.week(of: e.date).enumerated()), id: \.offset) { i, d in
+                let k = HXGlance.iso(d), L = (e.g?.days ?? []).filter { $0.date == k }
+                let main = L.first { !$0.rest } ?? L.first
+                HStack(spacing: 10) {
+                    Text(dayNames[i]).font(.caption.weight(.bold)).frame(width: 30, alignment: .leading).foregroundStyle(k == today ? hxOrange : hxSoft)
+                    if let m = main {
+                        Image(systemName: m.rest ? "leaf.fill" : m.done ? "checkmark.circle.fill" : k < today ? "xmark.circle" : "circle")
+                            .foregroundStyle(m.rest ? Color.green : m.done ? hxGreen : hxSoft).font(.caption)
+                        Text(m.rest ? "Repos" : m.title).font(.subheadline.weight(k == today ? .bold : .regular)).lineLimit(1).strikethrough(m.done && !m.rest)
+                        Spacer(minLength: 4)
+                        if !m.rest && !m.detail.isEmpty { Text(m.detail).font(.caption2).foregroundStyle(hxSoft) }
+                    } else {
+                        Text("—").foregroundStyle(hxSoft); Spacer()
+                    }
+                }
+                .padding(.vertical, 3).padding(.horizontal, 6)
+                .background(k == today ? Color.white.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+#endif
+
+// MARK: Forme
+
+struct HyroxFormWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "hx.forme", provider: HXProvider()) { e in
+            FormView(e: e).containerBackground(for: .widget) { hxInk }
+        }
+        .configurationDisplayName("Forme")
+        .description("FC au repos du jour comparée à ta moyenne, et ton ressenti.")
+        #if os(watchOS)
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryInline])
+        #else
+        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryInline])
+        #endif
+    }
+}
+
+struct FormView: View {
+    let e: HXEntry
+    @Environment(\.widgetFamily) var family
+    var body: some View {
+        // FC au repos d'hier ou d'avant : moins parlante, mais on l'affiche quand même (mise à jour à l'ouverture de l'app)
+        let r = e.g?.rhr, avg = e.g?.rhrAvg, delta = (r != nil && avg != nil) ? r! - avg! : nil
+        let f = e.g?.forme ?? ""
+        let col: Color = f == "Fatigue" || (delta ?? 0) >= 5 ? .orange : f == "Bonne" || (delta ?? 0) <= -2 ? hxGreen : Color(red: 0.04, green: 0.52, blue: 1)
+        switch family {
+        case .accessoryInline:
+            Text(r.map { "♥ \($0) bpm" + (delta.map { " (\($0 >= 0 ? "+" : "")\($0))" } ?? "") } ?? "♥ FC repos —")
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: -1) {
+                    Image(systemName: "heart.fill").font(.system(size: 10))
+                    Text(r.map { "\($0)" } ?? "--").font(.system(size: 19, weight: .heavy))
+                    if let delta { Text((delta >= 0 ? "+" : "") + "\(delta)").font(.system(size: 9, weight: .semibold)) }
+                }
+            }
+            .widgetAccentable()
+        #if os(watchOS)
+        case .accessoryCorner:
+            Text(r.map { "\($0)" } ?? "--").font(.system(size: 16, weight: .heavy))
+                .widgetCurvesContent()
+                .widgetLabel { Text(f.isEmpty ? "FC repos" : "Forme " + f.lowercased()) }
+        #endif
+        default:
+            VStack(alignment: .leading, spacing: 4) {
+                Text("FORME").font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundStyle(col)
+                Spacer(minLength: 0)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Image(systemName: "heart.fill").foregroundStyle(.red).font(.caption)
+                    Text(r.map { "\($0)" } ?? "--").font(.system(size: 36, weight: .heavy))
+                    Text("bpm").font(.caption2).foregroundStyle(hxSoft)
+                }
+                Text(avg.map { "moyenne \($0)" + (delta.map { $0 == 0 ? "" : " · " + ($0 > 0 ? "+" : "") + "\($0)" } ?? "") } ?? "FC au repos (Santé)").font(.caption2).foregroundStyle(hxSoft).lineLimit(1)
+                Text(f.isEmpty ? "Ressenti à noter dans l'app" : "Ressenti : " + f.lowercased()).font(.caption.weight(.semibold)).foregroundStyle(f.isEmpty ? hxSoft : col).lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
     }
 }

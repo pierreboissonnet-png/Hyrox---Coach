@@ -14,7 +14,7 @@ import { runKmOf, progressExercises, progressPoints } from '../lib/suivi.js'
 import { addDays, mondayOf } from '../lib/plan.js'
 import { sleepStats, fmtH } from '../lib/sleep.js'
 import { gaps as dietGaps } from '../lib/diet.js'
-import { plansOf, upcoming, mainRace, isAthlete, activeTeams, KIND } from './common.js'
+import { plansOf, upcoming, mainRace, isAthlete, activeTeams, KIND, isDuo } from './common.js'
 import { useTodayPlan } from './Plan.jsx'
 
 const n1 = v => v == null ? '—' : String(Math.round(v * 10) / 10).replace('.', ',')
@@ -67,7 +67,7 @@ function useStatsData(ids) {
     const weeks = Array.from({ length: 8 }, (_, i) => addDays(mondayOf(today), -7 * (7 - i)))
     const inWeek = ws => mine.filter(s => s.session_date >= ws && s.session_date < addDays(ws, 7))
     const sims = mine.filter(s => !isCustom(s)).map(s => ({ s, sum: summary(s, s.plan || plans[s.team_id]) })).filter(x => x.sum.complete).sort((a, b) => a.s.session_date.localeCompare(b.s.session_date))
-    const team = activeTeams(teams, uid)[0]
+    const team = activeTeams(teams, uid).filter(isDuo)[0]
     const tSims = team ? sessions.filter(s => s.team_id === team.id && !isCustom(s)).map(s => ({ s, sum: summary(s, s.plan || team.plan) })).filter(x => x.sum.complete) : []
     const target = settings.sleepTarget || 480
     const nights = (sleep.data || []).filter(e => e.day > addDays(today, -7) && e.data && e.data.asleep > 0)

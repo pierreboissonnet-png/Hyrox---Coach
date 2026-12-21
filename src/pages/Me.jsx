@@ -14,7 +14,7 @@ import { MARKERS, MARKER_GROUPS, markersFor, refOf, flag, cycleInfo, PHASE_LABEL
 import { summary, hrBySegment, cyclePerformance } from '../lib/analyze.js'
 import { zonesOf } from '../lib/hr.js'
 import { detect, athletesIn, convert } from '../lib/importers.js'
-import { upcoming, plansOf, activeTeams, RACE_TYPE, mainRace } from './common.js'
+import { upcoming, plansOf, activeTeams, RACE_TYPE, mainRace, isDuo } from './common.js'
 import { slotsOf } from './Teams.jsx'
 import { Pains } from './Body.jsx'
 import { ShortcutGuide } from './SyncGuide.jsx'
@@ -549,7 +549,7 @@ export function Import() {
   const [file, setFile] = useState(null), [json, setJson] = useState(null), [me, setMe] = useState(''), [team, setTeam] = useState('')
   const [ex, setEx] = useState(false), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [otherName, setOtherName] = useState('')
   const { sessions } = useApp()
-  const mine = activeTeams(teams, profile.id)
+  const mine = activeTeams(teams, profile.id).filter(isDuo)
   const ath = json ? athletesIn(json) : []
   async function read(f) { setErr(''); setFile(f); try { const j = JSON.parse(await f.text()); if (!detect(j)) throw new Error('Fichier non reconnu.'); setJson(j); setMe(athletesIn(j)[0] || ''); setTeam(mine[0] ? mine[0].id : '') } catch (e) { setErr(e.message); setJson(null) } }
   async function run() {

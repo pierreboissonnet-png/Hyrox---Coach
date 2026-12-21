@@ -60,7 +60,7 @@ export function useWatchLink(s, cur, d, commit, me) {
 export function LiveHR({ s, hr, who }) {
   const [, tick] = useState(0)
   useEffect(() => { const h = setInterval(() => tick(x => x + 1), 3000); return () => clearInterval(h) }, [])
-  const slots = ['A', 'B'].filter(w => s.athletes && s.athletes[w])
+  const slots = ['A', 'B', 'C', 'D'].filter(w => s.athletes && s.athletes[w])
   const items = slots.map(w => ({ w, h: hr[s.athletes[w]] })).filter(x => x.h && Date.now() - x.h.at < 30e3)
   if (!items.length) return null
   return <div className="row-gap" style={{ justifyContent: 'center', margin: '6px 0 10px' }}>

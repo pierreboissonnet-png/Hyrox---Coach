@@ -8,12 +8,17 @@ import { generateSession, EQUIP, GOALS, LEVELS } from '../lib/generator.js'
 import { TONES, toneOf, say, canSpeak, gapLine } from '../lib/tone.js'
 import { Avatar } from './Social.jsx'
 import { voiceOn } from './Beeps.jsx'
+import { emptyCustom } from '../lib/custom.js'
+import { activeMembers } from './common.js'
 
 const chip = (on) => ({ fontSize: 13, fontWeight: 600, padding: '7px 11px', borderRadius: 99, border: 0, cursor: 'pointer', background: on ? 'var(--accent)' : 'var(--fill)', color: on ? '#fff' : 'inherit', minHeight: 34 })
 
 /** + › Générer une séance : nombre de personnes, durée, objectif, matériel → séance personnalisée prête à lancer */
 export function GeneratorPage() {
-  const { profile, reload } = useApp(), toast = useToast()
+  const { profile, reload, teams } = useApp(), toast = useToast()
+  // Séance de groupe : ouverte depuis une équipe (#/seance/generer?equipe=…), programmée pour chaque membre
+  const team = (() => { const id = new URLSearchParams(location.hash.split('?')[1] || '').get('equipe'); return id ? (teams || []).find(t => t.id === id) : null })()
+  const [date, setDate] = useState(todayISO()), [busy, setBusy] = useState(false)
   const friends = useLoad(() => api.friends ? api.friends.list().catch(() => []) : [], [])
   const [sel, setSel] = useState([])           // amis choisis (id)
   const [guests, setGuests] = useState([])     // invités : niveaux
@@ -22,7 +27,8 @@ export function GeneratorPage() {
   const [equip, setEquip] = useState(['ski', 'row', 'wb', 'kb'])
   const [seed, setSeed] = useState(0), [out, setOut] = useState(null)
   const F = friends.data || []
-  const people = [{ name: profile.display_name || 'Moi', level: myLevel, sex: profile.sex }, ...F.filter(f => sel.includes(f.id)).map(f => ({ name: f.display_name, level: 'moy' })), ...guests.map((lv, i) => ({ name: 'Invité ' + (i + 1), level: lv }))]
+  const people = team ? [{ name: profile.display_name || 'Moi', level: myLevel, sex: profile.sex }, ...activeMembers(team).filter(m => m.user_id !== profile.id).map(m => ({ name: m.profile.display_name, level: 'moy', sex: m.profile.sex }))]
+    : [{ name: profile.display_name || 'Moi', level: myLevel, sex: profile.sex }, ...F.filter(f => sel.includes(f.id)).map(f => ({ name: f.display_name, level: 'moy' })), ...guests.map((lv, i) => ({ name: 'Invité ' + (i + 1), level: lv }))]
   const n = people.length
   const setN = k => { if (k < 1 || k > 8) return; if (k > n) setGuests(g => [...g, 'moy']); else if (guests.length) setGuests(g => g.slice(0, -1)); else if (sel.length) setSel(s => s.slice(0, -1)) }
   const gen = s => setOut(generateSession({ people, minutes, goal, equip, seed: s }))
@@ -30,11 +36,18 @@ export function GeneratorPage() {
     localStorage.setItem('hx-prefill', JSON.stringify({ blocks: out.blocks, title: out.title.split(' · ')[0] }))
     location.hash = '#/seance/specifique'
   }
+  async function sendTeam() {
+    setBusy(true)
+    try { const n = await api.teams.planSession(team.id, out.title.split(' · ')[0], date, emptyCustom(out.blocks, out.title.split(' · ')[0])); await reload(['sessions']); toast('Séance programmée le ' + date.split('-').reverse().join('/') + ' pour ' + n + ' membre' + (n > 1 ? 's' : '')); location.hash = '#/equipe/' + team.id }
+    catch (e) { toast(/team_plan_session|function/i.test(e.message) ? 'Mise à jour du serveur nécessaire (script v2-1-equipes.sql)' : e.message) } finally { setBusy(false) }
+  }
   async function keep() {
     try { await api.journal.add({ kind: 'workout', day: todayISO(), data: { name: out.title, blocks: out.blocks } }); toast('Gardée dans la bibliothèque (Mes modèles)') } catch (e) { toast(e.message) }
   }
-  return <Page back="#/" title="Générer une séance" subtitle="Seul ou à plusieurs : une séance sur mesure, avec des cibles pour chacun">
-    <Sec title="Combien êtes-vous ?">
+  return <Page back={team ? '#/equipe/' + team.id : '#/'} title={team ? 'Séance de groupe' : 'Générer une séance'} subtitle={team ? team.name + ' · ' + n + ' membres : chacun la retrouve dans son plan et la suit sur sa montre' : 'Seul ou à plusieurs : une séance sur mesure, avec des cibles pour chacun'}>
+    {team ? <Sec title="Quand ?"><div className="glass card" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <span style={{ flex: 1 }} className="small">Date de la séance</span><input type="date" value={date} min={todayISO()} onChange={e => setDate(e.target.value)} style={{ background: 'var(--fill)', border: 0, borderRadius: 8, padding: '6px 8px', font: 'inherit', color: 'var(--ink)' }} />
+    </div></Sec> : <Sec title="Combien êtes-vous ?">
       <div className="glass card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ flex: 1, fontWeight: 700 }}>{n} {n > 1 ? 'personnes' : 'personne'}</span>
@@ -49,7 +62,7 @@ export function GeneratorPage() {
         <div className="tiny muted">Vos amis (onglet Social) apparaissent ici. Touchez un invité pour changer son niveau.</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}><span className="small">Mon niveau :</span>{LEVELS.map(([k, l]) => <button key={k} style={chip(myLevel === k)} onClick={() => setMyLevel(k)}>{l}</button>)}</div>
       </div>
-    </Sec>
+    </Sec>}
     <Sec title="Séance">
       <div className="glass card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div><div className="small muted" style={{ marginBottom: 6 }}>Durée</div><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{[30, 45, 60, 90].map(m => <button key={m} style={chip(minutes === m)} onClick={() => setMinutes(m)}>{m} min</button>)}</div></div>
@@ -66,9 +79,10 @@ export function GeneratorPage() {
       </div>
       <h2 className="sec">Cibles de chacun</h2>
       <List>{out.targets.map(t => <div className="row" key={t.name} style={{ gap: 10 }}><Avatar name={t.name} size={30} /><span className="label"><span className="t">{t.name}</span><span className="s">course {fmt(t.pace)}/km · wall balls {t.wb.load} kg × {t.wb.reps}{t.weak.includes('wb') ? ' (point faible)' : ''}</span></span></div>)}</List>
-      <p className="foot">Un seul téléphone pointe pour le groupe ; chaque montre suit son athlète.</p>
+      <p className="foot">{team ? 'Chaque membre reçoit la séance dans son plan, avec les mêmes étapes, et la lance sur sa montre ou son téléphone. Suivez tout le monde dans l’onglet Direct du groupe.' : 'Un seul téléphone pointe pour le groupe ; chaque montre suit son athlète.'}</p>
       <div className="row-gap"><button className="btn glass" style={{ flex: 1 }} onClick={() => { const s = seed + 1; setSeed(s); gen(s) }}>Autre proposition</button><button className="btn glass" style={{ flex: 1 }} onClick={keep}>Garder en modèle</button></div>
-      <button className="btn block" style={{ marginTop: 8 }} onClick={launch}><Icon name="play" size={18} />Préparer et lancer</button>
+      {team ? <button className="btn block" style={{ marginTop: 8 }} disabled={busy} onClick={sendTeam}><Icon name="team" size={18} />{busy ? '…' : 'Programmer pour les ' + n + ' membres'}</button>
+        : <button className="btn block" style={{ marginTop: 8 }} onClick={launch}><Icon name="play" size={18} />Préparer et lancer</button>}
     </Sec>}
   </Page>
 }

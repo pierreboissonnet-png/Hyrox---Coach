@@ -5,7 +5,7 @@ import { Page, Sec, List, Row, Field, Seg, Sheet, Empty, Icon, useToast, maskT, 
 import { RaceTeamTrend } from './Teams.jsx'
 import { LevelTrend } from './Level.jsx'
 import { fmt, parseT, frDate, daysUntil, todayISO } from '../lib/hyrox.js'
-import { RACE_TYPE, activeTeams, mainRace, upcoming, PRIORITY, teamName } from './common.js'
+import { RACE_TYPE, activeTeams, mainRace, upcoming, PRIORITY, teamName, kindOf, isDuo } from './common.js'
 import { SPORTS, VARIANTS, formatInfo, isHyroxLike } from '../lib/formats.js'
 
 export default function Races() {
@@ -64,11 +64,11 @@ export function RaceDetail({ id }) {
       <Stat k={future ? 'Jour J' : 'Date'} v={future ? 'J−' + daysUntil(r.race_date) : frDate(r.race_date)} d={PRIORITY[r.priority || 'B']} />
       <Stat k="Objectif" v={r.goal_seconds ? fmt(r.goal_seconds) : '—'} d={r.goal_seconds ? '' : 'à définir'} />
       {!future && <Stat k="Résultat" v={r.result_seconds ? fmt(r.result_seconds) : '—'} d={d != null ? (d <= 0 ? fmt(-d) + ' sous l’objectif' : fmt(d) + ' au-dessus') : ''} tone={d != null ? (d <= 0 ? 'good' : 'bad') : ''} />}
-      {isHyroxLike(r) ? <Stat k="Format" v={r.format === 'duo' ? 'Duo' : 'Solo'} d={(r.division === 'pro' ? 'Pro' : 'Open') + (r.category ? ' · ' + r.category : '')} /> : <Stat k="Format" v={RACE_TYPE(r)} d={r.km ? r.km + ' km' + (r.dplus ? ' · ' + r.dplus + ' m D+' : '') : ''} />}
+      {isHyroxLike(r) ? <Stat k="Format" v={r.format === 'duo' ? 'Duo' : r.format === 'relais' ? 'Relais' : 'Solo'} d={(r.division === 'pro' ? 'Pro' : 'Open') + (r.category ? ' · ' + r.category : '')} /> : <Stat k="Format" v={RACE_TYPE(r)} d={r.km ? r.km + ' km' + (r.dplus ? ' · ' + r.dplus + ' m D+' : '') : ''} />}
     </div>
     <List>
       {team && <Row icon="team" color="#ff9f0a" title={team.name} sub="Voir l’équipe : coéquipiers, plan de course, séances" href={'#/equipe/' + team.id} />}
-      {team && <Row icon="cal" color="#ff9f0a" title="Plan de course du duo" sub="Répartition des relais et objectifs par atelier" href={'#/equipe/' + team.id + '/plan'} />}
+      {team && isDuo(team) && <Row icon="cal" color="#ff9f0a" title="Plan de course du duo" sub="Répartition des relais et objectifs par atelier" href={'#/equipe/' + team.id + '/plan'} />}
       {r.format === 'duo' && !team && <Row icon="team" color="#8e8e93" title="Associer une équipe" sub="Pour suivre la courbe du duo" onClick={() => setEdit(true)} />}
       {isMain && <Row icon="cal" color="#5e5ce6" title="Programme jusqu’à cette course" sub="Objectif principal : pilote l’entraînement" href="#/plan" />}
       <Row icon="flag" color="#ff375f" title="Modifier la course" sub="Date, objectif, résultat, priorité, notes" onClick={() => setEdit(true)} />
@@ -79,7 +79,7 @@ export function RaceDetail({ id }) {
       {F.tip && <p className="foot">{F.tip}{isMain ? ' Le programme est construit pour ce format.' : ' Passez cette course en objectif A pour que le programme s’y prépare.'}</p>}
     </> })()}
     {r.notes && <><h2 className="sec">Notes</h2><div className="glass card"><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{r.notes}</p></div></>}
-    {future && team && <RaceTeamTrend t={team} />}
+    {future && team && isDuo(team) && <RaceTeamTrend t={team} />}
     {future && !team && r.format === 'solo' && isMain && !lv.loading && <LevelTrend level={(lv.data || [])[0] || null} />}
     {edit && <RaceSheet race={r} onClose={() => setEdit(false)} />}
   </Page>
@@ -97,7 +97,7 @@ function RaceSheet({ race, onClose }) {
     if (!f.name || !f.race_date) return setErr('Nom et date obligatoires')
     if (Number.isNaN(g) || Number.isNaN(r)) return setErr('Temps au format h:mm:ss')
     const hy = isHyroxLike(f)
-    const row = { sport: f.sport || 'hyrox', variant: f.variant || null, km: f.km ? +String(f.km).replace(',', '.') || null : null, dplus: f.dplus ? parseInt(f.dplus) || null : null, priority: f.priority || 'B', name: f.name, city: f.city, race_date: f.race_date, format: hy ? f.format : 'solo', division: f.division, category: f.category, team_id: hy && f.format === 'duo' ? (f.team_id || null) : null, goal_seconds: g, result_seconds: r, notes: f.notes || '' }
+    const row = { sport: f.sport || 'hyrox', variant: f.variant || null, km: f.km ? +String(f.km).replace(',', '.') || null : null, dplus: f.dplus ? parseInt(f.dplus) || null : null, priority: f.priority || 'B', name: f.name, city: f.city, race_date: f.race_date, format: hy ? f.format : 'solo', division: f.division, category: f.category, team_id: hy && f.format === 'solo' ? null : (f.team_id || null), goal_seconds: g, result_seconds: r, notes: f.notes || '' }
     if (race.id) row.id = race.id; else row.user_id = user.id
     try { await api.races.save(row); await reload(['races']); toast('Course enregistrée'); onClose() } catch (e) { setErr(e.message) }
   }
@@ -106,7 +106,7 @@ function RaceSheet({ race, onClose }) {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, marginBottom: 10 }}>{SPORTS.map(x => <button key={x.id} className={'btn small ' + ((f.sport || 'hyrox') === x.id ? '' : 'glass')} style={{ flexDirection: 'column', alignItems: 'flex-start', minHeight: 54, padding: '6px 10px', gap: 0 }} aria-pressed={(f.sport || 'hyrox') === x.id}
       onClick={() => setF({ ...f, sport: x.id, variant: (VARIANTS[x.id] || [])[0] ? (f.sport === x.id ? f.variant : VARIANTS[x.id][0].id) : null })}><b style={{ fontSize: 13 }}>{x.label}</b><span className="tiny" style={{ opacity: .75 }}>{x.sub}</span></button>)}</div>
     {VARIANTS[f.sport] && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, marginBottom: 10 }}>{VARIANTS[f.sport].map(v => <button key={v.id} className={'btn small ' + (f.variant === v.id ? '' : 'glass')} style={{ flexDirection: 'column', minHeight: 46, padding: '4px 6px', gap: 0 }} aria-pressed={f.variant === v.id} onClick={() => setF({ ...f, variant: v.id })}><b style={{ fontSize: 13 }}>{v.label}</b>{v.sub && <span className="tiny" style={{ opacity: .75 }}>{v.sub}</span>}</button>)}</div>}
-    {isHyroxLike(f) && <Seg value={f.format} onChange={set('format')} options={[['solo', 'Solo'], ['duo', 'Duo']]} />}
+    {isHyroxLike(f) && <Seg value={f.format} onChange={v => setF({ ...f, format: v, team_id: null })} options={[['solo', 'Solo'], ['duo', 'Duo'], ['relais', 'Relais']]} />}
     {isHyroxLike(f) && <Seg value={f.division} onChange={set('division')} options={[['open', 'Open'], ['pro', 'Pro']]} />}
     <Seg value={f.priority || 'B'} onChange={set('priority')} options={[['A', 'Objectif A'], ['B', 'Importante B'], ['C', 'Préparation C']]} />
     <List>
@@ -116,7 +116,11 @@ function RaceSheet({ race, onClose }) {
       {(f.sport === 'trail' || f.sport === 'libre' || (f.sport === 'ocr' && f.variant === 'autre')) && <Field label="Distance" sub="km"><input inputMode="decimal" value={f.km || ''} onChange={set('km')} placeholder="25" /></Field>}
       {(f.sport === 'trail' || f.sport === 'ocr') && <Field label="Dénivelé +" sub="m"><input inputMode="numeric" value={f.dplus || ''} onChange={set('dplus')} placeholder="—" /></Field>}
       <Field label="Catégorie"><select value={f.category || ''} onChange={set('category')}><option value="homme">Homme</option><option value="femme">Femme</option><option value="mixte">Mixte</option></select></Field>
-      {isHyroxLike(f) && f.format === 'duo' && <Field label="Équipe" sub={mine.length ? '' : 'Créez d’abord une équipe'}><select value={f.team_id || ''} onChange={set('team_id')}><option value="">—</option>{mine.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
+      {(() => { // Équipe : duo pour un Hyrox duo, relais pour un Hyrox relais, groupe (facultatif) pour les autres courses
+        const hy = isHyroxLike(f); if (hy && f.format === 'solo') return null
+        const want = hy ? (f.format === 'relais' ? 'relais' : 'duo') : 'groupe', L = mine.filter(t => kindOf(t) === want)
+        return <Field label={hy ? 'Équipe' : 'Avec mon groupe'} sub={L.length ? (hy ? '' : 'Facultatif : la course apparaît chez chaque membre') : 'Créez d’abord ' + (want === 'groupe' ? 'un groupe' : want === 'relais' ? 'un relais' : 'un duo') + ' dans Social'}><select value={f.team_id || ''} onChange={set('team_id')}><option value="">—</option>{L.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+      })()}
       <Field label="Objectif" sub="h:mm:ss"><input inputMode="numeric" value={f.goal} onChange={e => setF({ ...f, goal: maskT(e.target.value) })} placeholder={/^hh/.test(f.variant || '') ? 'finir' : '1:25:00'} /></Field>
       <Field label="Résultat" sub="Après la course"><input inputMode="numeric" value={f.result} onChange={e => setF({ ...f, result: maskT(e.target.value) })} placeholder="—" /></Field>
       <div className="row stack"><span className="small muted">Notes</span><textarea value={f.notes || ''} onChange={set('notes')} placeholder="Vague de départ, hôtel…" /></div>

@@ -108,6 +108,15 @@ export const actions = {
 
 /** Séance à deux athlètes (le second peut ne pas avoir encore rejoint le duo : son prénom suffit) */
 export const hasB = s => !!(s && s.athletes && (s.athletes.B || (s.names && s.names.B)))
+/** Hyrox Relay à 4 : chaque athlète (A, B, C, D) fait 2 courses et 2 ateliers ; chrono commun, sans relais dans les ateliers */
+export const isRelay4 = s => !!(s && ((s.data && s.data.relay4) || (s.athletes && s.athletes.C)))
+export const RELAY_SLOTS = ['A', 'B', 'C', 'D']
+/** Lettre de l'athlète qui fait le segment k (0 à 7 : course k+1 et atelier k+1) dans un relais */
+export const relayOwner = k => RELAY_SLOTS[Math.min(3, Math.max(0, k >> 1))]
+/** Athlètes dont on affiche le cardio */
+export const hrSlots = s => isRelay4(s) ? RELAY_SLOTS.filter(w => s.athletes && s.athletes[w]) : hasB(s) ? ['A', 'B'] : ['A']
+/** Duo (relais dans les ateliers) : pas pour un relais à 4 */
+export const isDuoSession = s => hasB(s) && !isRelay4(s)
 
 /**
  * Hyrox saisi après coup : temps (s) des 8 courses et 8 ateliers, Roxzone totale (ou déduite du temps total),

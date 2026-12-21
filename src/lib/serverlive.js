@@ -1,7 +1,7 @@
 // Logique du chrono réutilisée côté serveur (fonction watch-live) quand AUCUN téléphone ne pointe la séance :
 // la montre suffit alors (boutons ou relais automatiques). Même code que le chrono de l'app, sans interface.
 import { normPlan, planRelays, STATION } from './hyrox.js'
-import { normData, actions, hasB } from './session.js'
+import { normData, actions, isDuoSession } from './session.js'
 import { isCustom, stepLabel, exLabel } from './custom.js'
 import { hyroxView, customView, applyTap } from './live.js'
 
@@ -9,7 +9,7 @@ import { hyroxView, customView, applyTap } from './live.js'
 export function buildLive(s, teamPlan, who) {
   const tp = teamPlan ? normPlan(teamPlan) : null
   if (isCustom(s)) return customView(s, who, { stepLabel, exLabel, relaysOf: ex => tp && STATION[ex] ? planRelays(tp, ex) : [], team: tp })
-  return hyroxView(s, normData(s.data), normPlan(s.plan || teamPlan || null), who, hasB(s), actions)
+  return hyroxView(s, normData(s.data), normPlan(s.plan || teamPlan || null), who, isDuoSession(s), actions)
 }
 /** Applique dans l'ordre des taps de la montre ; renvoie les nouvelles données (ou null si aucun n'a pu s'appliquer) */
 export function applyTaps(s, teamPlan, who, taps) {
