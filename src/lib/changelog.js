@@ -1,5 +1,6 @@
 // Historique des versions (menu discret : Moi › Versions et nouveautés). La plus récente en premier.
 export const CHANGELOG = [
+  { v: '2.1.5', d: '2026-12-21', t: 'Renommer une équipe', items: ['Bouton « Renommer » en bas de la page d’un duo, d’un relais ou d’un groupe.'] },
   { v: '2.1.4', d: '2026-12-21', t: 'Objectifs par personne', items: ['Rotation à plusieurs : à chaque atelier, un objectif personnel (mètres, répétitions, calories) à réaliser pendant une boucle du coureur, selon le niveau et le profil de chacun.', 'Widget « Ma semaine » : correction de compilation.'] },
   { v: '2.1.2', d: '2026-12-21', t: 'Générateur plus clair', items: ['Rotation à plusieurs : les ateliers s’enchaînent sans pause jusqu’au retour du coureur.'] },
   { v: '2.1.1', d: '2026-12-21', t: 'Corrections', items: ['Le titre des écrans à onglets (Plan, Moi…) n’est plus flouté en haut de page.'] },

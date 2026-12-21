@@ -93,6 +93,7 @@ function DuoDetail({ id, root }) {
   const plan = normPlan(t.plan)
   const objTotal = SEGS.reduce((a, g) => a + (plan.obj[g.id] || 0), 0)
   const teamRaces = races.filter(r => r.team_id === t.id)
+  async function rename() { const n = (prompt('Nouveau nom de l’équipe', t.name) || '').trim(); if (!n || n === t.name) return; try { await api.teams.update(t.id, { name: n.slice(0, 60) }); await reload(['teams']); toast('Équipe renommée') } catch (e) { toast(e.message) } }
   async function leave() { if (!confirm('Quitter ce duo ? Vos séances restent dans vos statistiques.')) return; await api.teams.leave(t.id); await reload(); location.hash = '#/equipe' }
   async function share() {
     const text = `Rejoins mon duo « ${t.name} » sur Hyrox Coach avec le code ${t.invite_code} : ${location.origin}`
@@ -132,6 +133,7 @@ function DuoDetail({ id, root }) {
 
     {active && <><div className="row-gap" style={{ marginTop: 16 }}>
       <button className="btn glass small" onClick={share}><Icon name="copy" size={16} />Inviter ({t.invite_code})</button>
+      <button className="btn glass small" onClick={rename}>Renommer</button>
       <span className="spacer" /><button className="btn plain small" style={{ color: 'var(--bad)' }} onClick={leave}>Quitter le duo</button></div></>}
     </>}
   </Page>

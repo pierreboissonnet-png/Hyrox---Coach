@@ -43,6 +43,7 @@ export function GroupDetail({ id, root }) {
     const text = `Rejoins ${kind === 'relais' ? 'mon relais' : 'mon groupe'} « ${t.name} » sur Hyrox Coach avec le code ${t.invite_code} : ${location.origin}`
     try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Invitation copiée') } } catch {}
   }
+  async function rename() { const n = (prompt('Nouveau nom de l’équipe', t.name) || '').trim(); if (!n || n === t.name) return; try { await api.teams.update(t.id, { name: n.slice(0, 60) }); await reload(['teams']); toast('Équipe renommée') } catch (e) { toast(e.message) } }
   async function leave() { if (!confirm('Quitter « ' + t.name + ' » ? Vos séances restent à vous.')) return; await api.teams.leave(t.id); await reload(); location.hash = '#/social' }
   function addRace() {
     try { localStorage.setItem('hx-race-prefill', JSON.stringify(kind === 'relais' ? { sport: 'hyrox', format: 'relais', team_id: t.id, division: t.division, category: t.category } : { sport: 'ocr', variant: 'hh12', format: 'solo', team_id: t.id })) } catch {}
@@ -77,6 +78,7 @@ export function GroupDetail({ id, root }) {
     </List>}
     {active && <div className="row-gap" style={{ marginTop: 16 }}>
       <button className="btn glass small" onClick={share}><Icon name="copy" size={16} />Inviter ({t.invite_code})</button>
+      <button className="btn glass small" onClick={rename}>Renommer</button>
       <span className="spacer" /><button className="btn plain small" style={{ color: 'var(--bad)' }} onClick={leave}>Quitter</button></div>}
   </Page>
 }
