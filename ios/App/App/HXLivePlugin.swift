@@ -31,6 +31,9 @@ public class HXLivePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func glance(_ call: CAPPluginCall) {
         var o: [String: Any] = ["days": call.options["days"] as? [Any] ?? [], "updated": Date().timeIntervalSince1970]
         if let r = call.options["race"] as? [String: Any] { o["race"] = r }
+        // Widget « Forme » : FC au repos du jour, moyenne et ressenti (oubliés en 2.1.0 : la FC restait vide)
+        for k in ["rhr", "rhrAvg"] { if let v = call.options[k] as? NSNumber { o[k] = v.intValue } }
+        if let f = call.options["forme"] as? String { o["forme"] = f }
         guard let data = try? JSONSerialization.data(withJSONObject: o) else { call.reject("données invalides"); return }
         let changed = HXGlance.store(data)
         if changed { WatchBridge.shared.sendGlance(data) }

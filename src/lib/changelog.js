@@ -1,5 +1,6 @@
 // Historique des versions (menu discret : Moi › Versions et nouveautés). La plus récente en premier.
 export const CHANGELOG = [
+  { v: '2.1.6', d: '2026-12-22', t: 'Réglages de la montre', items: ['Montre : menu Réglages rangé par thème (fond d’écran, pendant la séance, duo, spectateurs, données).', 'Widget et complication « Forme » : la FC au repos s’affiche (elle restait vide).'] },
   { v: '2.1.5', d: '2026-12-21', t: 'Renommer une équipe', items: ['Bouton « Renommer » en bas de la page d’un duo, d’un relais ou d’un groupe.'] },
   { v: '2.1.4', d: '2026-12-21', t: 'Objectifs par personne', items: ['Rotation à plusieurs : à chaque atelier, un objectif personnel (mètres, répétitions, calories) à réaliser pendant une boucle du coureur, selon le niveau et le profil de chacun.', 'Widget « Ma semaine » : correction de compilation.'] },
   { v: '2.1.2', d: '2026-12-21', t: 'Générateur plus clair', items: ['Rotation à plusieurs : les ateliers s’enchaînent sans pause jusqu’au retour du coureur.'] },

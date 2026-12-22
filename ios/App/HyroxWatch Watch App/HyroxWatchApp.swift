@@ -70,9 +70,7 @@ struct SessionListView: View {
                 }
                 if !m.loading && m.sessions.isEmpty { Text("Aucune séance aujourd'hui. Créez-la dans l'app, puis ouvrez son chrono.").font(.footnote).foregroundStyle(.secondary) }
                 Button { Task { await m.start(nil) } } label: { Label("Cardio seul", systemImage: "heart") }
-                MotionToggle()
-                EncToggle()
-                ScreenPrefs()
+                NavigationLink { SettingsView() } label: { Label("Réglages", systemImage: "gearshape") }
                 if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red) }
                 if let me = m.me { Text("Compte : " + me).font(.caption2).foregroundStyle(.secondary) }
             }
@@ -89,52 +87,59 @@ struct SessionListView: View {
     }
 }
 
-/// Accord pour l'enregistrement des mouvements (détection automatique des exercices, à venir)
-struct MotionToggle: View {
-    // Lus directement dans les réglages : la vue suit aussi ceux rendus par l'iPhone après une réinstallation
-    @AppStorage(MotionRecorder.enabledKey) private var on = false
-    @AppStorage(AutoRelay.key) private var auto = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Toggle("Mouvements", isOn: $on).onChange(of: on) { _, _ in WatchPrefs.changed() }
-            Text("Enregistre les gestes du poignet pendant les séances pointées, pour apprendre à reconnaître les exercices. Privé, comme le cardio.").font(.system(size: 10)).foregroundStyle(.secondary)
-            Toggle("Relais auto", isOn: $auto).onChange(of: auto) { _, _ in WatchPrefs.changed() }
-            Text("En duo, quand vous repartez après votre récupération, la montre pointe le relais toute seule. Le clic reste possible. Utile sans personne pour pointer.").font(.system(size: 10)).foregroundStyle(.secondary)
-        }
-    }
-}
-
-/// Version 2 : couleur du fond pendant la séance (cardio, objectif ou aucune) et projection du temps final
-struct ScreenPrefs: View {
+/// Réglages de la montre, rangés par thème (recopiés sur l'iPhone : rendus après une réinstallation)
+struct SettingsView: View {
     @AppStorage("hx.bg") private var bg = "cardio"
     @AppStorage("hx.proj") private var proj = false
     @AppStorage("hx.voice") private var voice = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Picker("Couleur du fond", selection: $bg) {
-                Text("Cardio").tag("cardio")
-                Text("Objectif").tag("objectif")
-                Text("Aucune").tag("aucune")
-            }.onChange(of: bg) { _, _ in WatchPrefs.changed() }
-            Text("Cardio : couleur de la zone. Objectif : vert en avance, rouge en retard, gris dans le plan.").font(.system(size: 10)).foregroundStyle(.secondary)
-            Toggle("Arrivée estimée", isOn: $proj).onChange(of: proj) { _, _ in WatchPrefs.changed() }
-            Text("Affiche le temps final projeté d'après le plan et votre avance ou retard.").font(.system(size: 10)).foregroundStyle(.secondary)
-            Toggle("Coach vocal", isOn: $voice).onChange(of: voice) { _, _ in WatchPrefs.changed() }
-            Text("Annonce les étapes et l'écart au plan dans les AirPods reliés à la montre, dans le ton choisi sur le téléphone (Moi › Ton du coach).").font(.system(size: 10)).foregroundStyle(.secondary)
-        }
-    }
-}
-
-/// Encouragements des spectateurs (mode spectateur) : affichés en course ou en pause seulement
-struct EncToggle: View {
-    @AppStorage("encOn") private var on = true
+    @AppStorage(AutoRelay.key) private var auto = false
+    @AppStorage("encOn") private var enc = true
     @AppStorage("encHaptic") private var haptic = true
+    // Lus directement dans les réglages : la vue suit aussi ceux rendus par l'iPhone après une réinstallation
+    @AppStorage(MotionRecorder.enabledKey) private var motion = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Toggle("Encouragements", isOn: $on).onChange(of: on) { _, _ in WatchPrefs.changed() }
-            if on { Toggle("Vibrer", isOn: $haptic).onChange(of: haptic) { _, _ in WatchPrefs.changed() } }
-            Text("Les mots de vos spectateurs s'affichent 5 s, seulement en course ou pendant votre pause, jamais pendant l'effort.").font(.system(size: 10)).foregroundStyle(.secondary)
+        List {
+            Section {
+                Picker("Couleur du fond", selection: $bg) {
+                    Text("Cardio").tag("cardio")
+                    Text("Objectif").tag("objectif")
+                    Text("Aucune").tag("aucune")
+                }
+                .pickerStyle(.navigationLink)
+            } header: { Text("Fond d'écran") } footer: {
+                Text(bg == "cardio" ? "Couleur de votre zone cardio." : bg == "objectif" ? "Vert en avance, rouge en retard, gris dans le plan." : "Fond noir.")
+            }
+            Section {
+                Toggle("Arrivée estimée", isOn: $proj)
+                Toggle("Coach vocal", isOn: $voice)
+            } header: { Text("Pendant la séance") } footer: {
+                Text("Arrivée estimée : temps final projeté d'après le plan. Coach vocal : étapes et écart au plan dans les AirPods, dans le ton choisi sur le téléphone.")
+            }
+            Section {
+                Toggle("Relais auto", isOn: $auto)
+            } header: { Text("Duo") } footer: {
+                Text("Quand vous repartez après votre récupération, la montre pointe le relais toute seule. Le clic reste possible.")
+            }
+            Section {
+                Toggle("Encouragements", isOn: $enc)
+                if enc { Toggle("Vibrer", isOn: $haptic) }
+            } header: { Text("Spectateurs") } footer: {
+                Text("Les mots de vos spectateurs s'affichent 5 s, en course ou pendant votre pause, jamais pendant l'effort.")
+            }
+            Section {
+                Toggle("Mouvements", isOn: $motion)
+            } header: { Text("Données") } footer: {
+                Text("Enregistre les gestes du poignet pendant les séances pointées, pour apprendre à reconnaître les exercices. Privé, comme le cardio.")
+            }
         }
+        .navigationTitle("Réglages")
+        .onChange(of: bg) { _, _ in WatchPrefs.changed() }
+        .onChange(of: proj) { _, _ in WatchPrefs.changed() }
+        .onChange(of: voice) { _, _ in WatchPrefs.changed() }
+        .onChange(of: auto) { _, _ in WatchPrefs.changed() }
+        .onChange(of: enc) { _, _ in WatchPrefs.changed() }
+        .onChange(of: haptic) { _, _ in WatchPrefs.changed() }
+        .onChange(of: motion) { _, _ in WatchPrefs.changed() }
     }
 }
 
