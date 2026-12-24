@@ -415,3 +415,8 @@ html:not(:has(.tabbar))::before, html:not(:has(.tabbar)) body::after { display: 
 .sp-bub { background: #2c2c2e; border-radius: 16px 16px 16px 4px; padding: 8px 11px; font-size: 14px; max-width: 78vw; line-height: 1.35; word-wrap: break-word; white-space: pre-wrap }
 .sp-media { display: block; max-width: min(260px, 70vw); max-height: 320px; border-radius: 14px; margin-bottom: 3px; background: #111 }
 .sp-compose { display: flex; gap: 8px; align-items: center; position: sticky; bottom: 0; background: #000; padding: 8px 0 calc(env(safe-area-inset-bottom) + 4px) }
+
+/* Séance ludique : carte tirée qui arrive du paquet */
+@keyframes hx-card-in { from { opacity: 0; transform: translate(-40px, 10px) rotate(-14deg) scale(.9) } to { opacity: 1; transform: translateX(22px) rotate(5deg) } }
+.hx-card-in { animation: hx-card-in .35s cubic-bezier(.2,.8,.3,1) }
+@media (prefers-reduced-motion: reduce) { .hx-card-in { animation: none } }

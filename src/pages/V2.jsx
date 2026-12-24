@@ -11,6 +11,7 @@ import { TONES, toneOf, say, canSpeak, gapLine } from '../lib/tone.js'
 import { Avatar } from './Social.jsx'
 import { voiceOn } from './Beeps.jsx'
 import { emptyCustom } from '../lib/custom.js'
+import { saveGameCfg } from '../lib/games.js'
 import { activeMembers } from './common.js'
 
 const chip = (on) => ({ fontSize: 13, fontWeight: 600, padding: '7px 11px', borderRadius: 99, border: 0, cursor: 'pointer', background: on ? 'var(--accent)' : 'var(--fill)', color: on ? '#fff' : 'inherit', minHeight: 34 })
@@ -99,6 +100,7 @@ export function GeneratorPage() {
         {out.steps.map((x, i) => <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8 }}><span style={{ width: 26, height: 26, borderRadius: 13, background: ['#0a84ff', '#e0662a', '#5e5ce6', '#1f9d4d', '#bf5af2'][i % 5], color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 13, flex: 'none' }}>{i + 1}</span><span className="small"><b>{x.split(' — ')[0]}</b>{x.includes(' — ') ? <span className="muted"> — {x.split(' — ')[1]}</span> : null}</span></div>)}
         {out.notes.length > 0 && <div className="tiny muted" style={{ marginTop: 8 }}>{out.notes.join(' · ')}</div>}
       </div>
+      {out.game && <button className="btn block" style={{ marginTop: 10, background: '#11151c' }} onClick={() => { saveGameCfg({ ...out.game, players: out.targets.map(t => t.name), at: Date.now() }); location.hash = '#/seance/jeu' }}>🃏 Tirer les cartes ici (sans jeu de cartes)</button>}
       <h2 className="sec">Cibles de chacun</h2>
       <List>{out.targets.map(t => <div className="row" key={t.name} style={{ gap: 10 }}><Avatar name={t.name} size={30} /><span className="label"><span className="t">{t.name}</span><span className="s">{(t.lines || []).join(' · ')}</span></span></div>)}</List>
       <p className="foot">{out.targets.some(t => t.posts) ? 'Objectifs à chaque atelier pendant une boucle de course, selon le niveau de chacun. ' : ''}{team ? 'Chaque membre reçoit la séance dans son plan, avec les mêmes étapes, et la lance sur sa montre ou son téléphone. Suivez tout le monde dans l’onglet Direct du groupe.' : 'Un seul téléphone pointe pour le groupe ; chaque montre suit son athlète.'}</p>

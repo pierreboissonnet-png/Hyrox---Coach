@@ -24,6 +24,7 @@ import { HRZoom } from './HRZoom.jsx'
 import { EffortCard } from './Effort.jsx'
 import { customView } from '../lib/live.js'
 import { useWatchLink, LiveHR } from './Live.jsx'
+import { saveGameCfg, loadGameCfg, movesFromText } from '../lib/games.js'
 
 const inp = { background: 'var(--fill)', borderRadius: 10, padding: '8px 10px', border: '1px solid rgba(120,120,128,.35)', minWidth: 0, width: '100%', textAlign: 'left', fontSize: 16, color: 'var(--ink)', boxSizing: 'border-box' }
 const pct = a => a == null ? '—' : Math.round(a * 100) + ' %'
@@ -355,6 +356,7 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
       {st ? <>
         {st.grp && <div className="badge accent" style={{ marginBottom: 4 }}>{st.grp.label}{st.auto || st.autoStart ? ' · enchaînement automatique' : ''}</div>}
         <div className="cur">{stepLabel(st)}{techOf(st.ex) && <TechButton ex={st.ex} label={exLabel(st)} />}</div>
+        {/^Jeu de cartes/.test(exLabel(st)) && <a className="btn glass block" style={{ marginTop: 6 }} href="#/seance/jeu" onClick={() => { const c = loadGameCfg(); if (!c.at || c.src !== s.id) saveGameCfg({ moves: movesFromText(exLabel(st)), players: [s.athletes && who('A'), s.athletes && s.athletes.B && who('B')].filter(Boolean), at: Date.now(), src: s.id }) }}>🃏 Tirer les cartes virtuelles</a>}
         <div className="cur-sub">Objectif : {st.hold && st.target.time ? (st.ex === 'amrap' ? 'max de tours en ' + fmt(st.target.time) + (st.target.rounds ? ' (visez ' + st.target.rounds + ')' : '') : fmtTarget({ ...st.target, time: null }).replace('—', 'effort') + ' en ' + fmt(st.target.time)) : fmtTarget(st.target)}{st.tempo ? ' · tempo ' + st.tempo : ''}{hasB(s) ? ' · ' + nm(st.w) : ''}{st.note ? ' · ' + st.note : ''}</div>
         {relaysOf(st.ex).length > 1 && <div className="small center" style={{ margin: '4px 0' }}>Relais prévus : {relaysOf(st.ex).map((r, k) => <span key={k}>{k ? ' · ' : ''}<b>{who(r.w)}</b> {r.label}</span>)}</div>}
         {steps[cur + 1] && <div className="tiny muted center">Ensuite : {stepLabel(steps[cur + 1])}</div>}

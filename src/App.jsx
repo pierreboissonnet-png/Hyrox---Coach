@@ -18,6 +18,7 @@ import { NewCustom, TechniquePage } from './pages/Custom.jsx'
 import Social from './pages/Social.jsx'
 import { VersionsPage } from './pages/Versions.jsx'
 import WakePage from './pages/Wake.jsx'
+import GamesPage from './pages/Games.jsx'
 import RaceDay from './pages/RaceDay.jsx'
 import Board from './pages/Board.jsx'
 import { GeneratorPage, CoachTonePage } from './pages/V2.jsx'
@@ -241,6 +242,7 @@ export default function App() {
   else if (a === 'seance' && b === 'nouvelle') page = <NewSession />
   else if (a === 'seance' && b === 'specifique') page = <NewCustom />
   else if (a === 'seance' && b === 'generer') page = <GeneratorPage />
+  else if (a === 'seance' && b === 'jeu') page = <GamesPage />
   else if (a === 'seance') page = <SessionPage id={b} tab={c} />
   else if (a === 'comparer') page = <Compare />
   else if (a === 'moi' && !b) page = <Me />

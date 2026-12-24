@@ -141,7 +141,7 @@ export function generateSession(o) {
   const hyBonus = ['simu', 'faibles'].includes(o.goal || 'simu') ? 0.35 : 0
   const pick = (k, filt = () => true) => M.filter(filt).map(m => [m, r() - (HY.includes(m.ex) ? hyBonus : 0)]).sort((a, b) => a[1] - b[1]).map(x => x[0]).slice(0, k)
   const id = o.force && FORMATS_GEN[o.force] && n >= FORMATS_GEN[o.force].minN ? o.force : pickFormat({ ...o, people }, r)
-  let title, format, steps = [], why = ''
+  let title, format, steps = [], why = '', game = null
   const cardio = m => ['cal'].includes(m.u) || m.run
   const intense = mood.includes('court')
 
@@ -210,6 +210,7 @@ export function generateSession(o) {
     blocks.push({ ex: 'free', name: 'Jeu de cartes : ' + L.map((m, i) => suits[i] + ' ' + (MNAME[m.ex] || m.ex)).join(' · '), sets: 1, rest: 0, w: 'A', target: { time: main * 60 }, note: 'tirez les cartes à tour de rôle ; joker = 200 m de course ou 10 burpees pour tout le monde' })
     steps = [...L.map((m, i) => `${suits[i]} ${MNAME[m.ex] || m.ex}${m.u === 'm' ? ' (valeur × 10 m)' : m.u === 'cal' ? ' (valeur en calories)' : m.u === 's' ? ' (valeur × 5 s)' : ''}`), `Jusqu’à la fin du paquet ou ${main} min`]
     why = 'Le hasard des cartes rend la séance ludique : personne ne sait ce qui vient.'
+    game = { moves: L.map(m => ({ name: MNAME[m.ex] || m.ex, u: m.u })), minutes: main }
   } else if (id === 'tabata') {
     const k = Math.max(2, Math.min(5, Math.floor(main / 5))), L = pick(k * 2 > M.length ? M.length : k * 2)
     title = `${k} tabatas`; format = '20 s d’effort, 10 s de repos, 8 fois ; 1 min entre les tabatas'
@@ -257,5 +258,5 @@ export function generateSession(o) {
   const tnote = targets.map(t => t.name + ' : ' + t.lines.join(', ')).join(' · ')
   if (blocks[1]) blocks[1] = { ...blocks[1], note: [blocks[1].note, tnote].filter(Boolean).join(' · ') }
   const name = o.name ? String(o.name).slice(0, 40) : title
-  return { id, title: name + ' · ' + n + (n > 1 ? ' personnes' : ' personne') + ' · ' + min + ' min', format, intro, why: o.why ? String(o.why).slice(0, 300) : why, blocks, steps, targets, notes: [...new Set(notes)] }
+  return { id, title: name + ' · ' + n + (n > 1 ? ' personnes' : ' personne') + ' · ' + min + ' min', format, intro, why: o.why ? String(o.why).slice(0, 300) : why, blocks, steps, targets, notes: [...new Set(notes)], game }
 }
