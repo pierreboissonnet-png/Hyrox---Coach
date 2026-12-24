@@ -1,5 +1,6 @@
 // Historique des versions (menu discret : Moi › Versions et nouveautés). La plus récente en premier.
 export const CHANGELOG = [
+  { v: '2.2.1', d: '2026-12-24', t: 'Réveil : corrections', items: ['« Écouter » fait entendre la phrase du coach après le clairon (elle restait muette).', 'Toute la ligne des options du réveil est cliquable (« Réveil en sommeil léger » difficile à désactiver).'] },
   { v: '2.2.0', d: '2026-12-24', t: 'Coach, sommeil et réveil', items: [
     'Générateur avec le coach : 11 formats (rotation, EMOM, AMRAP, chipper, pyramide, binômes, défi d’équipe, jeu de cartes, tabata…), envie du jour, message au coach, jamais deux fois le même format ; Apple Intelligence choisit sur l’iPhone compatible.',
     'Séance du jour adaptée à la nuit dernière, à la forme et à la FC au repos, avec l’explication du coach à l’accueil.',

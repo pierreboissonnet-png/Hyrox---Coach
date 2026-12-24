@@ -12,7 +12,7 @@ import AlarmKit
 #endif
 
 @objc(HXAlarmPlugin)
-public class HXAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
+public class HXAlarmPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     public let identifier = "HXAlarmPlugin"
     public let jsName = "HXAlarm"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -22,6 +22,8 @@ public class HXAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "preview", returnType: CAPPluginReturnPromise),
     ]
     private var player: AVAudioPlayer?
+    private let speaker = AVSpeechSynthesizer()
+    private var pending: AVSpeechUtterance?
 
     @objc func status(_ call: CAPPluginCall) {
         #if canImport(AlarmKit)
@@ -63,22 +65,30 @@ public class HXAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["scheduled": 0])
     }
 
-    /// Fait écouter le son et la phrase (bouton « Écouter » des réglages)
+    /// Fait écouter le son puis la phrase (bouton « Écouter » des réglages) : lecture directe, sans fichier,
+    /// pour entendre aussi la voix sur les iPhone sans iOS 26
     @objc func preview(_ call: CAPPluginCall) {
-        let item = HXAlarmItem(id: "preview", at: Date(), title: "", phrase: call.getString("phrase") ?? "", sound: call.getString("sound") ?? "clairon", voice: call.getString("voice") ?? "thomas")
-        Task {
-            do {
-                let url = try await HXAlarmAudio.render(item, name: "hx-preview.caf")
-                await MainActor.run {
-                    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.duckOthers])
-                    try? AVAudioSession.sharedInstance().setActive(true)
-                    self.player = try? AVAudioPlayer(contentsOf: url)
-                    self.player?.play()
-                }
-                call.resolve()
-            } catch { call.reject(error.localizedDescription) }
+        let phrase = call.getString("phrase") ?? "", sound = call.getString("sound") ?? "clairon", voice = call.getString("voice") ?? "thomas"
+        DispatchQueue.main.async {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try? AVAudioSession.sharedInstance().setActive(true)
+            self.speaker.stopSpeaking(at: .immediate)
+            if phrase.isEmpty { self.pending = nil } else {
+                let u = AVSpeechUtterance(string: phrase)
+                u.voice = HXAlarmAudio.voice(voice)
+                u.rate = 0.5
+                self.pending = u
+            }
+            if let url = Bundle.main.url(forResource: sound == "doux" ? "hx-doux" : "hx-clairon", withExtension: "wav"), let p = try? AVAudioPlayer(contentsOf: url) {
+                self.player = p
+                p.delegate = self
+                p.play()
+            } else { self.speakPending() }
+            call.resolve()
         }
     }
+    public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { speakPending() }
+    private func speakPending() { if let u = pending { pending = nil; speaker.speak(u) } }
 }
 
 /// Une sonnerie : date, titre (écran verrouillé), phrase dite après le son, son, voix, sommeil léger (montre)

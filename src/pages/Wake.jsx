@@ -28,8 +28,11 @@ export default function WakePage() {
   }
   async function listen() {
     if (!preview) return
-    try { if (await alarmPreview({ phrase: cfg.phrase ? preview : '', sound: cfg.sound, voice: cfg.voice })) return } catch (e) { toast(e.message) }
-    // Web : le son puis la phrase (voix du navigateur)
+    const snd = cfg.sound === 'auto' ? (['sergent', 'exigeant'].includes(tone) ? 'clairon' : 'doux') : cfg.sound
+    try { if (await alarmPreview({ phrase: cfg.phrase ? preview : '', sound: snd, voice: cfg.voice })) return } catch (e) { toast(e.message) }
+    // Web : le son puis la phrase (voix du navigateur). Sur iPhone, la voix doit être « débloquée » pendant le toucher,
+    // sinon elle reste muette une fois le son terminé (signalement 103)
+    try { if (cfg.phrase && 'speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u) } } catch {}
     try { const au = new Audio('/sounds/hx-' + (cfg.sound === 'doux' || (cfg.sound === 'auto' && !['sergent', 'exigeant'].includes(tone)) ? 'doux' : 'clairon') + '.wav'); au.onended = () => cfg.phrase && say(preview); await au.play() } catch { say(preview) }
   }
   const s = st.data || {}
@@ -55,9 +58,9 @@ export default function WakePage() {
     </Sec>
     <Sec title="Sonnerie">
       <List>
-        <div className="row"><span className="label"><span className="t">Réveil en sommeil léger</span><span className="s">La montre vibre au meilleur moment des {cfg.window} min avant l’heure</span></span><Switch checked={cfg.smart} onChange={v => set({ smart: v })} label="Sommeil léger" /></div>
+        <label className="row" style={{ cursor: 'pointer' }}><span className="label"><span className="t">Réveil en sommeil léger (montre)</span><span className="s">La montre vibre au meilleur moment des {cfg.window} min avant l’heure</span></span><Switch checked={cfg.smart} onChange={v => set({ smart: v })} label="Sommeil léger" /></label>
         <div className="row"><span className="label"><span className="t">Son</span></span><select value={cfg.sound} onChange={e => set({ sound: e.target.value })} style={sel}><option value="clairon">Clairon</option><option value="doux">Doux</option><option value="auto">Selon le ton du coach</option></select></div>
-        <div className="row"><span className="label"><span className="t">Phrase du coach</span><span className="s">Dite après la sonnerie</span></span><Switch checked={cfg.phrase} onChange={v => set({ phrase: v })} label="Phrase du coach" /></div>
+        <label className="row" style={{ cursor: 'pointer' }}><span className="label"><span className="t">Phrase du coach</span><span className="s">Dite après la sonnerie</span></span><Switch checked={cfg.phrase} onChange={v => set({ phrase: v })} label="Phrase du coach" /></label>
         {cfg.phrase && <div className="row"><span className="label"><span className="t">Voix</span></span><select value={cfg.voice} onChange={e => set({ voice: e.target.value })} style={sel}><option value="thomas">Thomas (française)</option><option value="amelie">Amélie (française)</option></select></div>}
       </List>
     </Sec>
