@@ -147,11 +147,24 @@ test('formats v2 : Spartan Hurricane Heat 12 h et course à pied', async () => {
 test('générateur de séance : groupe de 3 sans sled', async () => {
   const { generateSession } = await import('../src/lib/generator.js')
   const { EX } = await import('../src/lib/custom.js')
-  const g = generateSession({ people: [{ name: 'Pierre', level: 'conf' }, { name: 'Marine', level: 'moy', sex: 'F', weak: ['wb'] }, { name: 'Invité' }], minutes: 45, goal: 'simu', equip: ['ski', 'row', 'wb', 'kb'] })
+  const g = generateSession({ people: [{ name: 'Pierre', level: 'conf' }, { name: 'Marine', level: 'moy', sex: 'F', weak: ['wb'] }, { name: 'Invité' }], minutes: 45, goal: 'simu', equip: ['ski', 'row', 'wb', 'kb'], force: 'rotation' })
   assert.match(g.title, /Rotation à 3 postes/)
   assert.equal(g.targets[1].wb.reps, 25)   // point faible : 5 de plus
   const exs = g.blocks.flatMap(b => b.type === 'group' ? b.items : [b]).map(b => b.ex)
   assert.ok(exs.every(x => EX[x]), 'exercices connus : ' + exs.join(','))
   for (const goal of ['force', 'cardio', 'faibles']) { const x = generateSession({ people: [{ name: 'A' }], minutes: 30, goal, equip: [] }); assert.ok(x.blocks.length >= 3)
     assert.ok(x.blocks.flatMap(b => b.type === 'group' ? b.items : [b]).every(b => EX[b.ex]), goal) }
+  // Tous les formats du catalogue : exercices connus, pas de valeur manquante, variété réelle
+  const { FORMATS_GEN } = await import('../src/lib/generator.js'), seen = new Set()
+  for (const f of Object.keys(FORMATS_GEN)) for (const eq of [[], ['ski', 'row', 'wb', 'kb', 'sled', 'sandbag', 'bike']]) {
+    const x = generateSession({ people: [{ name: 'A' }, { name: 'B', sex: 'F' }, { name: 'C', level: 'deb' }], minutes: 45, goal: 'simu', equip: eq, force: f })
+    assert.equal(x.id, f)
+    assert.ok(x.blocks.flatMap(b => b.type === 'group' ? b.items : [b]).every(b => EX[b.ex]), f + ' : exercice inconnu')
+    assert.ok(!x.steps.some(t => /undefined|NaN/.test(t)), f + ' : ' + x.steps.join(' | '))
+  }
+  for (let s = 0; s < 12; s++) seen.add(generateSession({ people: [{ name: 'A' }, { name: 'B' }], minutes: 45, goal: 'simu', equip: ['ski', 'wb'], seed: s }).id)
+  assert.ok(seen.size >= 4, 'formats variés : ' + [...seen].join(','))
+  // Jambes fatiguées : aucun mouvement de jambes ; « pas de burpees » respecté
+  const j = generateSession({ people: [{ name: 'A' }], minutes: 40, goal: 'simu', equip: ['ski', 'wb', 'kb'], mood: ['jambes'], text: 'pas de burpees', seed: 4, force: 'emom' })
+  assert.ok(!j.blocks.flatMap(b => b.type === 'group' ? b.items : [b]).some(b => ['wb', 'goblet', 'lunges', 'burpee', 'airsquat', 'jumplunge'].includes(b.ex)))
 })

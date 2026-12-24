@@ -25,9 +25,30 @@ func mmss(_ s: Double) -> String {
 struct RootView: View {
     @EnvironmentObject var m: WatchModel
     var body: some View {
-        if !m.configured { SetupView() }
+        if let r = m.ringing { AlarmRingView(title: r.0, phrase: r.1) }
+        else if !m.configured { SetupView() }
         else if m.active { LiveTabs() }
         else { SessionListView() }
+    }
+}
+
+/// Réveil en sommeil léger : « Debout » arrête, « 5 min » relance la vibration plus tard
+struct AlarmRingView: View {
+    let title: String
+    let phrase: String
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                Text("⏰ Réveil").font(.headline).foregroundStyle(.orange)
+                Text(Date(), style: .time).font(.system(size: 40, weight: .bold)).monospacedDigit()
+                Text(title).font(.title3.weight(.heavy)).multilineTextAlignment(.center)
+                if !phrase.isEmpty { Text(phrase).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                HStack {
+                    Button("5 min") { SmartAlarm.shared.snooze() }
+                    Button("Debout") { SmartAlarm.shared.stop() }.tint(.orange).buttonStyle(.borderedProminent)
+                }
+            }
+        }
     }
 }
 
@@ -70,6 +91,7 @@ struct SessionListView: View {
                 }
                 if !m.loading && m.sessions.isEmpty { Text("Aucune séance aujourd'hui. Créez-la dans l'app, puis ouvrez son chrono.").font(.footnote).foregroundStyle(.secondary) }
                 Button { Task { await m.start(nil) } } label: { Label("Cardio seul", systemImage: "heart") }
+                NavigationLink { GenerateView() } label: { Label("Générer une séance", systemImage: "sparkles") }
                 NavigationLink { SettingsView() } label: { Label("Réglages", systemImage: "gearshape") }
                 if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red) }
                 if let me = m.me { Text("Compte : " + me).font(.caption2).foregroundStyle(.secondary) }
@@ -84,6 +106,33 @@ struct SessionListView: View {
                 Button("Annuler", role: .cancel) { toDelete = nil }
             } message: { Text(toDelete?.started == true ? "Les temps déjà pointés seront perdus." : "La séance sera retirée de l'app.") }
         }
+    }
+}
+
+/// Générer une séance directement sur la montre : durée, objectif, matériel ; la séance démarre aussitôt
+struct GenerateView: View {
+    @EnvironmentObject var m: WatchModel
+    @AppStorage("hx.gen.minutes") private var minutes = 30
+    @AppStorage("hx.gen.goal") private var goal = "simu"
+    @AppStorage("hx.gen.equip") private var equip = "ski,wb,kb"
+    @State private var busy = false
+    private let items: [(String, String)] = [("ski", "SkiErg"), ("row", "Rameur"), ("wb", "Wall ball"), ("kb", "Kettlebell"), ("sled", "Sled"), ("sandbag", "Sac lesté"), ("bike", "Vélo")]
+    var body: some View {
+        List {
+            Picker("Durée", selection: $minutes) { ForEach([20, 30, 45, 60], id: \.self) { Text("\($0) min").tag($0) } }
+            Picker("Objectif", selection: $goal) { Text("Simulation").tag("simu"); Text("Cardio").tag("cardio"); Text("Force").tag("force"); Text("Points faibles").tag("faibles") }
+            Section("Matériel") {
+                ForEach(items, id: \.0) { it in
+                    Toggle(it.1, isOn: Binding(get: { equip.split(separator: ",").contains(Substring(it.0)) },
+                                               set: { on in var s = Set(equip.split(separator: ",").map(String.init)); if on { s.insert(it.0) } else { s.remove(it.0) }; equip = s.sorted().joined(separator: ",") }))
+                }
+            }
+            Button { busy = true; Task { _ = await m.generate(minutes: minutes, goal: goal, equip: equip.split(separator: ",").map(String.init)); busy = false } } label: {
+                Label(busy ? "Création…" : "Créer et démarrer", systemImage: "play.fill")
+            }.disabled(busy).tint(.orange)
+            if let e = m.error { Text(e).font(.caption2).foregroundStyle(.red) }
+        }
+        .navigationTitle("Générer")
     }
 }
 

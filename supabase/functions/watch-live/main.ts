@@ -6,9 +6,12 @@
 // op « tick »     : FC du moment + boutons touchés sur la montre ; renvoie l'écran à afficher (live_view)
 // op « end »      : fin de séance sur la montre (efface la FC en direct)
 // op « delete »   : suppression d'une séance pas terminée (glisser sur la liste de la montre)
+// op « generate » : la montre crée seule une séance générée (durée, objectif, matériel) — sans l'iPhone
 import { createClient } from 'npm:@supabase/supabase-js@2'
 // Logique du chrono de l'app (même code) : regroupée dans index.ts par outils/build-watch-live.mjs
 import { buildLive, applyTaps } from '../../../src/lib/serverlive.js'
+import { generateSession } from '../../../src/lib/generator.js'
+import { emptyCustom } from '../../../src/lib/custom.js'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sync-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -65,6 +68,19 @@ Deno.serve(async req => {
     // Ton du coach (version 2) : pour le coach vocal de la montre ; colonne absente avant le script v2 → classique
     const { data: tn } = await db.from('profiles').select('coach_tone').eq('id', uid).maybeSingle()
     return json({ me: prof.display_name, zones, tone: (tn && tn.coach_tone) || 'classique', sessions: open.sort((a, b) => rank(a) - rank(b)).map(s => ({ id: s.id, name: s.name, date: s.session_date, started: startedAt(s) != null, live: recent.has(s.id), slot: slotOf(s, uid) })) })
+  }
+
+  // Séance générée sur la montre (version 2.2) : même générateur que l'app, pour l'athlète seul
+  if (op === 'generate') {
+    const minutes = [20, 30, 45, 60].includes(Number(body.minutes)) ? Number(body.minutes) : 30
+    const goal = ['simu', 'cardio', 'force', 'faibles'].includes(String(body.goal)) ? String(body.goal) : 'simu'
+    const equip = Array.isArray(body.equip) ? body.equip.filter((x: unknown) => typeof x === 'string').slice(0, 8) : []
+    const g = generateSession({ people: [{ name: prof.display_name || 'Moi', level: 'moy' }], minutes, goal, equip, seed: Math.floor(Math.random() * 1e6), mood: body.mood === 'court' ? ['court'] : [] })
+    const name = g.title.split(' · ')[0]
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' })
+    const { data: row, error } = await db.from('sessions').insert({ owner: uid, team_id: null, kind: 'entrainement', session_date: today, name, athletes: { A: uid, B: null }, names: { A: prof.display_name, B: null }, data: { ...emptyCustom(g.blocks, name), gen: g.id, byWatch: true } }).select('id').single()
+    if (error) return json({ error: error.message }, 500)
+    return json({ id: row.id, name, steps: g.steps })
   }
 
   const sid = String(body.session_id || '')

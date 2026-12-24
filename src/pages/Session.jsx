@@ -1,7 +1,7 @@
 import { deleteSession } from '../lib/activity.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
-import { hasB, isDuoSession, hrSlots, isRelay4, relayOwner } from '../lib/session.js'
+import { hasB, isDuoSession, hrSlots, isRelay4, relayOwner, recalOfficial, undoOfficial } from '../lib/session.js'
 import { api, COACH_MODE } from '../lib/api.js'
 import { Page, List, Row, Field, Seg, Empty, Icon, Stat, Sheet, Switch, useToast, useLoad } from '../ui.jsx'
 import { LineChart, DeltaBars, ZoneBar, COLORS } from '../charts.jsx'
@@ -285,7 +285,7 @@ function Chrono({ s, d, plan, duo, who, commit, undo, canUndo, keeperOnly }) {
     <button className="btn glass full small" style={{ minHeight: 44 }} onClick={() => act(actions.endSegment)}>Fin de la course {g.k + 1}</button></>
   else if (g.type === 'run') pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Fin de la course {g.k + 1}<small>→ Rox vers {STATION[SEGS[i + 2].id].label}</small></button>
   else if (g.type === 'rox' && g.dir === 'out') pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Départ course {g.k + 2}<small>fin du Rox</small></button>
-  else if (g.type === 'rox' && !duo) pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Début {STATION[st.id].label}<small>fin du Rox</small></button>
+  else if (g.type === 'rox' && !duo) pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Début {STATION[st.id].label}<small>au tapis d’entrée de l’atelier (comme le chrono officiel)</small></button>
   else if (g.type === 'rox') { const first = (pr[0] && pr[0].w) || 'A'; pad = <>{sBtn(first, 'Départ ' + nm(first), actions.roxStart, 'premier relais (plan)')}{sBtn(other(first), 'Départ ' + nm(other(first)), actions.roxStart, 'hors plan')}</> }
   else if (!duo) pad = <button className="btn full" onClick={() => act(actions.endSegment)}>Fin {STATION[st.id].label}<small>→ Rox</small></button>
   else if (open && pr.length > 0 && rels.length >= pr.length) pad = <>
@@ -393,6 +393,7 @@ function Times({ s, d, plan, duo, who, commit, patch, keeperOnly }) {
   async function del() { if (!confirm('Supprimer définitivement cette séance ?')) return; try { await deleteSession(api, s); await reload(['sessions']); location.hash = '#/plan/historique' } catch (e) { alert('Suppression impossible : ' + e.message) } }
   let cum = 0
   return <>
+    {!keeperOnly && d.cp.every(v => v != null) && <OfficialCard d={d} commit={commit} />}
     <div className="row-gap" style={{ marginBottom: 8 }}><span className="spacer" /><button className="btn glass small" onClick={() => setEdit(!edit)}>{edit ? 'Terminer' : 'Modifier'}</button></div>
     <div className="glass card scroll-x"><table className="tbl"><thead><tr><th>Segment</th><th className="r">Temps</th><th className="r">Obj.</th><th className="r">Écart</th><th className="r">Cumul</th></tr></thead><tbody>
       {SEGS.map((g, i) => { const v = split(d, i), o = g.type === 'st' ? Math.round(plan.obj[g.id] * qtyFrac(d, g.id)) : plan.obj[g.id]; if (v != null) cum += v; return <tr key={g.id} className={g.type}>
@@ -811,4 +812,32 @@ function InfoSheet({ s, onClose }) {
     <p className="foot">Exercices, temps, distances, répétitions et charges se corrigent dans l’onglet « {isCustom(s) ? 'Réalisé' : 'Temps'} » : touchez une ligne.</p>
     <button className="btn plain block" style={{ color: 'var(--bad)', marginTop: 6 }} onClick={async () => { if (!confirm('Supprimer définitivement la séance « ' + s.name + ' » ?')) return; try { await deleteSession(api, s); await reload(['sessions']); toast('Séance supprimée'); onClose(false); location.hash = '#/plan/historique' } catch (e) { toast('Suppression impossible : ' + e.message) } }}>Supprimer la séance</button>
   </Sheet>
+}
+
+/** Recalage sur les temps officiels (résultats HYROX : courses, ateliers, Roxzone, temps final) */
+function OfficialCard({ d, commit }) {
+  const toast = useToast(), [open, setOpen] = useState(false)
+  const runs = SEGS.filter(g => g.type === 'run'), sts = SEGS.filter(g => g.type === 'st')
+  const cur = i => fmt(split(d, i))
+  const [f, setF] = useState(() => ({ runs: runs.map(g => cur(SEGS.indexOf(g))), st: sts.map(g => cur(SEGS.indexOf(g))), rox: fmt(SEGS.reduce((a, g, i) => a + (g.type === 'rox' ? split(d, i) : 0), 0)), total: fmt(d.cp[d.cp.length - 1] / 1000) }))
+  const inp = { width: 64, textAlign: 'right', border: 0, background: 'var(--fill)', borderRadius: 6, padding: '4px 6px', font: 'inherit', color: 'var(--ink)' }
+  function apply() {
+    const p = x => parseT(x), off = { runs: f.runs.map(p), st: f.st.map(p), rox: p(f.rox), total: p(f.total) }
+    if ([...off.runs, ...off.st].some(v => v == null || Number.isNaN(v) || v <= 0)) return toast('Temps au format m:ss pour chaque course et chaque atelier')
+    try { commit(recalOfficial(d, off)); setOpen(false); toast('Séance recalée sur les temps officiels') } catch (e) { toast(e.message) }
+  }
+  if (d.official && !open) return <div className="glass card small" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 0 }}><span style={{ flex: 1 }}>✓ Recalée sur les temps officiels{d.official.at ? ' le ' + frDate(d.official.at.slice(0, 10)) : ''}.</span>
+    <button className="btn plain small" onClick={() => { commit(undoOfficial(d)); toast('Temps pointés dans l’app rétablis') }}>Revenir aux temps pointés</button></div>
+  if (!open) return <button className="btn glass block small" style={{ marginBottom: 8 }} onClick={() => setOpen(true)}>Recaler avec les temps officiels (résultats HYROX)</button>
+  return <div className="glass card" style={{ marginTop: 0 }}>
+    <b>Temps officiels</b>
+    <div className="small muted" style={{ margin: '4px 0 8px' }}>Recopiez les temps de la page de résultats. Courses et ateliers sont repris tels quels ; la Roxzone est répartie entre les passages comme dans l’app, et absorbe l’arrondi pour tomber sur le temps final.</div>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr auto', gap: '6px 8px', alignItems: 'center' }} className="small">
+      {runs.map((g, k) => <React.Fragment key={g.id}><span>{g.label}</span><input aria-label={g.label} value={f.runs[k]} onChange={e => setF({ ...f, runs: f.runs.map((x, j) => j === k ? e.target.value : x) })} style={inp} />
+        <span>{sts[k].label}</span><input aria-label={sts[k].label} value={f.st[k]} onChange={e => setF({ ...f, st: f.st.map((x, j) => j === k ? e.target.value : x) })} style={inp} /></React.Fragment>)}
+      <span><b>Roxzone</b></span><input aria-label="Roxzone" value={f.rox} onChange={e => setF({ ...f, rox: e.target.value })} style={inp} />
+      <span><b>Temps final</b></span><input aria-label="Temps final" value={f.total} onChange={e => setF({ ...f, total: e.target.value })} style={inp} />
+    </div>
+    <div className="row-gap" style={{ marginTop: 10 }}><button className="btn glass" style={{ flex: 1 }} onClick={() => setOpen(false)}>Annuler</button><button className="btn" style={{ flex: 2 }} onClick={apply}>Appliquer</button></div>
+  </div>
 }

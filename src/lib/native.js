@@ -59,6 +59,20 @@ export function widgetGlance(g) {
   p.glance(g).catch(() => {})   // ancienne app sans widgets : rien
 }
 
+// ---------------------------------------------------------------- Réveil (iOS 26, AlarmKit) et sommeil léger (montre)
+const alarmPlugin = () => isIOS() ? plugin('HXAlarm') : null
+/** { available, authorized, reason } */
+export async function alarmStatus() { const p = alarmPlugin(); if (!p) return { available: false, reason: 'web' }; try { return await p.status() } catch { return { available: false, reason: 'module absent' } } }
+export async function alarmAuthorize() { const p = alarmPlugin(); if (!p) return { authorized: false }; return p.authorize() }
+let alLast = ''
+/** alarms : [{ id, at (ms), title, phrase, sound, voice, smart, window }] ; [] annule tout */
+export async function alarmSchedule(alarms) {
+  const p = alarmPlugin(); if (!p) return null
+  const key = JSON.stringify(alarms); if (key === alLast) return null; alLast = key
+  try { return await p.schedule({ alarms }) } catch (e) { alLast = ''; throw e }
+}
+export async function alarmPreview(o) { const p = alarmPlugin(); if (!p) return false; await p.preview(o); return true }
+
 // ---------------------------------------------------------------- Apple Intelligence (modèle sur l'iPhone)
 /** { available, reason } : Apple Intelligence utilisable sur cet iPhone (iPhone 15 Pro ou plus récent, iOS 26) */
 export async function appleAI() { const p = isIOS() ? plugin('AppleAI') : null; if (!p) return { available: false, reason: 'web' }; try { return await p.status() } catch { return { available: false, reason: 'module absent' } } }

@@ -39,7 +39,7 @@ export function hyroxView(s, d, plan, who, duo, actions) {
     B.push(btn('end', 'Fin course ' + (g.k + 1), 'plain', '→ Rox', null))
   } else if (g.type === 'run') B.push(btn('end', 'Fin course ' + (g.k + 1), 'plain', '→ Rox', x => actions.endSegment(x, null)))
   else if (g.type === 'rox' && g.dir === 'out') B.push(btn('end', 'Départ course ' + (g.k + 2), 'plain', 'fin du Rox', null))
-  else if (g.type === 'rox' && !duo) B.push(btn('end', 'Début ' + STATION[st.id].label, 'plain', null, null))
+  else if (g.type === 'rox' && !duo) B.push(btn('end', 'Début ' + STATION[st.id].label, 'plain', 'tapis d’entrée', null))
   else if (g.type === 'rox') { const f = (pr[0] && pr[0].w) || 'A'; [f, other(f)].forEach(w => B.push(btn('rox:' + w, 'Départ ' + nm(w), w, w === f ? 'prévu' : 'hors plan', null))) }
   else if (!duo) B.push(btn('end', 'Fin ' + STATION[st.id].label, 'red', '→ Rox', null))
   else if (open) {

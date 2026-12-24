@@ -147,3 +147,32 @@ export function setRelayDur(rs, k, v) {
   else return null
   return x
 }
+
+/**
+ * Recalage sur les temps officiels (résultats HYROX) : courses et ateliers repris tels quels,
+ * Roxzone officielle répartie entre les passages Rox au prorata de ceux pointés dans l'app.
+ * Les relais d'un atelier sont recalés proportionnellement dans la nouvelle durée de l'atelier.
+ * off : { runs: [8 s], st: [8 s], rox: s total, total?: temps final officiel (s) } ; renvoie de nouvelles données (l'original est gardé dans cpApp)
+ */
+export function recalOfficial(d, off) {
+  const old = d.cp.map((c, i) => c == null ? null : (c - segStart(d, i)) / 1000)
+  if (old.some(v => v == null)) throw new Error('Séance incomplète : tous les segments doivent être pointés')
+  const roxIdx = SEGS.map((g, i) => g.type === 'rox' ? i : -1).filter(i => i >= 0)
+  const roxApp = roxIdx.reduce((a, i) => a + old[i], 0)
+  // Temps final officiel donné : la Roxzone absorbe la différence (les temps par segment sont arrondis à la seconde)
+  if (+off.total > 0) off = { ...off, rox: +off.total - off.runs.reduce((a, b) => a + +b, 0) - off.st.reduce((a, b) => a + +b, 0) }
+  const dur = SEGS.map((g, i) => g.type === 'run' ? +off.runs[g.k] : g.type === 'st' ? +off.st[g.k] : (roxApp > 0 ? old[i] / roxApp * off.rox : off.rox / roxIdx.length))
+  if (dur.some(v => !(v > 0))) throw new Error('Temps officiels incomplets')
+  const nd = JSON.parse(JSON.stringify(d))
+  if (!nd.cpApp) nd.cpApp = d.cp.slice()
+  let t = 0; nd.cp = dur.map(v => Math.round((t += v) * 1000))
+  SEGS.forEach((g, i) => {
+    if (g.type !== 'st') return
+    const a0 = segStart(d, i), a1 = d.cp[i], b0 = i ? nd.cp[i - 1] : 0, b1 = nd.cp[i], k = a1 > a0 ? (b1 - b0) / (a1 - a0) : 1
+    ;(nd.relays[g.id] || []).forEach(r => ['s', 'e'].forEach(f => { if (r[f] != null) r[f] = Math.round(b0 + (Math.min(a1, Math.max(a0, r[f])) - a0) * k) }))
+  })
+  nd.official = { runs: off.runs.map(Number), st: off.st.map(Number), rox: +off.rox, at: new Date().toISOString() }
+  return nd
+}
+/** Retour aux temps pointés dans l'app */
+export function undoOfficial(d) { if (!d.cpApp) return d; const nd = JSON.parse(JSON.stringify(d)); nd.cp = d.cpApp.slice(); delete nd.cpApp; delete nd.official; return nd }

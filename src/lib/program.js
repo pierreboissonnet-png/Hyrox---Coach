@@ -36,6 +36,12 @@ export function buildProgram(o = {}) {
   const W = wellbeingImpact(o.well || [], o.todayISO)
   // Sans « forme du jour » saisie, la montre prend le relais (FC au repos, variabilité cardiaque)
   if (!W.day) { const V = vitalsImpact(o.vitals || [], o.todayISO); if (V) W.day = V }
+  // Nuit dernière (Santé ou saisie) : très courte → séance intense allégée ; courte → volume réduit
+  if (!W.day && o.lastNight != null && o.lastNight > 0) {
+    const h = Math.floor(o.lastNight / 60) + ' h ' + String(Math.round(o.lastNight % 60)).padStart(2, '0')
+    if (o.lastNight < 330) W.day = { hard: true, why: 'nuit de ' + h }
+    else if (o.lastNight < 390) W.day = { mid: true, why: 'nuit de ' + h }
+  }
   if (W.week) { light = true; notes.push(`Forme moyenne des 5 derniers jours dégradée (${W.week}) : semaine allégée, les séances intenses deviennent de l’endurance facile.`) }
   if (o.sleepAvg != null && o.sleepAvg < 360) { light = true; notes.push(`Sommeil moyen de ${Math.floor(o.sleepAvg / 60)} h ${String(Math.round(o.sleepAvg % 60)).padStart(2, '0')} sur 7 nuits : semaine allégée, priorité au sommeil (objectif 8 h).`) }
   else if (o.sleepAvg != null && o.sleepAvg < 420) notes.push(`Sommeil moyen de ${Math.floor(o.sleepAvg / 60)} h ${String(Math.round(o.sleepAvg % 60)).padStart(2, '0')} : visez au moins 7 h 30, surtout les veilles de séances intenses.`)

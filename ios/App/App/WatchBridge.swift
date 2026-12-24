@@ -27,6 +27,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate {
         var c: [String: Any] = ["endpoint": e.absoluteString, "token": t]
         if let p = UserDefaults.standard.dictionary(forKey: "hx.watch.prefs") { c["prefs"] = p }
         if let g = HXGlance.defaults.data(forKey: HXGlance.key) { c["glance"] = g }
+        if let a = UserDefaults.standard.array(forKey: "hx.alarms") { c["alarms"] = a }
         return c
     }
     /// À appeler dès que la synchro Santé est configurée (nouveau jeton)
@@ -42,6 +43,15 @@ final class WatchBridge: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate {
         for t in s.outstandingUserInfoTransfers where t.userInfo["glance"] != nil { t.cancel() }   // seule la dernière version compte
         if s.isComplicationEnabled && s.remainingComplicationUserInfoTransfers > 0 { s.transferCurrentComplicationUserInfo(["glance": data]) }
         else { s.transferUserInfo(["glance": data]) }
+        pushConfig()
+    }
+    /// Réveil : sonneries des prochains jours, pour le réveil en sommeil léger de la montre
+    func sendAlarms(_ list: [[String: Any]]) {
+        UserDefaults.standard.set(list, forKey: "hx.alarms")
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
+        let s = WCSession.default
+        for t in s.outstandingUserInfoTransfers where t.userInfo["alarms"] != nil { t.cancel() }
+        s.transferUserInfo(["alarms": list])
         pushConfig()
     }
     var status: [String: Any] {

@@ -59,6 +59,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var offline = false
     @Published var sessionStart: Date?       // début de la séance sur la montre (pour signaler l'absence de cardio)
     @Published var me: String?               // compte relié (affiché sous la liste, pour vérifier le bon compte)
+    @Published var ringing: (String, String)?   // réveil en sommeil léger en cours : titre, phrase
 
     let workout = WorkoutManager()
     let motion = MotionHub()
@@ -79,12 +80,15 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
         workout.onHR = { [weak self] v, d in Task { @MainActor in self?.receive(bpm: v, at: d) } }
         workout.onError = { [weak self] m in Task { @MainActor in self?.error = m } }
+        SmartAlarm.shared.onRing = { [weak self] r in Task { @MainActor in self?.ringing = r } }
+        SmartAlarm.shared.scheduleNext()
     }
 
     // MARK: Configuration (envoyée par l'app iPhone)
     private func store(_ c: [String: Any]) {
         if let p = c["prefs"] as? [String: Any] { WatchPrefs.restore(p) }
         if let g = c["glance"] as? Data { HXGlance.store(g) }      // complications du cadran
+        if let a = c["alarms"] as? [Any] { SmartAlarm.shared.store(a) }   // réveil en sommeil léger
         guard let e = c["endpoint"] as? String, let t = c["token"] as? String else { return }
         UserDefaults.standard.set(e, forKey: "endpoint"); UserDefaults.standard.set(t, forKey: "token")
         configured = true
@@ -106,6 +110,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     /// Prochaine course et séances du plan, envoyées par l'iPhone pour les complications
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let g = userInfo["glance"] as? Data { HXGlance.store(g) }
+        if let a = userInfo["alarms"] as? [Any] { SmartAlarm.shared.store(a) }
     }
     func askPhone() {
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
@@ -151,6 +156,17 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
                 else { cont.resume(returning: o) }
             }, errorHandler: { cont.resume(throwing: $0) })
         }
+    }
+
+    /// Séance générée sur la montre (sans l'iPhone si la montre a le Wi-Fi ou la 4G), puis lancée aussitôt
+    func generate(minutes: Int, goal: String, equip: [String]) async -> Bool {
+        do {
+            let r = try await call(["op": "generate", "minutes": minutes, "goal": goal, "equip": equip])
+            if let e = r["error"] as? String { error = e; return false }
+            await loadSessions()
+            if let id = r["id"] as? String, let s = sessions.first(where: { $0.id == id }) { await start(s) }
+            return true
+        } catch { self.error = error.localizedDescription; return false }
     }
 
     func loadSessions() async {

@@ -14,9 +14,12 @@ import { DrillsPage, DrillPage } from './pages/Drills.jsx'
 import { Teams, TeamDetail, PlanEditor } from './pages/Teams.jsx'
 import { Sessions, NewSession, Compare } from './pages/Sessions.jsx'
 import SessionPage from './pages/Session.jsx'
-import { NewCustom } from './pages/Custom.jsx'
+import { NewCustom, TechniquePage } from './pages/Custom.jsx'
 import Social from './pages/Social.jsx'
 import { VersionsPage } from './pages/Versions.jsx'
+import WakePage from './pages/Wake.jsx'
+import RaceDay from './pages/RaceDay.jsx'
+import Board from './pages/Board.jsx'
 import { GeneratorPage, CoachTonePage } from './pages/V2.jsx'
 import { ChallengePage, AthletePage } from './pages/V2b.jsx'
 import { Me, Nutrition, Supplements, Health, Profile, Settings, Import, HealthSync, GarminLink, StravaPage } from './pages/Me.jsx'
@@ -115,6 +118,7 @@ function AccountSheet({ onClose, onGuide }) {
         <Row icon="gear" color="#8e8e93" title="Réglages" sub="Apparence, accords, coach IA" href="#/moi/reglages" />
         <Row icon="bug" color="#ff453a" title="Signalements" sub="Suivre les corrections" href="#/moi/bugs" />
         <Row icon="spark" color="#ff9f0a" title="Guide de l’app" sub="Revoir la présentation en une minute" onClick={onGuide} chev />
+        <Row icon="bolt" color="#bf5af2" title="Mouvements" sub="Consignes de technique de chaque exercice" href="#/moi/technique" />
         <Row icon="undo" color="#8e8e93" title="Versions et nouveautés" href="#/moi/versions" />
         <Row icon="chev" color="#8e8e93" title="Tout le menu" href="#/moi" />
       </List>
@@ -224,6 +228,8 @@ export default function App() {
   else if (a === 'progres' && b === 'ateliers' && c) page = <DrillPage st={c} />
   else if (a === 'progres' && b === 'ateliers') page = <DrillsPage />
   else if (a === 'progres' && b === 'analyses') page = <AnalysesPage />
+  else if (a === 'social' && b === 'classements') page = <Board />
+  else if (a === 'course' && b && c === 'jour') page = <RaceDay id={b} />
   else if (a === 'course' && b) page = <RaceDetail id={b} />
   else if (a === 'recherche') page = <SearchPage />
   else if (a === 'social' && b === 'defi' && c) page = <ChallengePage id={c} />
@@ -238,7 +244,7 @@ export default function App() {
   else if (a === 'seance') page = <SessionPage id={b} tab={c} />
   else if (a === 'comparer') page = <Compare />
   else if (a === 'moi' && !b) page = <Me />
-  else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, garmin: <GarminLink />, strava: <StravaPage />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage />, versions: <VersionsPage />, coach: <CoachTonePage /> }[b] || <Me />
+  else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, garmin: <GarminLink />, strava: <StravaPage />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage />, versions: <VersionsPage />, coach: <CoachTonePage />, reveil: <WakePage />, technique: <TechniquePage /> }[b] || <Me />
   else page = <Home />
   const hubCur = '#/' + [a, b].filter(Boolean).join('/')
   const hub = HUBS[a] && !c && HUBS[a].tabs.some(([h]) => h === hubCur) ? { ...HUBS[a], cur: hubCur } : null

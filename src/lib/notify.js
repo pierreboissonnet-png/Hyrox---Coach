@@ -3,11 +3,11 @@
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { isNative } from './native.js'
 
-const IDS = [101, 102, 103, 104]
+const IDS = [101, 102, 103, 104, 105]
 const at = (iso, h, m = 0) => { const d = new Date(iso + 'T12:00:00'); d.setHours(h, m, 0, 0); return d }
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 
-/** o : { today, plan: { title, done } | null, race: { name, race_date } | null, testDue: bool, tone } */
+/** o : { today, plan: { title, done } | null, race: { name, race_date } | null, testDue: bool, tone, weekly: { title, body } } */
 export function reminderList(o) {
   const L = [], now = Date.now(), sgt = o.tone === 'sergent'
   if (o.plan && !o.plan.done) L.push({ id: 101, title: sgt ? 'Debout, soldat !' : 'Ta séance du jour t’attend', body: o.plan.title, at: at(o.today, 18) })
@@ -16,6 +16,8 @@ export function reminderList(o) {
     L.push({ id: 103, title: 'J-7 : ' + o.race.name, body: 'Semaine d’affûtage : on garde l’intensité, on baisse le volume.', at: at(addDays(o.race.race_date, -7), 9) })
   }
   if (o.testDue) { const d = new Date(); const sat = addDays(o.today, (6 - d.getDay() + 7) % 7 || 7); L.push({ id: 104, title: 'Test de niveau conseillé', body: 'Il recalcule tes objectifs et la projection de ta prochaine course.', at: at(sat, 9, 30) }) }
+  // Bilan du dimanche à 19 h (texte préparé par l'accueil)
+  if (o.weekly) { const d = new Date(); const sun = addDays(o.today, (7 - d.getDay()) % 7); L.push({ id: 105, title: o.weekly.title, body: o.weekly.body, at: at(sun, 19) }) }
   return L.filter(x => x.at.getTime() > now + 60e3)
 }
 

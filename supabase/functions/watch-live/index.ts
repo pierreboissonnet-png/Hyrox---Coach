@@ -304,8 +304,52 @@ var EXERCISES = [
   X("amrap", "AMRAP", "fmt", ["rounds", "reps"])
 ];
 var EX = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
+var FORMATS = {
+  circuit: { label: "Circuit", hint: "Les exercices s\u2019encha\xEEnent, r\xE9cup\xE9ration apr\xE8s chaque tour." },
+  superset: { label: "Superset", hint: "2 exercices sans pause, r\xE9cup\xE9ration apr\xE8s la paire." },
+  emom: { label: "EMOM", hint: "Chaque minute, un exercice ; le reste de la minute sert de r\xE9cup\xE9ration." },
+  amrap: { label: "AMRAP", hint: "Un maximum de tours en un temps donn\xE9." },
+  tabata: { label: "Tabata", hint: "8 \xD7 (20 s d\u2019effort, 10 s de r\xE9cup), encha\xEEn\xE9s automatiquement." },
+  interval: { label: "Intervalles", hint: "Travail / r\xE9cup\xE9ration chronom\xE9tr\xE9s, encha\xEEn\xE9s automatiquement." }
+};
+var isGroup = (b) => !!(b && b.type === "group");
 var isCustom = (s) => !!(s && s.data && s.data.format === "custom");
 var exLabel = (b) => b.ex === "free" && b.name ? b.name : (EX[b.ex] || {}).label || b.name || "Exercice";
+function expand(blocks) {
+  const out = [];
+  const step = (o) => ({ s: null, e: null, done: null, rest: 0, w: "A", note: "", name: "", ...o });
+  blocks.forEach((b, gi) => {
+    if (!isGroup(b)) {
+      const n = Math.max(1, +b.sets || 1);
+      for (let k = 0; k < n; k++) out.push(step({ g: gi, set: k + 1, of: n, ex: b.ex, name: b.name, rest: +b.rest || 0, w: b.w || "A", target: { ...b.target, ...b.setTargets && b.setTargets[k] || {} }, tempo: b.tempo || "", note: b.note || "" }));
+      return;
+    }
+    const items = (b.items || []).filter((i) => i && i.ex), L = items.length, w = b.w || "A", grp = { fmt: b.fmt, gi, label: (FORMATS[b.fmt] || {}).label || "Bloc" };
+    if (!L) return;
+    const it2 = (j, extra) => ({ g: gi + ":" + j, ex: items[j].ex, name: items[j].name, w, target: { ...items[j].target }, note: items[j].note || "", grp, ...extra });
+    if (b.fmt === "amrap") {
+      const lbl = items.map((i) => [i.target && i.target.reps ? i.target.reps : i.target && i.target.meters ? i.target.meters + " m" : i.target && i.target.cal ? i.target.cal + " cal" : "", exLabel(i)].filter(Boolean).join(" ")).join(" + ");
+      out.push(step({ g: String(gi), set: 1, of: 1, ex: "amrap", name: `AMRAP ${+b.minutes || 12} min : ${lbl}`, w, target: { time: (+b.minutes || 12) * 60, ...b.target && b.target.rounds ? { rounds: +b.target.rounds } : {} }, hold: true, auto: true, grp, items }));
+    } else if (b.fmt === "emom") {
+      const n = Math.max(1, +b.minutes || 10);
+      for (let m = 0; m < n; m++) out.push(step(it2(m % L, { set: m + 1, of: n, window: 60, autoStart: m > 0 })));
+    } else if (b.fmt === "tabata" || b.fmt === "interval") {
+      const n = Math.max(1, +b.rounds || 8), work = +b.work || 20;
+      for (let r = 0; r < n; r++) {
+        const x = it2(r % L, { set: r + 1, of: n, rest: +b.rest || 0, hold: true, auto: true, autoStart: r > 0 });
+        x.target = { ...x.target, time: work };
+        out.push(step(x));
+      }
+    } else {
+      const n = Math.max(1, +b.rounds || 1);
+      for (let r = 0; r < n; r++) items.forEach((_, j) => out.push(step(it2(j, { set: r + 1, of: n, rest: j < L - 1 ? +b.restItem || 0 : +b.rest || 0 }))));
+    }
+  });
+  return out;
+}
+function emptyCustom(blocks, title) {
+  return { format: "custom", title: title || "", startedAt: null, steps: expand(blocks), blocks, note: "" };
+}
 function stepLabel(x) {
   const base = exLabel(x);
   if (x.of <= 1) return base;
@@ -346,7 +390,7 @@ function hyroxView(s, d, plan, who, duo, actions2) {
     B.push(btn("end", "Fin course " + (g.k + 1), "plain", "\u2192 Rox", null));
   } else if (g.type === "run") B.push(btn("end", "Fin course " + (g.k + 1), "plain", "\u2192 Rox", (x) => actions2.endSegment(x, null)));
   else if (g.type === "rox" && g.dir === "out") B.push(btn("end", "D\xE9part course " + (g.k + 2), "plain", "fin du Rox", null));
-  else if (g.type === "rox" && !duo) B.push(btn("end", "D\xE9but " + STATION[st.id].label, "plain", null, null));
+  else if (g.type === "rox" && !duo) B.push(btn("end", "D\xE9but " + STATION[st.id].label, "plain", "tapis d\u2019entr\xE9e", null));
   else if (g.type === "rox") {
     const f = pr[0] && pr[0].w || "A";
     [f, other(f)].forEach((w) => B.push(btn("rox:" + w, "D\xE9part " + nm(w), w, w === f ? "pr\xE9vu" : "hors plan", null)));
@@ -494,9 +538,9 @@ function applyTap(cur, d, action, atMs, by) {
   }
   if (id && cur.run[id] && cur.view.since && atMs >= cur.view.since + 2e3) return done(cur.run[id](d, d.startedAt != null ? Math.max(0, atMs - d.startedAt) : 0, atMs));
   if (by && atMs < (cur.view.since || 0)) {
-    const C = log.filter((e) => e.by && e.by !== by);
-    if (!C.length) return null;
-    const L = C.reduce((p, q) => Math.abs(q.at - atMs) < Math.abs(p.at - atMs) ? q : p);
+    const C2 = log.filter((e) => e.by && e.by !== by);
+    if (!C2.length) return null;
+    const L = C2.reduce((p, q) => Math.abs(q.at - atMs) < Math.abs(p.at - atMs) ? q : p);
     if (near(L)) return null;
     const dur = Math.max(1, L.at - L.since);
     if (Math.abs(atMs - L.at) > 0.5 * dur || (d.conflicts || []).some((c) => c.k === L.k && c.b.by === by)) return null;
@@ -522,6 +566,336 @@ function applyTaps(s, teamPlan, who, taps) {
     }
   }
   return changed ? cur.data : null;
+}
+
+// src/lib/plan.js
+var C = (o) => ({ ...o, entretien: o.fondation });
+var TEMPLATES_BY = {
+  run: C({ fondation: ["z2", "force", "vma", "z2", "seuil", "longue"], developpement: ["seuil", "force", "vma", "z2", "allure", "longue"], specifique: ["allure", "force", "vma", "z2", "seuil", "longue"], affutage: ["seuil", "z2", "vma", "z2", "allure", "repos"], course: ["z2", "rappelr", "repos", "z2", "repos", "repos"] }),
+  trail: C({ fondation: ["z2", "force", "cote", "z2", "seuil", "longue"], developpement: ["cote", "force", "seuil", "z2", "longue", "z2"], specifique: ["cote", "force", "longue", "z2", "seuil", "z2"], affutage: ["cote", "z2", "seuil", "z2", "z2", "repos"], course: ["z2", "rappelr", "repos", "z2", "repos", "repos"] }),
+  ocr: C({ fondation: ["z2", "force", "portes", "z2", "cote", "longue"], developpement: ["seuil", "force", "obstacles", "z2", "portes", "longue"], specifique: ["obstacles", "force", "cote", "z2", "longue", "portes"], affutage: ["seuil", "obstacles", "z2", "portes", "z2", "repos"], course: ["z2", "rappelr", "repos", "z2", "repos", "repos"] }),
+  hh: C({ fondation: ["z2", "force", "portes", "z2", "ruck", "z2"], developpement: ["ruck", "force", "portes", "z2", "obstacles", "z2"], specifique: ["ruck", "force", "portes", "z2", "obstacles", "ruck"], affutage: ["ruck", "portes", "z2", "obstacles", "z2", "repos"], course: ["z2", "rappelr", "repos", "z2", "repos", "repos"] })
+};
+var r25 = (v) => Math.round(v / 2.5) * 2.5;
+var sc = (n, f) => Math.max(2, Math.round(n * f));
+var blk = (o) => ({ name: "", w: "A", note: "", ...o });
+function forceBlocks(rm = {}, phase, f = 1, avoid = []) {
+  const pct = phase === "affutage" || phase === "course" ? 0.7 : phase === "specifique" ? 0.75 : 0.8;
+  const reps = pct >= 0.8 ? 5 : 6, sets = phase === "affutage" || phase === "course" ? 3 : sc(4, f);
+  const load = (k) => rm[k] ? r25(rm[k] * pct) : null;
+  const L = [
+    blk({ ex: "squat", sets, rest: 150, target: { reps, ...load("squat") ? { load: load("squat") } : {}, rir: 2 } }),
+    blk({ ex: "deadlift", sets: Math.max(2, sets - 1), rest: 150, target: { reps, ...load("deadlift") ? { load: load("deadlift") } : {}, rir: 2 } }),
+    blk({ ex: "bentrow", sets: 3, rest: 90, target: { reps: 8, ...load("bentrow") ? { load: r25(rm.bentrow * 0.72) } : {} } }),
+    blk({ ex: "lunges", sets: 3, rest: 90, target: { reps: 10 }, note: "par jambe" }),
+    { type: "group", fmt: "superset", rounds: 3, rest: 60, restItem: 0, minutes: 10, work: 40, target: {}, w: "A", items: [{ ex: "plank", name: "", target: { time: 45 }, note: "" }, { ex: "pallof", name: "", target: { reps: 10 }, note: "par c\xF4t\xE9" }] }
+  ];
+  return L.filter((b) => !avoid.includes(b.ex));
+}
+
+// src/lib/generator.js
+var PACE = { deb: 345, moy: 300, conf: 270 };
+var RATE = { ski: 4.2, row: 4.5, wb: 0.32, push: 0.55, farm: 1.6, burp: 0.22, burpee: 0.25, airbike: 0.27, mountain: 1, goblet: 0.28, airsquat: 0.5, lunges: 0.4, jumplunge: 0.45 };
+var LVL = { deb: 0.8, moy: 1, conf: 1.15 };
+var NAME = { ski: "SkiErg", row: "Rameur", wb: "Wall balls", push: "Sled push", farm: "Farmers carry", burp: "Burpees broad jump", burpee: "Burpees", airbike: "Air bike", mountain: "Mountain climbers", goblet: "Goblet squat", airsquat: "Squats", lunges: "Fentes lest\xE9es", jumplunge: "Fentes saut\xE9es", plank: "Gainage" };
+function postGoal(post, p, sec) {
+  const [ex, target] = post, r = RATE[ex];
+  if (!r) return null;
+  const ergo = ["ski", "row", "push", "airbike"].includes(ex) && p.sex === "F" ? 0.88 : 1;
+  const v = r * (LVL[p.level || "moy"] || 1) * ergo * sec;
+  if (target.meters != null) return Math.max(10, Math.round(v / (v >= 200 ? 50 : 10)) * (v >= 200 ? 50 : 10)) + " m";
+  if (target.cal != null) return Math.max(5, Math.round(v)) + " cal";
+  return String(Math.max(5, Math.round(v / 5) * 5));
+}
+var WB = { F: { deb: [4, 15], moy: [4, 20], conf: [6, 25] }, M: { deb: [6, 15], moy: [6, 20], conf: [9, 25] } };
+function stations(eq) {
+  const has = (k) => eq.includes(k);
+  return {
+    ski: has("ski") ? ["ski", { meters: 250 }, "SkiErg 250 m"] : ["burpee", { reps: 10 }, "Burpees 10", "burpees \xE0 la place du SkiErg"],
+    row: has("row") ? ["row", { meters: 250 }, "Rameur 250 m"] : has("bike") ? ["airbike", { cal: 12 }, "Air bike 12 cal", "v\xE9lo \xE0 la place du rameur"] : ["mountain", { reps: 30 }, "Mountain climbers 30", "\xE0 la place du rameur"],
+    wb: has("wb") ? ["wb", { reps: 20 }, "Wall balls 20"] : has("kb") ? ["goblet", { reps: 15 }, "Goblet squat 15", "\xE0 la place des wall balls"] : ["airsquat", { reps: 25 }, "Squats 25", "\xE0 la place des wall balls"],
+    push: has("sled") ? ["push", { meters: 25 }, "Sled push 25 m"] : has("sandbag") || has("kb") ? ["lunges", { meters: 20 }, "Fentes lest\xE9es 20 m", "fentes \xE0 la place du sled"] : ["jumplunge", { reps: 20 }, "Fentes saut\xE9es 20", "\xE0 la place du sled"],
+    farm: has("kb") || has("sandbag") ? ["farm", { meters: 100 }, "Farmers carry 100 m"] : ["plank", { time: 60 }, "Gainage 1 min", "\xE0 la place des port\xE9s"],
+    burp: ["burp", { meters: 10 }, "Burpees broad jump 10 m"]
+  };
+}
+function moves(eq) {
+  const has = (k) => eq.includes(k), L = [];
+  const m = (ex, u, pm, o = {}) => L.push({ ex, u, pm, legs: false, jump: false, ...o });
+  if (has("ski")) m("ski", "cal", 15);
+  if (has("row")) m("row", "cal", 16);
+  if (has("bike")) m("airbike", "cal", 14, { legs: true });
+  if (has("wb")) m("wb", "reps", 18, { legs: true, load: true });
+  if (has("kb")) {
+    m("kbswing", "reps", 20, { load: true });
+    m("goblet", "reps", 15, { legs: true, load: true });
+  }
+  if (has("kb") || has("sandbag")) {
+    m("farm", "m", 120, { load: true });
+    m("lunges", "reps", 16, { legs: true, load: true });
+  }
+  if (has("sandbag")) m("sbclean", "reps", 10, { legs: true, load: true });
+  if (has("sled")) {
+    m("push", "m", 25, { legs: true });
+    m("pull", "m", 30);
+  }
+  m("burpee", "reps", 12, { legs: true, jump: true });
+  m("pushup", "reps", 15);
+  m("mountain", "reps", 40);
+  m("airsquat", "reps", 25, { legs: true });
+  m("jumplunge", "reps", 20, { legs: true, jump: true });
+  m("plank", "s", 45);
+  m("russian", "reps", 30);
+  m("hollow", "s", 30);
+  m("run", "m", 200, { legs: true, run: true });
+  return L;
+}
+var MNAME = { ...NAME, kbswing: "Kettlebell swings", pull: "Sled pull", sbclean: "Sandbag cleans", pushup: "Pompes", russian: "Russian twists", hollow: "Hollow hold", run: "Course", row: "Rameur", airbike: "Air bike" };
+var qty = (mv, minutes, team) => {
+  const v = mv.pm * minutes;
+  if (mv.u === "cal") return { cal: Math.max(5, Math.round(v)) };
+  if (mv.u === "m") return { meters: Math.max(mv.run ? 200 : 25, Math.round(v / (v >= 200 ? 100 : 25)) * (v >= 200 ? 100 : 25)) };
+  if (mv.u === "s") return { time: Math.min(90, Math.max(20, Math.round(v / 15) * 15 || 30)) };
+  return { reps: team ? Math.max(10, Math.round(v / 10) * 10) : Math.min(80, Math.max(5, Math.round(v / 5) * 5)) };
+};
+var qtxt = (t) => t.cal != null ? t.cal + " cal" : t.meters != null ? t.meters + " m" : t.time != null ? fmt(t.time) : t.reps != null ? String(t.reps) : "";
+var it = (mv, target, note = "") => ({ ex: mv.ex, name: "", target, note });
+var line = (mv, target) => qtxt(target) + " " + (MNAME[mv.ex] || mv.ex);
+function rng(seed) {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a |= 0;
+    a = a + 1831565813 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+var shuffle = (a, r) => {
+  a = [...a];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+var FORMATS_GEN = {
+  rotation: { label: "Rotation de postes", goals: ["simu", "faibles"], moods: ["binomes"], minN: 1, legs: true },
+  emom: { label: "EMOM", goals: ["simu", "faibles", "cardio"], moods: ["court"], minN: 1 },
+  amrap: { label: "AMRAP", goals: ["simu", "faibles", "force"], moods: ["court", "defi"], minN: 1 },
+  chipper: { label: "Chipper (tout d\u2019une traite)", goals: ["simu", "force"], moods: ["defi"], minN: 1 },
+  pyramide: { label: "Pyramide", goals: ["simu", "cardio"], moods: ["fun"], minN: 1, legs: true },
+  binomes: { label: "Bin\xF4mes \xAB je travaille, tu tiens \xBB", goals: ["simu", "force", "faibles"], moods: ["binomes", "fun"], minN: 2 },
+  equipe: { label: "D\xE9fi d\u2019\xE9quipe", goals: ["simu", "cardio"], moods: ["defi", "fun"], minN: 2 },
+  cartes: { label: "Jeu de cartes", goals: ["simu", "force", "cardio"], moods: ["fun"], minN: 1 },
+  tabata: { label: "Tabata", goals: ["cardio", "faibles"], moods: ["court"], minN: 1 },
+  intervalles: { label: "Intervalles de course", goals: ["cardio"], moods: [], minN: 1, legs: true },
+  force: { label: "Force et port\xE9s", goals: ["force"], moods: [], minN: 1, legs: true }
+};
+function pickFormat(o, r) {
+  const n = (o.people || []).length || 1, mood = o.mood || [], avoid = o.avoid || [];
+  let C2 = Object.entries(FORMATS_GEN).filter(([, f]) => f.goals.includes(o.goal || "simu") && n >= f.minN && !(mood.includes("jambes") && f.legs));
+  if (!C2.length) C2 = Object.entries(FORMATS_GEN).filter(([, f]) => n >= f.minN && !f.legs);
+  const fresh = C2.filter(([k]) => !avoid.includes(k));
+  if (fresh.length) C2 = fresh;
+  const W = C2.map(([k, f]) => [k, 1 + 3 * f.moods.filter((m) => mood.includes(m)).length]);
+  let x = r() * W.reduce((a, [, w]) => a + w, 0);
+  for (const [k, w] of W) {
+    x -= w;
+    if (x <= 0) return k;
+  }
+  return W[W.length - 1][0];
+}
+function excludesFromText(t) {
+  t = (t || "").toLowerCase();
+  const X2 = [];
+  if (/burpee/.test(t)) X2.push("burpee", "burp");
+  if (/genou|cheville|saut|impact/.test(t)) X2.push("jumplunge", "burpee", "burp", "lunges", "run");
+  if (/épaule|epaule/.test(t)) X2.push("ski", "pushup", "wb");
+  if (/dos|lombaire/.test(t)) X2.push("kbswing", "sbclean", "row", "farm");
+  if (/course|courir|pluie/.test(t)) X2.push("run");
+  if (/fente/.test(t)) X2.push("lunges", "jumplunge");
+  return [...new Set(X2)];
+}
+function generateSession(o) {
+  const people = (o.people && o.people.length ? o.people : [{ name: "Moi", level: "moy" }]).slice(0, 30);
+  const n = people.length, mood = o.mood || [], seed = o.seed || 0;
+  const min = Math.max(20, Math.min(120, o.minutes || 45));
+  const r = rng(seed * 7919 + min * 31 + n * 101 + (o.goal || "simu").length * 17 + mood.join("").length * 13 + 1);
+  const ex0 = /* @__PURE__ */ new Set([...o.exclude || [], ...excludesFromText(o.text)]);
+  const legsOff = mood.includes("jambes");
+  const M = moves(o.equip || []).filter((m) => !ex0.has(m.ex) && !(legsOff && m.legs));
+  const S = stations(o.equip || []), notes = [];
+  const sub = (k) => {
+    if (S[k][3]) notes.push(S[k][2] + " : " + S[k][3]);
+  };
+  const warm = min <= 30 ? 6 : 8, cool = 5, main = min - warm - cool;
+  const targets = people.map((p) => {
+    const lv = p.level || "moy", w = WB[p.sex === "F" ? "F" : "M"][lv];
+    return { name: p.name, pace: PACE[lv], wb: { load: w[0], reps: w[1] + ((p.weak || []).includes("wb") ? 5 : 0) }, weak: p.weak || [], level: lv, sex: p.sex };
+  });
+  const item = (k, extra) => {
+    const [ex, target] = S[k];
+    return { ex, name: "", target: { ...target, ...extra || {} }, note: "" };
+  };
+  const blocks = [{ ex: legsOff ? "row" : "run", name: "", sets: 1, rest: 0, w: "A", target: { time: warm * 60 }, note: legsOff ? "\xE9chauffement l\xE9ger + mobilit\xE9" : "\xE9chauffement : footing + mobilit\xE9" }];
+  if (legsOff && !M.some((m) => m.ex === "row")) blocks[0] = { ex: "mobility", name: "", sets: 1, rest: 0, w: "A", target: { time: warm * 60 }, note: "\xE9chauffement : mobilit\xE9 + gainage" };
+  const HY = ["ski", "row", "wb", "push", "pull", "farm", "lunges", "burpee", "run"];
+  const hyBonus = ["simu", "faibles"].includes(o.goal || "simu") ? 0.35 : 0;
+  const pick = (k, filt = () => true) => M.filter(filt).map((m) => [m, r() - (HY.includes(m.ex) ? hyBonus : 0)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]).slice(0, k);
+  const id = o.force && FORMATS_GEN[o.force] && n >= FORMATS_GEN[o.force].minN ? o.force : pickFormat({ ...o, people }, r);
+  let title, format, steps = [], why = "";
+  const cardio = (m) => ["cal"].includes(m.u) || m.run;
+  const intense = mood.includes("court");
+  if (id === "force") {
+    title = "Force et port\xE9s";
+    format = n > 1 ? "En ateliers, chacun \xE0 sa charge" : "Force";
+    blocks.push(...forceBlocks({}, "developpement", 1, legsOff ? ["squat", "lunges", "deadlift"] : []).slice(0, 3).map((b) => ({ name: "", w: "A", note: "", ...b })));
+    blocks.push({ type: "group", fmt: "circuit", rounds: 3, rest: 90, restItem: 0, minutes: 10, work: 40, target: {}, w: "A", items: [item("farm"), item("push"), item("wb")] });
+    ["farm", "push", "wb"].forEach(sub);
+    steps = ["Mouvements de force : 3 \xE0 4 s\xE9ries chacun", "3 tours : " + [S.farm[2], S.push[2], S.wb[2]].join(" + ")];
+    why = "S\xE9ance de force : charges lourdes, peu de r\xE9p\xE9titions, puis les port\xE9s Hyrox.";
+  } else if (id === "intervalles") {
+    title = "Cardio en intervalles";
+    format = n > 1 ? `Intervalles \xE0 ${n}, chacun \xE0 son allure` : "Intervalles";
+    const rounds = Math.max(4, Math.round(main * 0.6 / 4));
+    blocks.push({ type: "group", fmt: "interval", rounds, rest: 60, restItem: 0, minutes: 10, work: 180, target: {}, w: "A", items: [{ ex: "run", name: "", target: { time: 180 }, note: "allure 10 km" }] });
+    const em = pick(2, (m) => m.u === "cal" || m.ex === "burpee");
+    const emm = Math.max(6, Math.round(main * 0.35 / 2) * 2);
+    if (em.length) blocks.push({ type: "group", fmt: "emom", rounds: emm, rest: 0, restItem: 0, minutes: emm, work: 40, target: {}, w: "A", items: em.map((m) => it(m, qty(m, 0.6))) });
+    steps = [`${rounds} \xD7 3 min de course \xE0 allure 10 km, r\xE9cup\xE9ration 1 min`, ...em.length ? [`EMOM ${emm} min : ` + em.map((m) => line(m, qty(m, 0.6))).join(" / ")] : []];
+    why = "Intervalles longs pour l\u2019endurance de course, puis un EMOM court pour le cardio du haut du corps.";
+  } else if (id === "emom") {
+    const L = pick(intense ? 2 : 3 + Math.floor(r() * 2)), mins = Math.max(L.length * 3, Math.round(main * 0.85 / L.length) * L.length);
+    const w = intense ? 0.75 : 0.6;
+    title = `EMOM ${mins} min`;
+    format = "Chaque minute : le mouvement indiqu\xE9, puis repos jusqu\u2019\xE0 la minute suivante";
+    blocks.push({ type: "group", fmt: "emom", rounds: mins, rest: 0, restItem: 0, minutes: mins, work: 40, target: {}, w: "A", items: L.map((m) => it(m, qty(m, w))) });
+    steps = L.map((m, i) => `Minute ${i + 1}${L.length > 1 ? " (puis toutes les " + L.length + " min)" : ""} \u2014 ${line(m, qty(m, w))}`);
+    why = `${L.length} mouvements en alternance : r\xE9gulier, facile \xE0 suivre \xE0 plusieurs, chacun garde 15 \xE0 20 s de r\xE9cup\xE9ration.`;
+  } else if (id === "amrap") {
+    const k = main >= 30 ? 2 : 1, dur = Math.max(8, Math.floor((main - (k - 1) * 3) / k));
+    title = k > 1 ? `2 AMRAP de ${dur} min` : `AMRAP ${dur} min`;
+    format = "Un maximum de tours, chacun compte les siens";
+    for (let j = 0; j < k; j++) {
+      const L = pick(3, j === 0 ? cardio : (m) => !cardio(m)).concat(j === 0 ? [] : []);
+      const L2 = L.length >= 2 ? L : pick(3);
+      blocks.push({ type: "group", fmt: "amrap", rounds: 1, rest: 180, restItem: 0, minutes: dur, work: 40, target: {}, w: "A", items: L2.map((m) => it(m, qty(m, 0.4))) });
+      steps.push(`AMRAP ${dur} min \u2014 ` + L2.map((m) => line(m, qty(m, 0.4))).join(" + ") + (j < k - 1 ? " \xB7 3 min de r\xE9cup\xE9ration" : ""));
+    }
+    why = "Format court et intense : on garde un rythme r\xE9gulier, on compte ses tours pour se comparer la prochaine fois.";
+  } else if (id === "chipper") {
+    const L = pick(Math.min(8, Math.max(5, Math.round(main / 6))), (m) => m.u !== "s");
+    const f = main / L.length * 0.45;
+    title = "Chipper \xAB tout d\u2019une traite \xBB";
+    format = `Une seule fois chaque mouvement, dans l\u2019ordre, le plus vite possible (limite ${main} min)`;
+    blocks.push({ type: "group", fmt: "circuit", rounds: 1, rest: 0, restItem: 0, minutes: main, work: 40, target: {}, w: "A", items: L.map((m, i) => it(m, qty(m, f * (1.3 - i * 0.6 / L.length)))) });
+    steps = L.map((m, i) => line(m, qty(m, f * (1.3 - i * 0.6 / L.length))));
+    why = "Un long effort continu, comme une course : on apprend \xE0 g\xE9rer son allure du d\xE9but \xE0 la fin.";
+  } else if (id === "pyramide") {
+    const [a, b] = pick(2, (m) => !m.run && m.u !== "s"), up = main >= 35 ? [200, 400, 600, 400, 200] : [200, 400, 200];
+    const runM = M.find((m) => m.run);
+    title = "Pyramide";
+    format = (runM ? "Course " : "Cardio ") + "qui monte puis redescend, avec deux mouvements entre chaque palier";
+    const items = [];
+    up.forEach((d, i) => {
+      const f = d / 400;
+      items.push(runM ? { ex: "run", name: "", target: { meters: d }, note: "" } : { ex: M.find(cardio) ? M.find(cardio).ex : "mountain", name: "", target: { cal: Math.round(d / 40) }, note: "" });
+      if (a) items.push(it(a, qty(a, f)));
+      if (b && i % 2 === 1) items.push(it(b, qty(b, f)));
+    });
+    blocks.push({ type: "group", fmt: "circuit", rounds: 1, rest: 0, restItem: 0, minutes: main, work: 40, target: {}, w: "A", items });
+    steps = up.map((d, i) => `${runM ? "Course " + d + " m" : "Cardio palier " + (i + 1)}${a ? " + " + line(a, qty(a, d / 400)) : ""}${b && i % 2 === 1 ? " + " + line(b, qty(b, d / 400)) : ""}`);
+    why = "La difficult\xE9 monte puis redescend : on finit sur une note rapide, id\xE9al pour varier les allures.";
+  } else if (id === "binomes") {
+    const L = pick(4), rounds = Math.max(2, Math.round(main / (L.length * 2.2)));
+    title = "Bin\xF4mes \xAB je travaille, tu tiens \xBB";
+    format = "Par deux : l\u2019un fait le mouvement, l\u2019autre tient la position ; on \xE9change";
+    blocks.push({ type: "group", fmt: "circuit", rounds, rest: 60, restItem: 0, minutes: main, work: 40, target: {}, w: "A", items: L.map((m) => it(m, qty(m, 0.8), "partenaire : " + (legsOff ? "planche" : ["chaise contre le mur", "planche", "hollow hold"][Math.floor(r() * 3)]) + " en attendant")) });
+    steps = [`${rounds} tours, par deux`, ...L.map((m) => line(m, qty(m, 0.8)) + " \u2014 le partenaire tient la position, puis on \xE9change")];
+    why = n % 2 ? "Nombre impair : un trio tourne \xE0 trois (deux tiennent, un travaille)." : "Le travail en bin\xF4me motive et donne une r\xE9cup\xE9ration active.";
+  } else if (id === "equipe") {
+    const L = pick(3, (m) => m.u !== "s"), mult = n * main / 3;
+    title = "D\xE9fi d\u2019\xE9quipe";
+    format = `Tout le groupe ensemble : finir le total le plus vite possible, partag\xE9 comme vous voulez`;
+    L.forEach((m) => blocks.push({ ex: m.ex, name: "", sets: 1, rest: 0, w: "A", target: qty(m, mult * 0.3, true), note: "total de l\u2019\xE9quipe : on se relaie quand on veut" }));
+    steps = [...L.map((m) => line(m, qty(m, mult * 0.3, true)) + " au total"), "Pendant qu\u2019un travaille, les autres tiennent la planche ou r\xE9cup\xE8rent"];
+    why = "Un objectif commun : chacun pousse pour l\u2019\xE9quipe, les plus forts prennent plus de volume.";
+  } else if (id === "cartes") {
+    const L = pick(4, (m) => m.u === "reps").concat(pick(4)).filter((m, i, a) => a.findIndex((x) => x.ex === m.ex) === i).slice(0, 4);
+    const suits = ["\u2665", "\u2660", "\u2666", "\u2663"];
+    title = "Jeu de cartes";
+    format = "On tire une carte : sa couleur donne le mouvement, sa valeur le nombre (figures = 10, as = 11)";
+    blocks.push({ ex: "free", name: "Jeu de cartes : " + L.map((m, i) => suits[i] + " " + (MNAME[m.ex] || m.ex)).join(" \xB7 "), sets: 1, rest: 0, w: "A", target: { time: main * 60 }, note: "tirez les cartes \xE0 tour de r\xF4le ; joker = 200 m de course ou 10 burpees pour tout le monde" });
+    steps = [...L.map((m, i) => `${suits[i]} ${MNAME[m.ex] || m.ex}${m.u === "m" ? " (valeur \xD7 10 m)" : m.u === "cal" ? " (valeur en calories)" : m.u === "s" ? " (valeur \xD7 5 s)" : ""}`), `Jusqu\u2019\xE0 la fin du paquet ou ${main} min`];
+    why = "Le hasard des cartes rend la s\xE9ance ludique : personne ne sait ce qui vient.";
+  } else if (id === "tabata") {
+    const k = Math.max(2, Math.min(5, Math.floor(main / 5))), L = pick(k * 2 > M.length ? M.length : k * 2);
+    title = `${k} tabatas`;
+    format = "20 s d\u2019effort, 10 s de repos, 8 fois ; 1 min entre les tabatas";
+    for (let j = 0; j < k; j++) {
+      const pair = [L[2 * j % L.length], L[(2 * j + 1) % L.length]].filter(Boolean);
+      blocks.push({ type: "group", fmt: "tabata", rounds: 8, rest: 10, restItem: 0, minutes: 4, work: 20, target: {}, w: "A", items: pair.map((m) => it(m, {})) });
+      steps.push(`Tabata ${j + 1} \u2014 ${pair.map((m) => MNAME[m.ex] || m.ex).join(" / ")}`);
+    }
+    why = "Tr\xE8s intense et tr\xE8s court : id\xE9al quand le temps manque.";
+  } else {
+    const weak = [...new Set(people.flatMap((p) => p.weak || []))].filter((st) => STATION[st]);
+    const pool0 = o.goal === "faibles" && weak.length ? weak.map((st) => ({ ski: "ski", row: "row", wb: "wb", push: "push", pull: "push", farm: "farm", lunge: "push", burp: "burp" })[st]).filter(Boolean) : ["ski", "wb", "push", "row", "farm", "burp"];
+    const pool = pool0.filter((k) => !ex0.has(S[k][0]));
+    const rot = [.../* @__PURE__ */ new Set([...shuffle(pool.length ? pool : pool0, r)])];
+    const posts = Math.max(1, Math.min(4, n)) - 1;
+    const chosen = posts ? rot.slice(0, posts) : rot.slice(0, 2);
+    chosen.forEach(sub);
+    const runM = n >= 3 ? 600 : 800;
+    const runSec = Math.round(runM / 1e3 * (people.reduce((a, p) => a + PACE[p.level || "moy"], 0) / n) + 20);
+    targets.forEach((t, i) => {
+      t.posts = chosen.map((k) => ({ k, name: NAME[S[k][0]] || S[k][2], goal: postGoal(S[k], people[i], runSec) }));
+    });
+    const goalsOf = (k) => targets.map((t) => {
+      const g = t.posts.find((x) => x.k === k);
+      return g && g.goal ? t.name + " " + g.goal : null;
+    }).filter(Boolean).join(" \xB7 ");
+    const per = Math.round(runM / 1e3 * 300 / 60 + 1.5);
+    const rounds = Math.max(2, Math.round(main / (per * Math.max(1, n))) * Math.max(1, Math.min(4, n)));
+    title = o.goal === "faibles" ? "Points faibles en rotation" : n > 1 ? `Rotation \xE0 ${n} postes` : "Simulation courte";
+    format = n > 1 ? `${Math.min(4, n)} postes en m\xEAme temps : un court, les autres font un maximum \xE0 leur atelier ; au retour du coureur, on tourne` : "Course + ateliers en encha\xEEnement";
+    blocks.push({
+      type: "group",
+      fmt: "circuit",
+      rounds: n > 1 ? Math.max(2, Math.round(rounds / Math.min(4, n))) : Math.max(3, Math.round(main / 9)),
+      rest: n > 1 ? 0 : 90,
+      restItem: 0,
+      minutes: 10,
+      work: 40,
+      target: {},
+      w: "A",
+      items: [{ ex: "run", name: "", target: { meters: runM }, note: n > 1 ? "au retour du coureur : tout le monde tourne" : "allure course" }, ...chosen.map((k) => n > 1 ? { ...item(k), target: S[k][1].time != null ? { time: runSec } : {}, note: "en continu jusqu\u2019au retour du coureur" + (goalsOf(k) ? " \xB7 objectifs : " + goalsOf(k) : "") } : item(k))]
+    });
+    steps = [
+      `Course ${runM} m` + (n > 1 ? " \u2014 \xE0 son retour, tout le monde change de poste" : ""),
+      ...chosen.map((k) => n > 1 ? (NAME[S[k][0]] || S[k][2]) + ` \u2014 un maximum ${S[k][1].meters != null ? "de m\xE8tres" : S[k][1].cal != null ? "de calories" : S[k][1].time != null ? "de temps" : "de r\xE9p\xE9titions"} sans s\u2019arr\xEAter jusqu\u2019au retour du coureur (\u2248 ${fmt(Math.round(runSec / 15) * 15)}, objectif de chacun ci-dessous)` : S[k][2])
+    ];
+    if (weak.length) notes.push("Points faibles pris en compte : " + weak.map((st) => STATION[st].label).join(", "));
+    why = "Comme en course : on encha\xEEne course et ateliers, et chacun travaille en m\xEAme temps.";
+  }
+  blocks.push({ ex: "mobility", name: "", sets: 1, rest: 0, w: "A", target: { time: cool * 60 }, note: "retour au calme" });
+  const usesLoad = blocks.some((b) => (b.items || [b]).some((x) => ["kbswing", "goblet", "farm", "lunges", "sbclean", "wb"].includes(x.ex)));
+  targets.forEach((t) => {
+    const L = [];
+    if (t.posts) L.push(...t.posts.filter((x) => x.goal).map((x) => x.name + " " + x.goal + (x.k === "wb" ? " (" + t.wb.load + " kg)" : "")));
+    else {
+      const k = LVL[t.level] || 1;
+      if (k !== 1) L.push("volume \xD7 " + String(k).replace(".", ","));
+      if (usesLoad) L.push("kettlebell " + { F: { deb: 8, moy: 12, conf: 16 }, M: { deb: 12, moy: 16, conf: 24 } }[t.sex === "F" ? "F" : "M"][t.level] + " kg", "wall ball " + t.wb.load + " kg");
+    }
+    t.lines = ["course " + fmt(t.pace) + "/km", ...L];
+  });
+  const intro = `\xC9chauffement ${warm} min \xB7 ${format} \xB7 retour au calme ${cool} min`;
+  const tnote = targets.map((t) => t.name + " : " + t.lines.join(", ")).join(" \xB7 ");
+  if (blocks[1]) blocks[1] = { ...blocks[1], note: [blocks[1].note, tnote].filter(Boolean).join(" \xB7 ") };
+  const name = o.name ? String(o.name).slice(0, 40) : title;
+  return { id, title: name + " \xB7 " + n + (n > 1 ? " personnes" : " personne") + " \xB7 " + min + " min", format, intro, why: o.why ? String(o.why).slice(0, 300) : why, blocks, steps, targets, notes: [...new Set(notes)] };
 }
 
 // supabase/functions/watch-live/main.ts
@@ -581,6 +955,17 @@ Deno.serve(async (req) => {
     const rank = (s2) => recent.has(s2.id) ? 0 : startedAt(s2) != null ? 1 : 2;
     const { data: tn } = await db.from("profiles").select("coach_tone").eq("id", uid).maybeSingle();
     return json({ me: prof.display_name, zones, tone: tn && tn.coach_tone || "classique", sessions: open.sort((a, b) => rank(a) - rank(b)).map((s2) => ({ id: s2.id, name: s2.name, date: s2.session_date, started: startedAt(s2) != null, live: recent.has(s2.id), slot: slotOf(s2, uid) })) });
+  }
+  if (op === "generate") {
+    const minutes = [20, 30, 45, 60].includes(Number(body.minutes)) ? Number(body.minutes) : 30;
+    const goal = ["simu", "cardio", "force", "faibles"].includes(String(body.goal)) ? String(body.goal) : "simu";
+    const equip = Array.isArray(body.equip) ? body.equip.filter((x) => typeof x === "string").slice(0, 8) : [];
+    const g2 = generateSession({ people: [{ name: prof.display_name || "Moi", level: "moy" }], minutes, goal, equip, seed: Math.floor(Math.random() * 1e6), mood: body.mood === "court" ? ["court"] : [] });
+    const name = g2.title.split(" \xB7 ")[0];
+    const today = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+    const { data: row, error } = await db.from("sessions").insert({ owner: uid, team_id: null, kind: "entrainement", session_date: today, name, athletes: { A: uid, B: null }, names: { A: prof.display_name, B: null }, data: { ...emptyCustom(g2.blocks, name), gen: g2.id, byWatch: true } }).select("id").single();
+    if (error) return json({ error: error.message }, 500);
+    return json({ id: row.id, name, steps: g2.steps });
   }
   const sid = String(body.session_id || "");
   if (!/^[0-9a-f-]{36}$/.test(sid)) return json({ error: "S\xE9ance manquante" }, 400);

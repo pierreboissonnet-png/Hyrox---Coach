@@ -159,6 +159,11 @@ export const demoApi = {
     leave(id) { const m = D().team_members.find(x => x.team_id === id && x.user_id === ME); if (m) m.left_at = new Date().toISOString(); commit(); return wait(null) },
     update(id, patch) { const t = D().teams.find(x => x.id === id); Object.assign(t, patch); commit(); return wait(t) },
   },
+  records: {
+    publish: () => wait(null),
+    board(keys) { const F = [['demo-me', 1], ['demo-partner', 0.93], ['demo-sam', 1.08], ['demo-jo', 1.02]]
+      return wait(keys.flatMap(k => F.map(([u, f], i) => ({ user_id: u, key: k, value: k.startsWith('mois:') ? Math.round((k.endsWith(':n') ? 12 : 540) / f) : Math.round((k === 'hyrox:total' ? 5400 : k === 'run:1km' ? 290 : 240) * f), info: '' })))) },
+  },
   races: {
     list: () => wait([...D().races].sort((a, b) => a.race_date.localeCompare(b.race_date))),
     save(r) { const d = D(); if (r.id) { Object.assign(d.races.find(x => x.id === r.id), r) } else { r = { ...r, id: uid() }; d.races.push(r) } commit(); return wait(r) },

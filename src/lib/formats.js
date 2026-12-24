@@ -8,13 +8,13 @@ export const SPORTS = [
   { id: 'trail', label: 'Trail', sub: 'distance et D+' },
   { id: 'ocr', label: 'Obstacles', sub: 'Spartan et autres OCR' },
   { id: 'fitness', label: 'Fitness racing', sub: 'formats à ateliers' },
-  { id: 'libre', label: 'Format libre', sub: 'mes épreuves' },
+  { id: 'libre', label: 'Personnalisée', sub: 'mes épreuves' },
 ]
 
 export const VARIANTS = {
   run: [
-    { id: '5k', label: '5 km', km: 5 }, { id: '10k', label: '10 km', km: 10 },
-    { id: 'semi', label: 'Semi', km: 21.1 }, { id: 'marathon', label: 'Marathon', km: 42.2 },
+    { id: '5k', label: '5 km', km: 5 }, { id: '10k', label: '10 km', km: 10 }, { id: '15k', label: '15 km', km: 15 },
+    { id: '20k', label: '20 km', km: 20 }, { id: 'semi', label: 'Semi', km: 21.1 }, { id: 'marathon', label: 'Marathon', km: 42.2 },
   ],
   ocr: [
     { id: 'sprint', label: 'Sprint', sub: '5 km · 20 obst.', km: 5, obst: 20 },
@@ -64,7 +64,12 @@ export function formatInfo(r) {
     return { sport, plan: 'run', title: 'Course ' + V.label, summary: V.km + ' km', events: [['Allure', 'séances au seuil et allure cible'], ['Endurance', 'sortie longue hebdomadaire'], ['Vitesse', 'fractionné court (VMA)']], tip: V.km >= 21 ? 'La sortie longue monte progressivement jusqu’à ' + (V.km > 30 ? '2 h 30' : '1 h 45') + '.' : 'Une séance de VMA et une au seuil par semaine.' } }
   if (sport === 'trail') return { sport, plan: 'trail', title: 'Trail' + (r && r.km ? ' ' + r.km + ' km' : ''), summary: [r && r.km ? r.km + ' km' : null, r && r.dplus ? r.dplus + ' m D+' : null].filter(Boolean).join(' · ') || 'distance et dénivelé', events: [['Montées', 'côtes, marche active, bâtons'], ['Descentes', 'renfo excentrique, proprioception'], ['Durée', 'sortie longue en nature']], tip: 'Côtes chaque semaine et une sortie longue avec dénivelé.' }
   if (sport === 'fitness') return { sport, plan: 'hyrox', title: 'Fitness racing', summary: 'Course + ateliers', events: [['Ateliers', 'selon le règlement de l’épreuve'], ['Course', 'compromised running']], tip: 'Même préparation qu’un Hyrox, adaptée aux ateliers de l’épreuve.' }
-  if (sport === 'libre') return { sport, plan: 'hyrox', title: 'Format libre', summary: (r && r.notes) || 'Vos épreuves', events: [], tip: 'Décrivez vos épreuves dans les notes de la course.' }
+  if (sport === 'libre') {
+    const B = (r && r.blocks) || [], runM = B.reduce((a, b) => a + (b.ex === 'run' ? (+(b.target || {}).meters || 0) * Math.max(1, +b.sets || 1) : 0), 0)
+    const mostlyRun = B.length > 0 && B.every(b => ['run', 'walk', 'mobility'].includes(b.ex))
+    return { sport, plan: mostlyRun ? 'run' : 'hyrox', title: 'Course personnalisée', summary: B.length ? B.length + ' épreuve(s)' + (runM ? ' · ' + (runM / 1000).toLocaleString('fr-FR') + ' km de course' : '') : (r && r.notes) || 'Vos épreuves',
+      events: B.map(b => [blockLabel(b), b.note || '']), tip: B.length ? 'Le plan prépare ces épreuves ; le jour J, le chrono suit le format.' : 'Composez le format de la course : épreuves, distances, répétitions.' }
+  }
   return { sport: 'hyrox', plan: 'hyrox', title: 'Hyrox', summary: '8 × 1 km + 8 ateliers', events: [], tip: '' }
 }
 
@@ -78,3 +83,19 @@ export function sportLabel(r) {
 }
 /** Le chrono Hyrox (8 courses + 8 ateliers) n'a de sens que pour Hyrox / fitness racing */
 export const isHyroxLike = r => !r || !r.sport || r.sport === 'hyrox' || r.sport === 'fitness'
+
+/** Libellé d'une épreuve d'un format personnalisé (« 10 km de course », « 100 wall balls ») */
+const EXL = { run: 'course', ski: 'SkiErg', row: 'rameur', wb: 'wall balls', burpee: 'burpees', burp: 'burpees broad jump', farm: 'farmers carry', push: 'sled push', pull: 'sled pull', lunges: 'fentes', swim: 'natation', bike: 'vélo', kbswing: 'kettlebell swings', sbclean: 'sandbag cleans' }
+export function blockLabel(b) {
+  if (!b) return ''
+  if (b.type === 'group') return (b.rounds > 1 ? b.rounds + ' tours : ' : '') + (b.items || []).map(blockLabel).join(' + ')
+  const t = b.target || {}, n = b.ex === 'free' ? (b.name || 'épreuve') : (EXL[b.ex] || b.ex), x = Math.max(1, +b.sets || 1)
+  const q = t.meters ? (t.meters >= 1000 ? (t.meters / 1000).toLocaleString('fr-FR') + ' km' : t.meters + ' m') + ' de ' + n : t.reps ? t.reps + ' ' + n : t.cal ? t.cal + ' cal de ' + n : t.time ? Math.round(t.time / 60) + ' min de ' + n : n
+  return (x > 1 ? x + ' × ' : '') + q
+}
+/** Format par défaut d'une course (pour le compléter) : 10 km → une course de 10 000 m, etc. */
+export function defaultBlocks(r) {
+  const km = r && (r.km || ((VARIANTS[r.sport] || []).find(v => v.id === r.variant) || {}).km)
+  if (r && (r.sport === 'run' || r.sport === 'trail') && km) return [{ ex: 'run', name: '', sets: 1, rest: 0, w: 'A', target: { meters: Math.round(km * 1000) }, note: '' }]
+  return []
+}

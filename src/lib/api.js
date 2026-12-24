@@ -52,6 +52,11 @@ const supaApi = {
     leave: async id => ok(await sb.rpc('leave_team', { p_team: id })),
     update: async (id, patch) => ok(await sb.from('teams').update(patch).eq('id', id).select().single()),
   },
+  // Classements entre amis (script v2-2.sql)
+  records: {
+    publish: async rows => rows.length ? ok(await sb.from('records').upsert(rows.map(r => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: 'user_id,key' })) : null,
+    board: async keys => ok(await sb.from('records').select('user_id,key,value,info').in('key', keys)) || [],
+  },
   races: {
     list: async () => ok(await sb.from('races').select('*').order('race_date')),
     async save(r) { const { id, ...rest } = r; return id ? ok(await sb.from('races').update(rest).eq('id', id).select().single()) : ok(await sb.from('races').insert(rest).select().single()) },

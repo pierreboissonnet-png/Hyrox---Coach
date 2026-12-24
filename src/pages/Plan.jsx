@@ -159,7 +159,7 @@ export function Program() {
   const crp = ((blood.data || []).find(b => b.data.crp != null) || {}).data
   const sst = sleepStats(sleep.data || [])
   const adapted = isCur ? buildProgram({ phase: week.phase, baseDays: week.days, cycleDays, perWeek: plan.perWeek, well: well.data || [], vitals: P.vitals, todayISO: today, today: (new Date().getDay() + 6) % 7,
-    loadRatio: tl.chronic > 30 ? tl.ratio : null, cycle: female ? cycleInfo(cyc.data || []) : null, crp: crp ? +crp.crp : null, sleepAvg: sst ? sst.avg : null }) : { days: week.days, notes: [week.phase.note] }
+    loadRatio: tl.chronic > 30 ? tl.ratio : null, cycle: female ? cycleInfo(cyc.data || []) : null, crp: crp ? +crp.crp : null, sleepAvg: sst ? sst.avg : null, lastNight: (() => { const n = (sleep.data || []).find(e => e.day === today && e.data && e.data.asleep > 0); return n ? n.data.asleep : null })() }) : { days: week.days, notes: [week.phase.note] }
   const selfMap = Object.fromEntries(an.gaps.filter(g => g.st && (g.self || g.need)).map(g => [g.st, g.self || { state: g.need }]))
   const ctxOf = d => ({ focus: d.focus, e1rm: ins.e1rm, phase: week.phase.id, factor: week.factor, pace: an.pace, min: d.min, self: selfMap, prog: weeks.length > 1 ? wi / (weeks.length - 1) : 1 })
   const days = adapted.days.map(d => {
@@ -362,10 +362,20 @@ function CoachSheet({ d, cur, onClose, onSave }) {
 
 /** Séance du jour pour l'accueil (plan si existant) */
 export function useTodayPlan() {
-  const P = usePlanData()
+  const P = usePlanData(), { profile } = useApp()
+  // Adaptations du jour (forme, nuit dernière, FC au repos), comme sur l'écran Plan : la séance du jour affichée à l'accueil en tient compte
+  const wellT = useLoad(() => profile.consent_health ? api.journal.list('wellbeing') : [], [profile.consent_health])
+  const sleepT = useLoad(() => profile.consent_health ? api.journal.list('sleep') : [], [profile.consent_health])
   if (!P.plan) return null
   const w = P.plan.weeks.find(x => x.start === mondayOf(P.today)); if (!w) return null
-  const d = w.days.find(x => x.date === P.today)
+  let d = w.days.find(x => x.date === P.today)
+  if (d && !wellT.loading && !sleepT.loading) {
+    try {
+      const sst = sleepStats(sleepT.data || []), ln = (sleepT.data || []).find(e => e.day === P.today && e.data && e.data.asleep > 0)
+      const A = buildProgram({ phase: w.phase, baseDays: w.days, perWeek: P.plan.perWeek, well: wellT.data || [], vitals: P.vitals, todayISO: P.today, today: (new Date().getDay() + 6) % 7, sleepAvg: sst ? sst.avg : null, lastNight: ln ? ln.data.asleep : null })
+      const ad = A.days.find(x => x.date === P.today); if (ad && ad.adapted) d = ad
+    } catch {}
+  }
   return d ? { d, phase: w.phase, done: P.doneOn(P.today), prog: P.prog, week: w, doneOn: P.doneOn, gaps: P.an.gaps, vitals: P.vitals, today: P.today, created: P.plan.created, extraOn: P.extraOn, extrasAll: P.extrasAll, wi: P.plan.weeks.indexOf(w), W: P.plan.weeks.length, weekNext: P.plan.weeks[P.plan.weeks.indexOf(w) + 1] || null, raceName: P.plan.raceName } : null
 }
 

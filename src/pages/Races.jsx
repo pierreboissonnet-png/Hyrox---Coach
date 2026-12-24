@@ -6,7 +6,8 @@ import { RaceTeamTrend } from './Teams.jsx'
 import { LevelTrend } from './Level.jsx'
 import { fmt, parseT, frDate, daysUntil, todayISO } from '../lib/hyrox.js'
 import { RACE_TYPE, activeTeams, mainRace, upcoming, PRIORITY, teamName, kindOf, isDuo } from './common.js'
-import { SPORTS, VARIANTS, formatInfo, isHyroxLike } from '../lib/formats.js'
+import { SPORTS, VARIANTS, formatInfo, isHyroxLike, defaultBlocks } from '../lib/formats.js'
+import { FormatEditor } from './Custom.jsx'
 
 export default function Races() {
   const { races, profile, teams } = useApp()
@@ -70,6 +71,7 @@ export function RaceDetail({ id }) {
       {team && <Row icon="team" color="#ff9f0a" title={team.name} sub="Voir l’équipe : coéquipiers, plan de course, séances" href={'#/equipe/' + team.id} />}
       {team && isDuo(team) && <Row icon="cal" color="#ff9f0a" title="Plan de course du duo" sub="Répartition des relais et objectifs par atelier" href={'#/equipe/' + team.id + '/plan'} />}
       {r.format === 'duo' && !team && <Row icon="team" color="#8e8e93" title="Associer une équipe" sub="Pour suivre la courbe du duo" onClick={() => setEdit(true)} />}
+      {(future || daysUntil(r.race_date) >= -3) && <Row icon="flag" color="#ff375f" title="Jour de course" sub={future ? 'Horaires, échauffement, plan de passage, nutrition' + (/^hh/.test(r.variant || '') ? ', sac de mission' : '') : 'Bilan de la course'} href={'#/course/' + r.id + '/jour'} />}
       {isMain && <Row icon="cal" color="#5e5ce6" title="Programme jusqu’à cette course" sub="Objectif principal : pilote l’entraînement" href="#/plan" />}
       <Row icon="flag" color="#ff375f" title="Modifier la course" sub="Date, objectif, résultat, priorité, notes" onClick={() => setEdit(true)} />
     </List>
@@ -88,7 +90,7 @@ export function RaceDetail({ id }) {
 function RaceSheet({ race, onClose }) {
   const { teams, profile, user, reload } = useApp(), toast = useToast()
   const [f, setF] = useState({ ...race, goal: race.goal_seconds ? fmt(race.goal_seconds) : '', result: race.result_seconds ? fmt(race.result_seconds) : '' })
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(''), [fmtOpen, setFmtOpen] = useState(false)
   const mine = activeTeams(teams, profile.id)
   const set = k => e => setF({ ...f, [k]: e.target ? e.target.value : e })
   const owner = !race.id || race.user_id === user.id
@@ -99,7 +101,13 @@ function RaceSheet({ race, onClose }) {
     const hy = isHyroxLike(f)
     const row = { sport: f.sport || 'hyrox', variant: f.variant || null, km: f.km ? +String(f.km).replace(',', '.') || null : null, dplus: f.dplus ? parseInt(f.dplus) || null : null, priority: f.priority || 'B', name: f.name, city: f.city, race_date: f.race_date, format: hy ? f.format : 'solo', division: f.division, category: f.category, team_id: hy && f.format === 'solo' ? null : (f.team_id || null), goal_seconds: g, result_seconds: r, notes: f.notes || '' }
     if (race.id) row.id = race.id; else row.user_id = user.id
-    try { await api.races.save(row); await reload(['races']); toast('Course enregistrée'); onClose() } catch (e) { setErr(e.message) }
+    if (!hy || (f.blocks && f.blocks.length)) row.blocks = f.blocks && f.blocks.length ? f.blocks : null
+    try { await api.races.save(row); await reload(['races']); toast('Course enregistrée'); onClose() }
+    catch (e) {
+      // Base pas encore mise à jour (script v2-2-courses.sql) : on enregistre sans le format détaillé
+      if (/blocks/.test(e.message) && row.blocks !== undefined) { delete row.blocks; try { await api.races.save(row); await reload(['races']); toast('Course enregistrée (format détaillé : mise à jour du serveur nécessaire)'); onClose() } catch (e2) { setErr(e2.message) } }
+      else setErr(e.message)
+    }
   }
   async function del() { if (!confirm('Supprimer cette course ?')) return; await api.races.remove(race.id); await reload(['races']); onClose(); if (location.hash.startsWith('#/course/')) location.hash = '#/plan/courses' }
   return <Sheet title={race.id ? 'Course' : 'Nouvelle course'} onClose={onClose} actions={<button className="btn plain" onClick={save}>OK</button>}>
@@ -125,6 +133,11 @@ function RaceSheet({ race, onClose }) {
       <Field label="Résultat" sub="Après la course"><input inputMode="numeric" value={f.result} onChange={e => setF({ ...f, result: maskT(e.target.value) })} placeholder="—" /></Field>
       <div className="row stack"><span className="small muted">Notes</span><textarea value={f.notes || ''} onChange={set('notes')} placeholder="Vague de départ, hôtel…" /></div>
     </List>
+    {!isHyroxLike(f) && (f.sport === 'libre' || (f.blocks && f.blocks.length) || fmtOpen ? <>
+      <h2 className="sec">Format de la course</h2>
+      <p className="small muted" style={{ margin: '0 4px 6px' }}>Les épreuves dans l’ordre, comme une séance : distances, répétitions, charges. Le jour J, le chrono suit ce format.</p>
+      <FormatEditor blocks={f.blocks || []} onChange={b => setF({ ...f, blocks: b })} />
+    </> : <button className="btn glass block small" style={{ marginTop: 10 }} onClick={() => { setFmtOpen(true); if (!(f.blocks && f.blocks.length)) setF({ ...f, blocks: defaultBlocks(f) }) }}>Compléter le format (épreuves)</button>)}
     {err && <p className="err">{err}</p>}
     <button className="btn block" style={{ marginTop: 14 }} onClick={save}>Enregistrer</button>
     {race.id && owner && <button className="btn plain block" style={{ marginTop: 6, color: 'var(--bad)' }} onClick={del}>Supprimer</button>}

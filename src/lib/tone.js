@@ -75,3 +75,36 @@ export function say(text) {
     speechSynthesis.speak(u)
   } catch {}
 }
+
+/**
+ * Phrase du réveil (version 2.2), dite après le clairon ou le son doux.
+ * c : { session: 'Seuil course' | null, min, rest (jour de repos), race: 'Hyrox Toulouse', days (J-X), soft (nuit courte ou fatigue) }
+ * soft : même en sergent-chef, une version douce (garde-fou).
+ */
+export function wakeLine(tone, c = {}, seed = 0) {
+  const ses = c.rest ? null : c.session ? c.session + (c.min ? ', ' + c.min + ' minutes' : '') : null
+  const race = c.race && c.days != null && c.days >= 0 ? (c.days === 0 ? 'C’est le jour J : ' + c.race + '.' : 'J-' + c.days + ' avant ' + c.race + '.') : ''
+  if (c.soft) return [`Bonjour. Nuit un peu courte : on y va en douceur aujourd’hui.`, ses ? `Au programme : ${ses}, à tes sensations.` : 'Prends le temps de bien démarrer.', race].filter(Boolean).join(' ')
+  const T = {
+    bienveillant: [`Bonjour ! Bien dormi ? ${ses ? 'Aujourd’hui : ' + ses + '.' : 'Journée de récupération.'}`, `Bonjour, c’est l’heure. ${ses ? ses + ' t’attend, tranquillement.' : 'Profite de ta journée de repos.'}`],
+    classique: [`Il est l’heure. ${ses ? 'Séance du jour : ' + ses + '.' : 'Jour de repos.'}`],
+    motivant: [`Debout, champion ! ${ses ? ses + ' aujourd’hui, on va tout donner !' : 'Repos aujourd’hui, mais on reste en mouvement !'}`, `Allez, on se lève ! ${ses ? ses + ' t’attend, c’est parti !' : 'Récupère bien, demain on attaque !'}`],
+    exigeant: [`Debout. ${ses ? ses + ' au programme. Pas de négociation.' : 'Repos, mais couché tôt ce soir.'}`, `On se lève. ${ses ? ses + '. Le plan ne se fera pas tout seul.' : 'Récupération active, pas canapé.'}`],
+    sergent: [`Debout, feignasse ! ${ses ? 'Tu as ' + ses + ' qui t’attend.' : 'Jour de repos, mais tu fais ton lit, soldat.'}`,
+      `Debout là-dedans ! ${ses ? ses + ' au programme. Le matelas ne t’emmènera pas sur le podium.' : 'Repos aujourd’hui. Ne t’y habitue pas.'}`,
+      `Garde-à-vous, soldat ! ${ses ? ses + '. Tu as dix minutes pour être en tenue.' : 'Pas d’entraînement aujourd’hui, mais on se lève quand même.'}`],
+  }
+  return [pick(T[tone] || T.classique, seed), race].filter(Boolean).join(' ')
+}
+
+/** Phrase quand le plan a adapté la séance du jour (nuit courte, fatigue, FC au repos) */
+export function adaptLine(tone, was, now, seed = 0) {
+  const T = {
+    bienveillant: `Ton corps a besoin de récupérer : on remplace ${was} par ${now}. La qualité compte plus que le volume.`,
+    classique: `${was} remplacé par ${now} pour tenir compte de ta récupération.`,
+    motivant: `On garde l’énergie pour la suite : ${now} aujourd’hui au lieu de ${was}. Tu reviendras plus fort !`,
+    exigeant: `Récupération insuffisante : ${now} à la place de ${was}. Et ce soir, couché tôt.`,
+    sergent: pick([`Tu as dormi comme un bleu, alors ${now} au lieu de ${was}. Ce soir, extinction des feux à 22 h, soldat.`, `Récupération en vrac : ${now} aujourd’hui. ${was} attendra que tu sois en état.`], seed),
+  }
+  return T[tone] || T.classique
+}

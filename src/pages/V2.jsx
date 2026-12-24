@@ -4,7 +4,9 @@ import { useApp } from '../App.jsx'
 import { api } from '../lib/api.js'
 import { Page, Sec, List, Icon, useToast, useLoad, Switch } from '../ui.jsx'
 import { fmt, todayISO } from '../lib/hyrox.js'
-import { generateSession, EQUIP, GOALS, LEVELS } from '../lib/generator.js'
+import { EQUIP, GOALS, LEVELS, MOODS, FORMATS_GEN } from '../lib/generator.js'
+import { coachGenerate, rememberFormat, recentFormats } from '../lib/coachgen.js'
+import { upcoming } from './common.js'
 import { TONES, toneOf, say, canSpeak, gapLine } from '../lib/tone.js'
 import { Avatar } from './Social.jsx'
 import { voiceOn } from './Beeps.jsx'
@@ -15,7 +17,7 @@ const chip = (on) => ({ fontSize: 13, fontWeight: 600, padding: '7px 11px', bord
 
 /** + › Générer une séance : nombre de personnes, durée, objectif, matériel → séance personnalisée prête à lancer */
 export function GeneratorPage() {
-  const { profile, reload, teams } = useApp(), toast = useToast()
+  const { profile, reload, teams, races } = useApp(), toast = useToast()
   // Séance de groupe : ouverte depuis une équipe (#/seance/generer?equipe=…), programmée pour chaque membre
   const team = (() => { const id = new URLSearchParams(location.hash.split('?')[1] || '').get('equipe'); return id ? (teams || []).find(t => t.id === id) : null })()
   const [date, setDate] = useState(todayISO()), [busy, setBusy] = useState(false)
@@ -25,23 +27,33 @@ export function GeneratorPage() {
   const [myLevel, setMyLevel] = useState('moy')
   const [minutes, setMinutes] = useState(45), [goal, setGoal] = useState('simu')
   const [equip, setEquip] = useState(['ski', 'row', 'wb', 'kb'])
-  const [seed, setSeed] = useState(0), [out, setOut] = useState(null)
+  const [seed, setSeed] = useState(0), [out, setOut] = useState(null), [mood, setMood] = useState([]), [text, setText] = useState(''), [thinking, setThinking] = useState(false)
   const F = friends.data || []
   const people = team ? [{ name: profile.display_name || 'Moi', level: myLevel, sex: profile.sex }, ...activeMembers(team).filter(m => m.user_id !== profile.id).map(m => ({ name: m.profile.display_name, level: 'moy', sex: m.profile.sex }))]
     : [{ name: profile.display_name || 'Moi', level: myLevel, sex: profile.sex }, ...F.filter(f => sel.includes(f.id)).map(f => ({ name: f.display_name, level: 'moy' })), ...guests.map((lv, i) => ({ name: 'Invité ' + (i + 1), level: lv }))]
   const n = people.length
   const setN = k => { if (k < 1 || k > 8) return; if (k > n) setGuests(g => [...g, 'moy']); else if (guests.length) setGuests(g => g.slice(0, -1)); else if (sel.length) setSel(s => s.slice(0, -1)) }
-  const gen = s => setOut(generateSession({ people, minutes, goal, equip, seed: s }))
+  const next = upcoming(races || [])[0]
+  // Le coach (Apple Intelligence sinon catalogue) choisit le format ; « Tout autre chose » écarte aussi le format affiché
+  async function gen(s, other) {
+    setThinking(true)
+    try {
+      const avoid = [...new Set([...(other && out ? [out.id] : []), ...recentFormats()])]
+      setOut(await coachGenerate({ people, minutes, goal, equip, seed: s, mood, text, avoid, race: next ? next.name + ' dans ' + Math.max(0, Math.round((Date.parse(next.race_date) - Date.now()) / 864e5)) + ' jours' : '' }, toneOf(profile)))
+    } finally { setThinking(false) }
+  }
   function launch() {
+    rememberFormat(out.id)
     localStorage.setItem('hx-prefill', JSON.stringify({ blocks: out.blocks, title: out.title.split(' · ')[0] }))
     location.hash = '#/seance/specifique'
   }
   async function sendTeam() {
-    setBusy(true)
+    setBusy(true); rememberFormat(out.id)
     try { const n = await api.teams.planSession(team.id, out.title.split(' · ')[0], date, emptyCustom(out.blocks, out.title.split(' · ')[0])); await reload(['sessions']); toast('Séance programmée le ' + date.split('-').reverse().join('/') + ' pour ' + n + ' membre' + (n > 1 ? 's' : '')); location.hash = '#/equipe/' + team.id }
     catch (e) { toast(/team_plan_session|function/i.test(e.message) ? 'Mise à jour du serveur nécessaire (script v2-1-equipes.sql)' : e.message) } finally { setBusy(false) }
   }
   async function keep() {
+    rememberFormat(out.id)
     try { await api.journal.add({ kind: 'workout', day: todayISO(), data: { name: out.title, blocks: out.blocks } }); toast('Gardée dans la bibliothèque (Mes modèles)') } catch (e) { toast(e.message) }
   }
   return <Page back={team ? '#/equipe/' + team.id : '#/'} title={team ? 'Séance de groupe' : 'Générer une séance'} subtitle={team ? team.name + ' · ' + n + ' membres : chacun la retrouve dans son plan et la suit sur sa montre' : 'Seul ou à plusieurs : une séance sur mesure, avec des cibles pour chacun'}>
@@ -69,18 +81,28 @@ export function GeneratorPage() {
         <div><div className="small muted" style={{ marginBottom: 6 }}>Objectif</div><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{GOALS.map(([k, l]) => <button key={k} style={chip(goal === k)} onClick={() => setGoal(k)}>{l}</button>)}</div></div>
         <div><div className="small muted" style={{ marginBottom: 6 }}>Matériel disponible</div><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{EQUIP.map(([k, l]) => <button key={k} style={chip(equip.includes(k))} aria-pressed={equip.includes(k)} onClick={() => setEquip(e => e.includes(k) ? e.filter(x => x !== k) : [...e, k])}>{equip.includes(k) ? '✓ ' : ''}{l}</button>)}</div></div>
       </div>
-      <button className="btn block" style={{ marginTop: 10 }} onClick={() => { setSeed(0); gen(0) }}><Icon name="spark" size={18} />Générer la séance</button>
+    </Sec>
+    <Sec title="Envie du jour">
+      <div className="glass card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{MOODS.map(([k, l]) => <button key={k} style={chip(mood.includes(k))} aria-pressed={mood.includes(k)} onClick={() => setMood(m => m.includes(k) ? m.filter(x => x !== k) : [...m, k])}>{l}</button>)}</div>
+        <label htmlFor="hx-gen-text" className="small muted">Dis-le au coach (douleur, envie, contrainte)</label>
+        <textarea id="hx-gen-text" value={text} onChange={e => setText(e.target.value)} rows={2} placeholder="pas de burpees, Marine a mal au genou" style={{ background: 'var(--fill)', borderRadius: 10, padding: '10px 12px', border: '1px solid rgba(120,120,128,.25)', fontSize: 16, color: 'var(--ink)', font: 'inherit', resize: 'vertical' }} />
+        <div className="tiny muted">Le coach évite les {recentFormats().length ? recentFormats().length + ' derniers formats utilisés (' + recentFormats().map(k => (FORMATS_GEN[k] || {}).label || k).join(', ') + ')' : 'formats déjà utilisés'}.</div>
+      </div>
+      <button className="btn block" style={{ marginTop: 10 }} disabled={thinking} onClick={() => { const s = Math.floor(Math.random() * 1e6); setSeed(s); gen(s) }}><Icon name="spark" size={18} />{thinking ? 'Le coach réfléchit…' : 'Demander au coach'}</button>
     </Sec>
     {out && <Sec title={out.title}>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#5e2bd6', background: '#efe8ff', borderRadius: 99, padding: '5px 10px', marginBottom: 8 }}>✦ {out.src === 'ai' ? 'Coach · Apple Intelligence (sur l’iPhone)' : 'Coach Hyrox · ' + ((FORMATS_GEN[out.id] || {}).label || '')}</div>
+      {out.why && <div className="card" style={{ background: '#11151c', color: '#fff', borderRadius: 18, marginTop: 0 }}><b style={{ color: '#ffb340' }}>Pourquoi cette séance ?</b><div className="small" style={{ color: '#e3e7ee', marginTop: 4 }}>{out.why}</div></div>}
       <div className="glass card">
         <div className="small muted">{out.intro}</div>
         {out.steps.map((x, i) => <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8 }}><span style={{ width: 26, height: 26, borderRadius: 13, background: ['#0a84ff', '#e0662a', '#5e5ce6', '#1f9d4d', '#bf5af2'][i % 5], color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 13, flex: 'none' }}>{i + 1}</span><span className="small"><b>{x.split(' — ')[0]}</b>{x.includes(' — ') ? <span className="muted"> — {x.split(' — ')[1]}</span> : null}</span></div>)}
         {out.notes.length > 0 && <div className="tiny muted" style={{ marginTop: 8 }}>{out.notes.join(' · ')}</div>}
       </div>
       <h2 className="sec">Cibles de chacun</h2>
-      <List>{out.targets.map(t => <div className="row" key={t.name} style={{ gap: 10 }}><Avatar name={t.name} size={30} /><span className="label"><span className="t">{t.name}</span><span className="s">course {fmt(t.pace)}/km · {t.posts ? t.posts.filter(x => x.goal).map(x => x.name + ' ' + x.goal + (x.k === 'wb' ? ' (' + t.wb.load + ' kg)' : '')).join(' · ') : 'wall balls ' + t.wb.load + ' kg × ' + t.wb.reps + (t.weak.includes('wb') ? ' (point faible)' : '')}</span></span></div>)}</List>
+      <List>{out.targets.map(t => <div className="row" key={t.name} style={{ gap: 10 }}><Avatar name={t.name} size={30} /><span className="label"><span className="t">{t.name}</span><span className="s">{(t.lines || []).join(' · ')}</span></span></div>)}</List>
       <p className="foot">{out.targets.some(t => t.posts) ? 'Objectifs à chaque atelier pendant une boucle de course, selon le niveau de chacun. ' : ''}{team ? 'Chaque membre reçoit la séance dans son plan, avec les mêmes étapes, et la lance sur sa montre ou son téléphone. Suivez tout le monde dans l’onglet Direct du groupe.' : 'Un seul téléphone pointe pour le groupe ; chaque montre suit son athlète.'}</p>
-      <div className="row-gap"><button className="btn glass" style={{ flex: 1 }} onClick={() => { const s = seed + 1; setSeed(s); gen(s) }}>Autre proposition</button><button className="btn glass" style={{ flex: 1 }} onClick={keep}>Garder en modèle</button></div>
+      <div className="row-gap"><button className="btn glass" style={{ flex: 1 }} disabled={thinking} onClick={() => { const s = seed + 1; setSeed(s); gen(s, true) }}>↻ Tout autre chose</button><button className="btn glass" style={{ flex: 1 }} onClick={keep}>Garder en modèle</button></div>
       {team ? <button className="btn block" style={{ marginTop: 8 }} disabled={busy} onClick={sendTeam}><Icon name="team" size={18} />{busy ? '…' : 'Programmer pour les ' + n + ' membres'}</button>
         : <button className="btn block" style={{ marginTop: 8 }} onClick={launch}><Icon name="play" size={18} />Préparer et lancer</button>}
     </Sec>}

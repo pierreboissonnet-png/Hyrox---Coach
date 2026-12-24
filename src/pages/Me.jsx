@@ -15,6 +15,7 @@ import { summary, hrBySegment, cyclePerformance } from '../lib/analyze.js'
 import { zonesOf } from '../lib/hr.js'
 import { detect, athletesIn, convert } from '../lib/importers.js'
 import { upcoming, plansOf, activeTeams, RACE_TYPE, mainRace, isDuo } from './common.js'
+import { alarmOf, nextAlarms, bedtimeFor, DAY_NAMES, DAY_LETTERS } from '../lib/alarm.js'
 import { slotsOf } from './Teams.jsx'
 import { Pains } from './Body.jsx'
 import { ShortcutGuide } from './SyncGuide.jsx'
@@ -275,7 +276,17 @@ function Sleep() {
   }
   const auto = all.some(e => e.data && String(e.data.source || '').startsWith('Santé')), lastAuto = all.find(e => e.data && String(e.data.source || '').startsWith('Santé'))
   const stale = lastAuto && lastAuto.day < new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10)
+  const ln = all.find(e => e.data && e.data.asleep > 0), A = alarmOf(settings), nx = nextAlarms(A, 1)[0]
   return <>
+    {ln && <div className="card" style={{ background: '#11151c', color: '#fff', borderRadius: 22, marginTop: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}><span className="tiny" style={{ fontWeight: 700, letterSpacing: '.06em', color: '#8e8cff' }}>{ln.day === todayISO() ? 'CETTE NUIT' : 'DERNIÈRE NUIT · ' + frDate(ln.day)}</span><span className="spacer" />{ln.data.bed && ln.data.wake && <span className="tiny" style={{ color: '#b7bfcc' }}>{ln.data.bed} → {ln.data.wake}</span>}</div>
+      <div className="num" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>{fmtH(ln.data.asleep)}</div>
+      {(ln.data.deep || ln.data.rem) ? (() => { const d = +ln.data.deep || 0, r = +ln.data.rem || 0, a = +ln.data.awake || 0, c = Math.max(0, ln.data.asleep - d - r)
+        return <><div style={{ display: 'flex', height: 14, borderRadius: 7, overflow: 'hidden' }} role="img" aria-label={`Phases : profond ${fmtH(d)}, paradoxal ${fmtH(r)}, léger ${fmtH(c)}, éveillé ${a} min`}><i style={{ flex: d, background: '#3a33c9' }} /><i style={{ flex: r, background: '#6f8cff' }} /><i style={{ flex: c, background: '#a9c1ff' }} />{a > 0 && <i style={{ flex: a, background: '#ff9f0a' }} />}</div>
+          <div className="tiny" style={{ color: '#b7bfcc', display: 'flex', gap: 10, flexWrap: 'wrap' }}><span>■ profond {fmtH(d)}</span><span>■ paradoxal {fmtH(r)}</span><span>■ léger {fmtH(c)}</span>{a > 0 && <span style={{ color: '#ffb340' }}>■ éveillé {a} min</span>}</div></> })() : null}
+    </div>}
+    {nx && <div className="card" style={{ background: '#eae8ff', color: '#11151c', borderRadius: 18, display: 'flex', gap: 10, alignItems: 'center', marginTop: ln ? 10 : 0 }}><span aria-hidden="true" style={{ fontSize: 22 }}>🌙</span><span style={{ flex: 1 }} className="small"><b>Coucher conseillé : {bedtimeFor(nx, target)}</b><br />Réveil {nx.hm} ({DAY_NAMES[nx.wd]}) et objectif {fmtH(target)} de sommeil.</span></div>}
+    <List><Row icon="bell" color="#ff9f0a" title={A.on && nx ? 'Réveil · ' + nx.hm : 'Réveil'} sub={A.on ? DAY_LETTERS.map((l, i) => A.days[i] ? l : '·').join(' ') + ' · ' + (A.sound === 'doux' ? 'doux' : 'clairon') + (A.smart ? ' · sommeil léger' : '') : 'Désactivé · clairon et phrase du coach, jours au choix'} href="#/moi/reveil" /></List>
     <a href="#/moi/sync" className={'note small'} style={{ display: 'block', color: 'inherit', marginTop: 0 }}>{!auto ? <><b>Synchro automatique</b> : vos nuits arrivent seules depuis l’app Santé de l’iPhone (et aussi la FC, le poids, le cycle, les entraînements de la montre). Configurer →</> : stale ? <><b>Synchro Santé</b> : aucune nuit reçue depuis le {frDate(lastAuto.day)}. Vérifier l’automatisation sur l’iPhone →</> : <>✓ Nuits synchronisées automatiquement depuis l’app Santé · <u>réglages</u></>}</a>
     {st ? <div className="stats">
       <Stat k="Moyenne 7 nuits" v={fmtH(st.avg)} d={st30 && st30.n > st.n ? '30 nuits : ' + fmtH(st30.avg) : st.n + ' nuit(s)'} tone={st.avg < 420 ? 'bad' : st.avg >= target ? 'good' : 'even'} />

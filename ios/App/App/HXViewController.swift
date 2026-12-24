@@ -7,5 +7,6 @@ class HXViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(HealthSyncPlugin())
         bridge?.registerPluginInstance(HXLivePlugin())
         bridge?.registerPluginInstance(AppleAIPlugin())
+        bridge?.registerPluginInstance(HXAlarmPlugin())
     }
 }

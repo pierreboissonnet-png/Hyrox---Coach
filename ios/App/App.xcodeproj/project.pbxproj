@@ -33,6 +33,9 @@
 		AB0100000000000000000007 /* HXGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000003 /* HXGlance.swift */; };
 		AB0100000000000000000008 /* HyroxWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000006 /* HyroxWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AB0100000000000000000009 /* HyroxWatchWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000009 /* HyroxWatchWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AB0500000000000000000001 /* HXAlarmPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0500000000000000000002 /* HXAlarmPlugin.swift */; };
+		AB0500000000000000000003 /* hx-clairon.wav in Resources */ = {isa = PBXBuildFile; fileRef = AB0500000000000000000004 /* hx-clairon.wav */; };
+		AB0500000000000000000005 /* hx-doux.wav in Resources */ = {isa = PBXBuildFile; fileRef = AB0500000000000000000006 /* hx-doux.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -126,6 +129,9 @@
 		AB0000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AB0000000000000000000008 /* HyroxWatchWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HyroxWatchWidget.entitlements; sourceTree = "<group>"; };
 		AB0000000000000000000009 /* HyroxWatchWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HyroxWatchWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB0500000000000000000002 /* HXAlarmPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HXAlarmPlugin.swift; sourceTree = "<group>"; };
+		AB0500000000000000000004 /* hx-clairon.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "hx-clairon.wav"; sourceTree = "<group>"; };
+		AB0500000000000000000006 /* hx-doux.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "hx-doux.wav"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -202,6 +208,9 @@
 				F00D00000000000000000007 /* WatchBridge.swift */,
 				F00D00000000000000000008 /* HXLivePlugin.swift */,
 				F00D00000000000000000009 /* AppleAIPlugin.swift */,
+				AB0500000000000000000002 /* HXAlarmPlugin.swift */,
+				AB0500000000000000000004 /* hx-clairon.wav */,
+				AB0500000000000000000006 /* hx-doux.wav */,
 				F00D00000000000000000004 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -383,6 +392,8 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				AB0500000000000000000003 /* hx-clairon.wav in Resources */,
+				AB0500000000000000000005 /* hx-doux.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -423,6 +434,7 @@
 				B00C00000000000000000007 /* WatchBridge.swift in Sources */,
 				B00C00000000000000000008 /* HXLivePlugin.swift in Sources */,
 				B00C00000000000000000009 /* AppleAIPlugin.swift in Sources */,
+				AB0500000000000000000001 /* HXAlarmPlugin.swift in Sources */,
 				AB0100000000000000000001 /* HXGlance.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -675,7 +687,7 @@
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Hyrox Coach lit votre fréquence cardiaque pendant la séance.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Hyrox Coach enregistre vos séances dans Santé et Activité.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKBackgroundModes = "workout-processing";
+				INFOPLIST_KEY_WKBackgroundModes = "workout-processing alarm";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = fr.boissonnet.hyroxcoach;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -723,7 +735,7 @@
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Hyrox Coach lit votre fréquence cardiaque pendant la séance.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Hyrox Coach enregistre vos séances dans Santé et Activité.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKBackgroundModes = "workout-processing";
+				INFOPLIST_KEY_WKBackgroundModes = "workout-processing alarm";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = fr.boissonnet.hyroxcoach;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

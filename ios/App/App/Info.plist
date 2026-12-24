@@ -24,6 +24,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Hyrox Coach programme votre réveil : clairon et phrase du coach, même en mode silencieux.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Hyrox Coach lit votre fréquence cardiaque, votre sommeil, votre poids et vos entraînements pour adapter votre programme et analyser vos séances.</string>
 	<key>NSHealthUpdateUsageDescription</key>

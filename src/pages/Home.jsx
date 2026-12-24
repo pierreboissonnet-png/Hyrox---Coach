@@ -21,8 +21,12 @@ import { useTodayPlan } from './Plan.jsx'
 import { LiveNow } from './Fans.jsx'
 import { TrainSheet } from './Train.jsx'
 import { todayISO } from '../lib/hyrox.js'
-import { toneOf } from '../lib/tone.js'
+import { toneOf, adaptLine, TONE_PROMPT } from '../lib/tone.js'
+import { appleAI, appleAIWrite, alarmSchedule } from '../lib/native.js'
+import { alarmOf, nextAlarms, alarmPhrase, alarmTitle } from '../lib/alarm.js'
 import { scheduleReminders } from '../lib/notify.js'
+import { weeklyReport } from '../lib/weekly.js'
+import { sessionDur } from './Groups.jsx'
 import { widgetGlance } from '../lib/native.js'
 import { glanceOf } from '../lib/glance.js'
 
@@ -97,11 +101,26 @@ export default function Home() {
     if (main && (testDays == null || testDays >= 28)) return { t: 'Test de niveau conseillé', s: (testDays == null ? 'Pas encore fait' : 'Le dernier date de ' + testDays + ' jours') + ' : il recalcule vos objectifs et la projection', h: '#/seance/specifique?tpl=test-niveau', c: '#1f9d4d' }
     return null
   })()
+  // Bilan de la semaine (dimanche et lundi à l'accueil, notification le dimanche soir)
+  const weekRep = useMemo(() => weeklyReport({ today: todayISO(), tone: toneOf(profile), sleep: sl.data || [],
+    sessions: sessions.filter(s => Object.values(s.athletes || {}).includes(profile.id) && !isPlanned(s) && (isCustom(s) ? customSummary(s).done > 0 : normData(s.data).cp.some(v => v != null))),
+    durOf: s => sessionDur(s.data), planned: tp ? { done: weekDone.done, total: weekDone.n } : null,
+    nextWeek: tp && tp.weekNext ? tp.weekNext.days.filter(d => d.key !== 'repos') : [], race: next ? { name: next.name, days } : null }), [sessions, sl.data, tp && tp.week, next && next.id])
   // Notifications (app iPhone / Android) : séance du jour à 18 h, veille et J-7 de course, test de niveau
   const { settings } = useApp()
   React.useEffect(() => { if (!loaded) return
-    scheduleReminders({ today: todayISO(), plan: tp && tp.d.key !== 'repos' ? { title: tp.d.title, done: !!tp.done || plannedToday.length > 0 } : null, race: next || null, testDue: !!main && (testDays == null || testDays >= 28), tone: toneOf(profile) }, settings.notif !== false)
-  }, [loaded, tp && tp.done, next && next.id, settings.notif])
+    scheduleReminders({ today: todayISO(), plan: tp && tp.d.key !== 'repos' ? { title: tp.d.title, done: !!tp.done || plannedToday.length > 0 } : null, race: next || null, testDue: !!main && (testDays == null || testDays >= 28), tone: toneOf(profile),
+      weekly: { title: 'Bilan de ta semaine', body: weekRep.lines.join(' · ') } }, settings.notif !== false)
+  }, [loaded, tp && tp.done, next && next.id, settings.notif, weekRep.lines.join()])
+  // Réveil (iPhone iOS 26) : les 7 prochaines sonneries, avec la phrase du coach préparée d'après le plan ; rien si désactivé
+  React.useEffect(() => { if (!loaded) return
+    const A = alarmOf(settings), tone = toneOf(profile)
+    const soft = formeToday === 'Fatigue' || !!(sst && sst.avg < 360)
+    const days = tp ? [...tp.week.days, ...((tp.weekNext && tp.weekNext.days) || [])] : []
+    const list = nextAlarms(A, 7).map(a => ({ id: a.iso, at: a.date.getTime(), title: alarmTitle(tone, soft), phrase: A.phrase ? alarmPhrase(a, { days, race: next, tone, soft }) : '',
+      sound: A.sound === 'auto' ? (tone === 'sergent' || tone === 'exigeant' ? 'clairon' : 'doux') : A.sound, voice: A.voice, smart: !!A.smart, window: A.window }))
+    alarmSchedule(list).catch(() => {})
+  }, [loaded, JSON.stringify(settings.alarm || null), tp && tp.week, next && next.id, formeToday, profile.coach_tone])
   // Widgets iPhone et complications de la montre : prochaine course et séances des deux semaines
   React.useEffect(() => { if (!loaded) return
     widgetGlance(glanceOf({ today: todayISO(), race: next, raceType: next ? RACE_TYPE(next) : '', goal: next && next.goal_seconds ? fmt(next.goal_seconds) : '', tp, planned: plannedToday.map(s => s.name), rhr, forme: formeToday }))
@@ -111,7 +130,12 @@ export default function Home() {
     {demoBar}
     <LiveNow sessions={sessions} me={profile.id} />
     {nextCard}
+    {next && days != null && days <= 1 && <a href={'#/course/' + next.id + '/jour'} className="glass card" style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'inherit', borderLeft: '4px solid #ff375f', marginTop: 10 }}><Icon name="flag" size={20} style={{ color: '#ff375f' }} /><span style={{ flex: 1 }}><b>{days === 0 ? 'Mode jour de course' : 'Demain, c’est le jour J'}</b><div className="small muted">Horaires, échauffement, plan de passage et nutrition</div></span><Icon name="chev" size={14} className="chev" /></a>}
     {quickBtns}
+    {weekRep.show && weekRep.n + (tp ? 1 : 0) > 0 && <div className="glass card" style={{ borderLeft: '4px solid #5e5ce6', marginTop: 0 }}>
+      <div className="tiny" style={{ fontWeight: 700, color: '#5e5ce6', letterSpacing: '.04em' }}>BILAN DE LA SEMAINE · {frDate(weekRep.mon).slice(0, 5)} → {frDate(weekRep.sun).slice(0, 5)}</div>
+      <b>{weekRep.head}</b>{weekRep.lines.map((l, i) => <div key={i} className="small muted">{l}</div>)}
+    </div>}
     {reminder && <a href={reminder.h} className="glass card" style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'inherit', borderLeft: '4px solid ' + reminder.c, marginTop: 0 }}><Icon name="spark" size={20} style={{ color: reminder.c }} /><span style={{ flex: 1 }}><b>{reminder.t}</b><div className="small muted">{reminder.s}</div></span><Icon name="chev" size={14} className="chev" /></a>}
     {openToday.length > 0 && <List>{openToday.slice(0, 3).map(s => { const other = ['A', 'B'].find(w => s.athletes && s.athletes[w] && s.athletes[w] !== profile.id)
       const started = s.data && s.data.startedAt != null
@@ -126,6 +150,7 @@ export default function Home() {
       </> : tp ? <>
         <div style={{ fontWeight: 700, fontSize: 19, margin: '2px 0', textDecoration: tp.done && tp.d.key !== 'repos' ? 'line-through' : 'none' }}>{tp.d.title}</div>
         <div className="small muted">{tp.done && tp.d.key !== 'repos' ? '✓ Séance validée. Pensez à la récupération.' : tp.d.detail}</div>
+        {!tp.done && tp.d.adapted && tp.d.was && <CoachAdapt d={tp.d} profile={profile} />}
         <div className="row-gap" style={{ marginTop: 10 }}>
           {tp.d.key === 'repos' || tp.done ? <a className="btn" style={{ flex: 2 }} href="#/moi/etirements"><Icon name="leaf" size={18} />Étirements</a>
             : <a className="btn" style={{ flex: 2 }} href="#/plan"><Icon name="play" size={18} />Préparer la séance</a>}
@@ -208,5 +233,21 @@ function FormeQuick({ wb }) {
     <div className="row-gap"><b>Forme du jour</b><span className="spacer" /><a className="small link" href="#/moi/sante?t=forme">Détail</a></div>
     <div className="forme-pick" role="group" aria-label="Forme du jour">{FORME.map(([f, l]) => <button key={f} aria-pressed={cur === f} onClick={() => pick(f)}>{l}</button>)}</div>
     <div className="tiny muted" style={{ marginTop: 6 }}>{cur == null ? 'Un geste suffit : le programme s’adapte (sommeil et courbatures dans le détail).' : cur >= 4 ? 'Séance intense allégée aujourd’hui.' : cur === 3 ? 'Volume réduit d’environ 20 % si la séance est intense.' : 'Programme normal.'}</div>
+  </div>
+}
+
+/** Séance du jour adaptée par le plan (nuit courte, fatigue, FC au repos) : le coach explique, dans son ton.
+ * Apple Intelligence rédige la phrase sur l'iPhone compatible ; sinon une phrase toute prête. */
+function CoachAdapt({ d, profile }) {
+  const tone = toneOf(profile), [msg, setMsg] = useState(null), [ai, setAi] = useState(false)
+  React.useEffect(() => { let off = false
+    appleAI().then(a => a && a.available ? appleAIWrite('Tu es le coach Hyrox de l’athlète. Écris 2 phrases maximum, en français, tutoiement, sans chiffres inventés.' + (tone !== 'classique' ? ' ' + TONE_PROMPT[tone] : ''),
+      `Séance prévue : ${d.was}. Remplacée aujourd’hui par : ${d.title} (${d.detail || ''}). Raison : ${d.adapted}. Explique ce changement et donne un conseil pour la journée.`) : null)
+      .then(t => { if (!off && t && t.trim().length > 20) { setMsg(t.trim()); setAi(true) } }).catch(() => {})
+    return () => { off = true } }, [d.adapted, d.title])
+  return <div style={{ marginTop: 8, background: '#efe8ff', borderRadius: 14, padding: '8px 10px' }}>
+    <div className="tiny" style={{ fontWeight: 700, color: '#5e2bd6' }}>✦ Adaptée par le coach{ai ? ' · Apple Intelligence' : ''}</div>
+    <div className="small" style={{ marginTop: 2 }}>{msg || adaptLine(tone, d.was.toLowerCase(), d.title.toLowerCase(), new Date().getDate())}</div>
+    <div className="tiny muted" style={{ marginTop: 4 }}>{d.adapted}. Tu te sens bien ? La séance prévue reste dans le plan, onglet Plan.</div>
   </div>
 }

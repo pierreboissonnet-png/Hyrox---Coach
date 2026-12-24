@@ -85,6 +85,7 @@ export default function Social() {
       </List>
     </Sec>
     <Sec title="Mes amis"><FriendsBlock /></Sec>
+    <List><Row icon="chart" color="#ff9f0a" title="Classements entre amis" sub="Activité du mois, records par atelier" href="#/social/classements" /></List>
     <Sec title="Défis"><ChallengesBlock /></Sec>
     <Sec title="Coach"><CoachBlock /></Sec>
     {feed.length > 0 && <Sec title="Activité">

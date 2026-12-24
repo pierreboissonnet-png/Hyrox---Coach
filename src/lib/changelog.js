@@ -1,5 +1,15 @@
 // Historique des versions (menu discret : Moi › Versions et nouveautés). La plus récente en premier.
 export const CHANGELOG = [
+  { v: '2.2.0', d: '2026-12-24', t: 'Coach, sommeil et réveil', items: [
+    'Générateur avec le coach : 11 formats (rotation, EMOM, AMRAP, chipper, pyramide, binômes, défi d’équipe, jeu de cartes, tabata…), envie du jour, message au coach, jamais deux fois le même format ; Apple Intelligence choisit sur l’iPhone compatible.',
+    'Séance du jour adaptée à la nuit dernière, à la forme et à la FC au repos, avec l’explication du coach à l’accueil.',
+    'Sommeil : carte de la nuit (phases), heure de coucher conseillée.',
+    'Réveil (iPhone iOS 26) : jours au choix, clairon ou son doux, phrase du coach dite par une voix française (« Debout, feignasse ! » en sergent-chef), réveil en sommeil léger par la montre.',
+    'Mode jour de course : horaires selon la vague, échauffement, plan de passage, nutrition, sac de mission Hurricane Heat, bilan.',
+    'Course personnalisée : composez le format (10 km, 20 km, enchaînements…) comme une séance ; le chrono suit ce format le jour J.',
+    'Recalage d’une course sur les temps officiels HYROX.',
+    'Bilan de la semaine (accueil et notification du dimanche), classements entre amis, bibliothèque des mouvements (bouton « ? » pendant la séance).',
+    'Montre : générer et démarrer une séance sans l’iPhone.'] },
   { v: '2.1.6', d: '2026-12-22', t: 'Réglages de la montre', items: ['Montre : menu Réglages rangé par thème (fond d’écran, pendant la séance, duo, spectateurs, données).', 'Widget et complication « Forme » : la FC au repos s’affiche (elle restait vide).'] },
   { v: '2.1.5', d: '2026-12-21', t: 'Renommer une équipe', items: ['Bouton « Renommer » en bas de la page d’un duo, d’un relais ou d’un groupe.'] },
   { v: '2.1.4', d: '2026-12-21', t: 'Objectifs par personne', items: ['Rotation à plusieurs : à chaque atelier, un objectif personnel (mètres, répétitions, calories) à réaliser pendant une boucle du coureur, selon le niveau et le profil de chacun.', 'Widget « Ma semaine » : correction de compilation.'] },

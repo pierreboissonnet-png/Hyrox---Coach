@@ -6,6 +6,8 @@ import { hasB } from '../lib/session.js'
 import { api } from '../lib/api.js'
 import { RelayBeeper, BeepToggle, BeepTest, beepsOn, VoiceCoach, VoiceToggle } from './Beeps.jsx'
 import { unlockAudio } from '../lib/beep.js'
+import { techOf, videoUrl, TECH } from '../lib/technique.js'
+const TECH_LIST = () => TECH
 import { Page, List, Row, Field, Seg, Empty, Icon, Stat, Sheet, useToast, useLoad, parseNum, TIME, maskT, go, Chips } from '../ui.jsx'
 import { createPortal } from 'react-dom'
 import { LineChart, Bars, COLORS } from '../charts.jsx'
@@ -352,7 +354,7 @@ export function CustomChrono({ s, commit, who, undo, canUndo, keeperOnly }) {
       <div className="progress"><i style={{ width: ((cur < 0 ? steps.length : cur) / steps.length * 100) + '%' }} /></div>
       {st ? <>
         {st.grp && <div className="badge accent" style={{ marginBottom: 4 }}>{st.grp.label}{st.auto || st.autoStart ? ' · enchaînement automatique' : ''}</div>}
-        <div className="cur">{stepLabel(st)}</div>
+        <div className="cur">{stepLabel(st)}{techOf(st.ex) && <TechButton ex={st.ex} label={exLabel(st)} />}</div>
         <div className="cur-sub">Objectif : {st.hold && st.target.time ? (st.ex === 'amrap' ? 'max de tours en ' + fmt(st.target.time) + (st.target.rounds ? ' (visez ' + st.target.rounds + ')' : '') : fmtTarget({ ...st.target, time: null }).replace('—', 'effort') + ' en ' + fmt(st.target.time)) : fmtTarget(st.target)}{st.tempo ? ' · tempo ' + st.tempo : ''}{hasB(s) ? ' · ' + nm(st.w) : ''}{st.note ? ' · ' + st.note : ''}</div>
         {relaysOf(st.ex).length > 1 && <div className="small center" style={{ margin: '4px 0' }}>Relais prévus : {relaysOf(st.ex).map((r, k) => <span key={k}>{k ? ' · ' : ''}<b>{who(r.w)}</b> {r.label}</span>)}</div>}
         {steps[cur + 1] && <div className="tiny muted center">Ensuite : {stepLabel(steps[cur + 1])}</div>}
@@ -579,4 +581,38 @@ export function CustomStats({ s, who }) {
     <StretchSuggest s={s} />
     <p className="foot">Les ateliers Hyrox et la course réalisés ici alimentent aussi vos temps prédits (comptés à 70 %, car effectués « à frais », hors enchaînement), le programme et la dépense du jour dans le coach nutrition.</p>
   </>
+}
+
+/** Éditeur d'épreuves d'une course personnalisée (mêmes blocs que les séances) : 10 km, 20 km, enchaînements… */
+export function FormatEditor({ blocks, onChange }) {
+  const B = blocks || [], set = L => onChange(L)
+  const upd = (i, x) => set(B.map((b, k) => k === i ? x : b))
+  const move = (i, d) => { const c = [...B]; const [x] = c.splice(i, 1); c.splice(i + d, 0, x); set(c) }
+  return <List>
+    {B.map((b, i) => isGroup(b)
+      ? <GroupEditor key={i} b={b} i={i} n={B.length} duo={false} names={{}} zones={[]} onChange={x => upd(i, x)} onMove={d => move(i, d)} onDel={() => set(B.filter((_, k) => k !== i))} />
+      : <BlockEditor key={i} b={b} i={i} n={B.length} duo={false} names={{}} zones={[]} onChange={x => upd(i, x)} onMove={d => move(i, d)} onDel={() => set(B.filter((_, k) => k !== i))} />)}
+    <Row icon="plus" color="#30d158" title="Ajouter une épreuve" sub="Course, atelier, portés, nage…" onClick={() => set([...B, { ...newBlock(B.length ? B[B.length - 1].ex : 'run'), sets: 1, rest: 0 }])} />
+  </List>
+}
+
+/** Bouton « ? » : consignes de technique de l'exercice en cours, et une recherche de vidéo */
+export function TechButton({ ex, label }) {
+  const [open, setOpen] = useState(false), T = techOf(ex)
+  if (!T) return null
+  return <>
+    <button className="icon-btn" aria-label={'Technique : ' + label} onClick={() => setOpen(true)} style={{ width: 28, height: 28, marginLeft: 8, verticalAlign: 'middle', fontSize: 14, fontWeight: 800 }}>?</button>
+    {open && <Sheet title={label} onClose={() => setOpen(false)}>
+      <List>{T.map((t, i) => <div className="row" key={i} style={{ gap: 10 }}><b className="num" style={{ width: 20, color: 'var(--accent)' }}>{i + 1}</b><span className="label"><span className="t" style={{ whiteSpace: 'normal' }}>{t}</span></span></div>)}</List>
+      <a className="btn glass block" style={{ marginTop: 12 }} href={videoUrl(label)} target="_blank" rel="noreferrer">Voir des vidéos de technique</a>
+    </Sheet>}
+  </>
+}
+/** Moi › Bibliothèque des mouvements */
+export function TechniquePage() {
+  const [q, setQ] = useState(''), L = Object.keys(TECH_LIST()).filter(k => EX[k]).map(k => ({ k, label: exLabel({ ex: k }) })).filter(x => !q || x.label.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.label.localeCompare(b.label))
+  return <Page back="#/moi" title="Mouvements" subtitle="Les consignes clés de chaque exercice">
+    <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un exercice" aria-label="Rechercher un exercice" style={{ width: '100%', boxSizing: 'border-box', background: 'var(--fill)', border: 0, borderRadius: 10, padding: '10px 12px', font: 'inherit', color: 'var(--ink)', marginBottom: 10 }} />
+    <List>{L.map(x => <div className="row" key={x.k}><span className="label"><span className="t">{x.label}</span><span className="s" style={{ whiteSpace: 'normal' }}>{techOf(x.k)[0]}</span></span><TechButton ex={x.k} label={x.label} /></div>)}</List>
+  </Page>
 }
