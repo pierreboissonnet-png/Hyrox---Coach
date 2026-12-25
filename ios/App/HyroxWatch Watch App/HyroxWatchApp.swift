@@ -2,8 +2,14 @@
 import SwiftUI
 import WatchKit
 
+/// watchOS relance l'app pour une session « réveil » programmée : SmartAlarm décide si elle doit encore sonner
+final class HXWatchDelegate: NSObject, WKApplicationDelegate {
+    func handle(_ extendedRuntimeSession: WKExtendedRuntimeSession) { SmartAlarm.shared.adopt(extendedRuntimeSession) }
+}
+
 @main
 struct HyroxWatchApp: App {
+    @WKApplicationDelegateAdaptor(HXWatchDelegate.self) private var delegate
     @StateObject private var model = WatchModel()
     var body: some Scene {
         WindowGroup {

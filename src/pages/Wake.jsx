@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { Page, Sec, List, Switch, Icon, useToast, useLoad } from '../ui.jsx'
 import { alarmOf, nextAlarms, alarmPhrase, alarmTitle, DAY_LETTERS, DAY_NAMES, bedtimeFor } from '../lib/alarm.js'
-import { alarmStatus, alarmAuthorize, alarmPreview, isIOS } from '../lib/native.js'
+import { alarmStatus, alarmAuthorize, alarmPreview, alarmSchedule, isIOS } from '../lib/native.js'
 import { toneOf, say, TONES } from '../lib/tone.js'
 import { upcoming } from './common.js'
 import { useTodayPlan } from './Plan.jsx'
@@ -25,6 +25,8 @@ export default function WakePage() {
   async function turn(on) {
     if (on && isIOS()) { try { const r = await alarmAuthorize(); if (r && r.authorized === false) toast('Autorisez les alarmes pour Hyrox Coach dans Réglages › Hyrox Coach') } catch (e) { toast(e.message) } }
     set({ on })
+    // Désactivé : on annule tout de suite les sonneries déjà envoyées à l'iPhone et à la montre (sans attendre l'accueil)
+    if (!on) alarmSchedule([], true).then(() => st.reload && st.reload()).catch(() => {})
   }
   async function listen() {
     if (!preview) return
@@ -47,6 +49,8 @@ export default function WakePage() {
     </div>
     {isIOS() && s.available === false && <div className="note small">Le réveil a besoin d’iOS 26 sur l’iPhone ({s.reason || 'non disponible'}). Les réglages sont gardés.</div>}
     {!isIOS() && <div className="note small">Le réveil sonne avec l’app iPhone (iOS 26). Ici, vous pouvez préparer vos réglages.</div>}
+    {isIOS() && s.os && <div className="tiny muted" style={{ margin: '0 4px 8px' }}>iOS {s.os}{s.available ? ' · ' + (s.scheduled || 0) + ' sonnerie' + (s.scheduled > 1 ? 's' : '') + ' programmée' + (s.scheduled > 1 ? 's' : '') + ' sur l’iPhone' : ''}</div>}
+    {isIOS() && s.available && !cfg.on && s.scheduled > 0 && <button className="btn tinted block" style={{ marginBottom: 10 }} onClick={() => alarmSchedule([], true).then(() => { st.reload && st.reload(); toast('Sonneries annulées') }).catch(e => toast(e.message || 'Erreur'))}>Annuler les {s.scheduled} sonneries restantes</button>}
     {isIOS() && s.available && s.authorized === false && <button className="btn tinted block" onClick={() => turn(true)}>Autoriser les alarmes</button>}
     <Sec title="Jours">
       <div className="glass card">

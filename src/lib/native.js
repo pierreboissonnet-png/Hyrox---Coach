@@ -66,11 +66,13 @@ export async function alarmStatus() { const p = alarmPlugin(); if (!p) return { 
 export async function alarmAuthorize() { const p = alarmPlugin(); if (!p) return { authorized: false }; return p.authorize() }
 let alLast = ''
 /** alarms : [{ id, at (ms), title, phrase, sound, voice, smart, window }] ; [] annule tout */
-export async function alarmSchedule(alarms) {
+export async function alarmSchedule(alarms, force = false) {
   const p = alarmPlugin(); if (!p) return null
-  const key = JSON.stringify(alarms); if (key === alLast) return null; alLast = key
+  const key = JSON.stringify(alarms); if (key === alLast && !force) return null; alLast = key
   try { return await p.schedule({ alarms }) } catch (e) { alLast = ''; throw e }
 }
+// Vraie version d'iOS pour les signalements : le navigateur intégré d'iOS 26 annonce encore « iPhone OS 18_7 »
+if (typeof window !== 'undefined') setTimeout(() => { if (isIOS()) alarmStatus().then(r => { if (r && r.os) window.__hxOS = r.os }).catch(() => {}) }, 1500)
 export async function alarmPreview(o) { const p = alarmPlugin(); if (!p) return false; await p.preview(o); return true }
 
 // ---------------------------------------------------------------- Apple Intelligence (modèle sur l'iPhone)

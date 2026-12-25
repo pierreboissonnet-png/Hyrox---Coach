@@ -29,11 +29,12 @@ public class HXAlarmPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
             let st = AlarmManager.shared.authorizationState
-            call.resolve(["available": true, "authorized": st == .authorized, "asked": st != .notDetermined])
+            let n = (try? AlarmManager.shared.alarms.count) ?? 0
+            call.resolve(["available": true, "authorized": st == .authorized, "asked": st != .notDetermined, "os": UIDevice.current.systemVersion, "scheduled": n])
             return
         }
         #endif
-        call.resolve(["available": false, "reason": "iOS 26 requis"])
+        call.resolve(["available": false, "reason": "iOS 26 requis", "os": UIDevice.current.systemVersion])
     }
 
     @objc func authorize(_ call: CAPPluginCall) {
@@ -56,7 +57,7 @@ public class HXAlarmPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
             Task {
-                do { let n = try await HXAlarms.shared.replace(items); call.resolve(["scheduled": n]) }
+                do { let n = try await HXAlarms.shared.enqueue(items); call.resolve(["scheduled": n]) }
                 catch { call.reject("Réveil : \(error.localizedDescription)") }
             }
             return
@@ -205,19 +206,51 @@ struct HXAlarmMeta: AlarmMetadata {}
 final class HXAlarms {
     static let shared = HXAlarms()
     private let key = "hx.alarm.ids"
+    // Version 2.3.1 : les demandes sont traitées une par une (la dernière gagne). Avant, deux demandes
+    // simultanées au lancement laissaient des sonneries orphelines que la désactivation n'annulait plus.
+    private var running = false
+    private var wanted: [HXAlarmItem]?
+    private var waiters: [CheckedContinuation<Int, Error>] = []
+    private let lock = NSLock()
+
+    func enqueue(_ items: [HXAlarmItem]) async throws -> Int {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Int, Error>) in
+            lock.lock(); wanted = items; waiters.append(c); let start = !running; running = true; lock.unlock()
+            if start { Task { await self.drain() } }
+        }
+    }
+    private func drain() async {
+        while true {
+            lock.lock(); guard let items = wanted else { running = false; lock.unlock(); return }
+            wanted = nil; let ws = waiters; waiters = []; lock.unlock()
+            do { let n = try await replace(items); ws.forEach { $0.resume(returning: n) } }
+            catch { ws.forEach { $0.resume(throwing: error) } }
+        }
+    }
+
+    /// Annule TOUTES les sonneries de l'app (y compris d'anciennes orphelines) ; renvoie le nombre annulé
+    @discardableResult
+    func cancelAll() -> Int {
+        let m = AlarmManager.shared
+        var ids = Set((UserDefaults.standard.stringArray(forKey: key) ?? []).compactMap { UUID(uuidString: $0) })
+        let all = (try? m.alarms) ?? []
+        for a in all { ids.insert(a.id) }
+        for u in ids { try? m.cancel(id: u) }
+        UserDefaults.standard.set([String](), forKey: key)
+        return ids.count
+    }
 
     /// Annule les sonneries de l'app puis programme la nouvelle liste ; renvoie le nombre programmé
-    func replace(_ items: [HXAlarmItem]) async throws -> Int {
+    private func replace(_ items: [HXAlarmItem]) async throws -> Int {
         let m = AlarmManager.shared
-        for s in UserDefaults.standard.stringArray(forKey: key) ?? [] {
-            if let u = UUID(uuidString: s) { try? m.cancel(id: u) }
-        }
-        UserDefaults.standard.set([String](), forKey: key)
+        cancelAll()
         if items.isEmpty { return 0 }
         if m.authorizationState == .notDetermined { _ = try await m.requestAuthorization() }
         guard m.authorizationState == .authorized else { return 0 }
         var ids: [String] = []
         for it in items where it.at > Date() {
+            lock.lock(); let newer = wanted != nil; lock.unlock()
+            if newer { break }                      // une demande plus récente arrive : elle refera tout
             let name = "hx-alarm-\(it.id).caf"
             _ = try? await HXAlarmAudio.render(it, name: name)
             let stop = AlarmButton(text: "Je me lève", textColor: .white, systemImageName: "figure.run")
@@ -227,8 +260,8 @@ final class HXAlarms {
             let cfg = AlarmManager.AlarmConfiguration<HXAlarmMeta>(schedule: .fixed(it.at), attributes: attrs, sound: .named(name))
             _ = try await m.schedule(id: id, configuration: cfg)
             ids.append(id.uuidString)
+            UserDefaults.standard.set(ids, forKey: key)   // enregistré au fur et à mesure
         }
-        UserDefaults.standard.set(ids, forKey: key)
         return ids.count
     }
 }

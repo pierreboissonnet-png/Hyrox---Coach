@@ -1,6 +1,6 @@
 // Signalements de bugs (même principe que l'appli Quiz CI BSPP) :
 // capture de l'écran au moment du clic, contexte technique, erreurs JavaScript et dernières actions.
-export const APP_VERSION = '2.3.0'
+export const APP_VERSION = '2.3.1'
 const errs = [], trail = []
 const push = (arr, max, item) => { arr.push(item); if (arr.length > max) arr.shift() }
 const hhmmss = () => new Date().toLocaleTimeString('fr-FR')
@@ -36,7 +36,7 @@ export function bugCtx(extra = {}) {
     ecranTaille: `${innerWidth}×${innerHeight} px (×${Math.round((devicePixelRatio || 1) * 100) / 100})`,
     installee: (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'oui' : 'non',
     reseau: navigator.onLine === false ? 'hors ligne' : 'en ligne', theme: document.documentElement.dataset.theme || '',
-    appareil: navigator.userAgent.slice(0, 220), heureLocale: new Date().toLocaleString('fr-FR'),
+    appareil: navigator.userAgent.slice(0, 220), ios: (typeof window !== 'undefined' && window.__hxOS) || undefined, heureLocale: new Date().toLocaleString('fr-FR'),
     erreurs: errs.slice(-10), actions: trail.slice(-15), ...extra,
   }
 }

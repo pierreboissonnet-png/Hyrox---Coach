@@ -22,7 +22,34 @@ final class SmartAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
 
     private func ms(_ a: [String: Any]) -> Double { (a["at"] as? NSNumber)?.doubleValue ?? (a["at"] as? Double) ?? 0 }
 
-    /// Liste reçue de l'iPhone : rangée puis prochaine session programmée
+    private var stored: [[String: Any]] { (UserDefaults.standard.array(forKey: SmartAlarm.key) ?? []).compactMap { $0 as? [String: Any] } }
+    /// Sonnerie toujours voulue par l'utilisateur (réveil activé, jour coché, sommeil léger) dont la fenêtre contient `date`
+    /// (version 2.3.1 : une session programmée avant la désactivation du réveil ne doit plus sonner)
+    private func valid(at date: Date = Date()) -> [String: Any]? {
+        let now = date.timeIntervalSince1970 * 1000
+        return stored.filter { a in
+            guard a["smart"] as? Bool ?? false else { return false }
+            let w = Double((a["window"] as? NSNumber)?.intValue ?? 30) * 60000
+            return now >= ms(a) - w - 120000 && now <= ms(a) + 600000
+        }.sorted { ms($0) < ms($1) }.first
+    }
+    /// Toujours valable : même identifiant encore dans la liste, à la même heure
+    private func stillWanted(_ c: [String: Any]) -> Bool {
+        if c["snooze"] as? Bool ?? false { return true }
+        guard let id = c["id"] as? String else { return false }
+        return stored.contains { ($0["id"] as? String) == id && ($0["smart"] as? Bool ?? false) && abs(ms($0) - ms(c)) < 60000 }
+    }
+
+    /// Session relancée par watchOS (l'app avait été fermée) : on la reprend si la sonnerie est toujours voulue, sinon on l'annule
+    func adopt(_ s: WKExtendedRuntimeSession) {
+        guard let c = valid() else { s.invalidate(); return }
+        if let old = session, old !== s, old.state != .running { old.invalidate() }
+        s.delegate = self
+        current = c
+        session = s
+    }
+
+    /// Liste reçue de l'iPhone : rangée puis prochaine session programmée ([] : réveil désactivé, tout est annulé)
     func store(_ list: [Any]) {
         UserDefaults.standard.set(list, forKey: SmartAlarm.key)
         DispatchQueue.main.async { self.scheduleNext(force: true) }
@@ -37,7 +64,10 @@ final class SmartAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
     }
 
     func scheduleNext(force: Bool = false) {
-        if let s = session, s.state == .running { return }          // réveil en cours : on ne touche à rien
+        if let s = session, s.state == .running {
+            if let c = current, !stillWanted(c), !fired { stop() }   // réveil désactivé pendant la fenêtre : on arrête
+            return
+        }
         if !force, let s = session, s.state == .scheduled { return }
         session?.invalidate(); session = nil
         guard let n = next else { return }
@@ -52,6 +82,8 @@ final class SmartAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
     // MARK: Session
     func extendedRuntimeSessionDidStart(_ s: WKExtendedRuntimeSession) {
         fired = false; moves = []
+        if current == nil { current = valid() }
+        guard let c = current, stillWanted(c) else { current = nil; s.invalidate(); return }   // plus voulue : pas de réveil
         if motion.isAccelerometerAvailable {
             motion.accelerometerUpdateInterval = 0.2
             motion.startAccelerometerUpdates(to: .main) { [weak self] d, _ in
@@ -76,6 +108,7 @@ final class SmartAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
 
     private func ring() {
         guard let s = session, let c = current else { return }
+        guard stillWanted(c) else { stop(); return }
         fired = true
         motion.stopAccelerometerUpdates()
         s.notifyUser(hapticType: .notification) { _ in 2.0 }
@@ -103,12 +136,12 @@ final class SmartAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
         onRing(nil)
         let again = WKExtendedRuntimeSession()
         again.delegate = self
-        if var c = current { c["at"] = (Date().timeIntervalSince1970 + 300) * 1000; c["window"] = 0; current = c }
+        if var c = current { c["at"] = (Date().timeIntervalSince1970 + 300) * 1000; c["window"] = 0; c["snooze"] = true; current = c }
         session = again
         again.start(at: Date().addingTimeInterval(295))
     }
 
-    func extendedRuntimeSessionWillExpire(_ s: WKExtendedRuntimeSession) { if !fired { ring() } }
+    func extendedRuntimeSessionWillExpire(_ s: WKExtendedRuntimeSession) { if !fired, let c = current, stillWanted(c) { ring() } else if !fired { s.invalidate() } }
 
     func extendedRuntimeSession(_ s: WKExtendedRuntimeSession, didInvalidateWith reason: WKExtendedRuntimeSessionInvalidationReason, error: Error?) {
         guard s === session else { return }
