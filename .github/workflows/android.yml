@@ -63,7 +63,8 @@ jobs:
         run: |
           # Minutes depuis le 1er janvier 2024 : toujours croissant (Android refuse une mise à jour avec un numéro plus petit)
           code=$(( ( $(date -u +%s) - 1704067200 ) / 60 ))
-          name="${VERSION_NAME:-1.31}"
+          app=$(sed -nE "s/.*APP_VERSION = '([^']+)'.*/\1/p" src/lib/bugs.js | head -n 1)
+          name="${VERSION_NAME:-${app:-1.31}}"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "Version $name (build $code)"
