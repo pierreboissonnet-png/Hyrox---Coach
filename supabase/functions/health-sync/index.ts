@@ -82,17 +82,18 @@ Deno.serve(async req => {
     }
   }
 
-  // ---- Entraînements de la montre → activités (si aucune séance chronométrée dans l'app ne les couvre)
+  // ---- Entraînements de l'app Santé (montre, autres apps) → propositions à importer (version 2.4)
+  // Rien n'est ajouté tout seul : l'utilisateur choisit un par un dans l'app (Moi › Importer › App Santé).
   const WK = extractWorkouts(body)
   if (WK.length) {
     const from = new Date(Math.min(...WK.map(w => w.a)) - 864e5).toISOString().slice(0, 10), to = new Date(Math.max(...WK.map(w => w.b)) + 864e5).toISOString().slice(0, 10)
     const { data: ss } = await db.from('sessions').select('id,data,session_date').or(`athletes->>A.eq.${uid},athletes->>B.eq.${uid}`).gte('session_date', from).lte('session_date', to)
-    // Entraînements supprimés dans l'app : ne pas les réimporter
-    const { data: ign } = await db.from('journal').select('data').eq('user_id', uid).eq('kind', 'hk-ignore')
-    const ignored = new Set((ign || []).map((x: any) => x.data && x.data.extId).filter(Boolean))
+    // Entraînements refusés ou supprimés dans l'app, et propositions déjà en attente : ne pas les reproposer
+    const { data: seen } = await db.from('journal').select('data').eq('user_id', uid).in('kind', ['hk-ignore', 'hk-pending'])
+    const known = new Set((seen || []).map((x: any) => x.data && x.data.extId).filter(Boolean))
     for (const w of WK) {
       const ext = 'hk-' + w.a + '-' + w.name.slice(0, 20)
-      if (ignored.has(ext)) continue
+      if (known.has(ext)) continue
       const ex = activityOf(w.name), dur = Math.round((w.b - w.a) / 1000), date = new Date(w.a + tz * 6e4).toISOString().slice(0, 10)
       const covered = (ss || []).some(s => { const d = s.data || {}; if (d.extId === ext) return true
         if (d.quick && !d.auto && s.session_date === date && d.steps && d.steps[0] && d.steps[0].ex === ex) return true   // déjà saisie à la main
@@ -100,9 +101,9 @@ Deno.serve(async req => {
         const cps = [...(d.cp || []), ...((d.steps || []).map((x: any) => x.e))].filter((v: any) => v != null); const en = st + (cps.length ? Math.max(...cps) : 36e5)
         return st < w.b + 30 * 6e4 && en > w.a - 30 * 6e4 })
       if (covered) continue
-      const step = { g: 0, set: 1, of: 1, ex, name: ex === 'other' ? w.name : '', rest: 0, w: 'A', target: {}, note: '', s: 0, e: dur * 1000, done: { time: dur, meters: w.km ? Math.round(w.km * 1000) : null, rpe: null } }
-      await db.from('sessions').insert({ owner: uid, team_id: null, kind: 'entrainement', session_date: date, name: w.name, athletes: { A: uid, B: null }, names: { A: null, B: null },
-        data: { format: 'custom', quick: true, auto: true, extId: ext, title: w.name, startedAt: 0, steps: [step], blocks: [{ ex, name: step.name, sets: 1, rest: 0, w: 'A', target: {}, note: '' }], note: 'Importé de l’app Santé', ...(w.hr ? { avgHR: Math.round(w.hr) } : {}), ...(w.kcal ? { kcal: Math.round(w.kcal) } : {}), startMs: w.a } })
+      await db.from('journal').insert({ user_id: uid, kind: 'hk-pending', day: date,
+        data: { extId: ext, name: w.name, ex, dur, a: w.a, b: w.b, km: w.km, kcal: w.kcal ? Math.round(w.kcal) : null, hr: w.hr ? Math.round(w.hr) : null } })
+      known.add(ext)
       out.workouts++
     }
   }
@@ -158,6 +159,6 @@ Deno.serve(async req => {
     }
   }
 
-  await db.from('health_tokens').update({ last_used: new Date().toISOString(), last_summary: [`${out.hr_points} mesures FC`, `${out.nights} nuit(s)`, out.days && `${out.days} jour(s) de mesures`, out.weights && `${out.weights} pesée(s)`, out.periods && 'cycle', out.workouts && `${out.workouts} entraînement(s)`, `${out.sessions.length} séance(s) avec cardio`].filter(Boolean).join(' · ') }).eq('id', tok.id)
+  await db.from('health_tokens').update({ last_used: new Date().toISOString(), last_summary: [`${out.hr_points} mesures FC`, `${out.nights} nuit(s)`, out.days && `${out.days} jour(s) de mesures`, out.weights && `${out.weights} pesée(s)`, out.periods && 'cycle', out.workouts && `${out.workouts} entraînement(s) à importer`, `${out.sessions.length} séance(s) avec cardio`].filter(Boolean).join(' · ') }).eq('id', tok.id)
   return json({ ok: true, ...out })
 })

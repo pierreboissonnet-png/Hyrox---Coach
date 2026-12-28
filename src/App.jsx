@@ -19,6 +19,7 @@ import Social from './pages/Social.jsx'
 import { VersionsPage } from './pages/Versions.jsx'
 import WakePage from './pages/Wake.jsx'
 import GamesPage from './pages/Games.jsx'
+import HealthImportPage from './pages/HealthImport.jsx'
 import RaceDay from './pages/RaceDay.jsx'
 import Board from './pages/Board.jsx'
 import { GeneratorPage, CoachTonePage } from './pages/V2.jsx'
@@ -246,7 +247,7 @@ export default function App() {
   else if (a === 'seance') page = <SessionPage id={b} tab={c} />
   else if (a === 'comparer') page = <Compare />
   else if (a === 'moi' && !b) page = <Me />
-  else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, garmin: <GarminLink />, strava: <StravaPage />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage />, versions: <VersionsPage />, coach: <CoachTonePage />, reveil: <WakePage />, technique: <TechniquePage /> }[b] || <Me />
+  else if (a === 'moi') page = { programme: <Program />, nutrition: <Nutrition />, complements: <Supplements />, sante: <Health />, profil: <Profile />, reglages: <Settings />, sync: <HealthSync />, garmin: <GarminLink />, strava: <StravaPage />, import: <Import />, bugs: <BugsPage />, analyses: <AnalysesPage />, analyse: <AnalysisPage />, suivi: <SuiviPage />, ateliers: <DrillsPage />, etirements: <StretchPage />, niveau: <LevelPage />, versions: <VersionsPage />, coach: <CoachTonePage />, reveil: <WakePage />, 'import-sante': <HealthImportPage />, technique: <TechniquePage /> }[b] || <Me />
   else page = <Home />
   const hubCur = '#/' + [a, b].filter(Boolean).join('/')
   const hub = HUBS[a] && !c && HUBS[a].tabs.some(([h]) => h === hubCur) ? { ...HUBS[a], cur: hubCur } : null

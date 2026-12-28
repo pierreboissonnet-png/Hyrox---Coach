@@ -22,6 +22,7 @@ import { LiveNow } from './Fans.jsx'
 import { TrainSheet } from './Train.jsx'
 import { todayISO } from '../lib/hyrox.js'
 import { toneOf, adaptLine, TONE_PROMPT } from '../lib/tone.js'
+import { useHkPending } from './HealthImport.jsx'
 import { appleAI, appleAIWrite, alarmSchedule } from '../lib/native.js'
 import { alarmOf, nextAlarms, alarmPhrase, alarmTitle } from '../lib/alarm.js'
 import { scheduleReminders } from '../lib/notify.js'
@@ -131,6 +132,7 @@ export default function Home() {
     <LiveNow sessions={sessions} me={profile.id} />
     {nextCard}
     {next && days != null && days <= 1 && <a href={'#/course/' + next.id + '/jour'} className="glass card" style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'inherit', borderLeft: '4px solid #ff375f', marginTop: 10 }}><Icon name="flag" size={20} style={{ color: '#ff375f' }} /><span style={{ flex: 1 }}><b>{days === 0 ? 'Mode jour de course' : 'Demain, c’est le jour J'}</b><div className="small muted">Horaires, échauffement, plan de passage et nutrition</div></span><Icon name="chev" size={14} className="chev" /></a>}
+    <HkBanner />
     {quickBtns}
     {weekRep.show && weekRep.n + (tp ? 1 : 0) > 0 && <div className="glass card" style={{ borderLeft: '4px solid #5e5ce6', marginTop: 0 }}>
       <div className="tiny" style={{ fontWeight: 700, color: '#5e5ce6', letterSpacing: '.04em' }}>BILAN DE LA SEMAINE · {frDate(weekRep.mon).slice(0, 5)} → {frDate(weekRep.sun).slice(0, 5)}</div>
@@ -250,4 +252,12 @@ function CoachAdapt({ d, profile }) {
     <div className="small" style={{ marginTop: 2 }}>{msg || adaptLine(tone, d.was.toLowerCase(), d.title.toLowerCase(), new Date().getDate())}</div>
     <div className="tiny muted" style={{ marginTop: 4 }}>{d.adapted}. Tu te sens bien ? La séance prévue reste dans le plan, onglet Plan.</div>
   </div>
+}
+
+/** Accueil : entraînements de l'app Santé en attente de tri (version 2.4) */
+function HkBanner() {
+  const L = useHkPending(), n = (L.data || []).length
+  if (!n) return null
+  return <a href="#/moi/import-sante" className="glass card" style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'inherit', borderLeft: '4px solid #ff375f', marginTop: 10 }}>
+    <Icon name="heart" size={20} style={{ color: '#ff375f' }} /><span style={{ flex: 1 }}><b>{n} entraînement{n > 1 ? 's' : ''} de l’app Santé</b><div className="small muted">Choisir ceux à ajouter dans Hyrox Coach</div></span><Icon name="chev" size={18} /></a>
 }

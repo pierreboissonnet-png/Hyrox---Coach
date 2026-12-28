@@ -18,3 +18,12 @@ export async function deleteSession(api, s) {
   if (s.data && s.data.extId) { try { await api.journal.add({ kind: 'hk-ignore', day: s.session_date, data: { extId: s.data.extId, name: s.name } }) } catch {} }
   await api.sessions.remove(s.id)
 }
+
+/** Séance créée à partir d'un entraînement de l'app Santé choisi par l'utilisateur (proposition « hk-pending ») */
+export function hkSession(p, uid) {
+  const ex = EX[p.ex] ? p.ex : 'other'
+  const s = quickSession({ uid, name: p.name, ex, date: p.day, minutes: (p.dur || 0) / 60, km: p.km, rpe: null, avgHR: p.hr || null, note: 'Importé de l’app Santé' })
+  s.data = { ...s.data, auto: true, extId: p.extId, startMs: p.a, ...(p.kcal ? { kcal: p.kcal } : {}) }
+  if (ex === 'other') { s.data.steps[0].name = p.name; s.data.blocks[0].name = p.name }
+  return s
+}

@@ -41,6 +41,10 @@ function initial() {
     ],
     journal: [
       { id: 'tpl1', user_id: ME, kind: 'workout', day: addDays(-3), data: { name: 'Force + SkiErg', blocks: demoCustom().blocks } },
+      // Entraînements de l'app Santé en attente de tri (version 2.4)
+      ...[['Course à pied', 'run', -1, 7, 2950, 8.4, 612, 151], ['Vélo', 'bike', -2, 18, 3600, 21.5, 540, 128], ['Renforcement musculaire', 'other', -4, 12, 2400, null, 310, 118]].map(([name, ex, d, h, dur, km, kcal, hr]) => {
+        const a = new Date(addDays(d) + 'T' + String(h).padStart(2, '0') + ':15:00').getTime()
+        return { id: uid(), user_id: ME, kind: 'hk-pending', day: addDays(d), data: { extId: 'hk-' + a + '-' + name.slice(0, 20), name, ex, dur, a, b: a + dur * 1000, km, kcal, hr } } }),
       ...[82.4, 82.0, 81.7, 81.9, 81.2, 80.8, 80.5].map((w, i) => ({ id: uid(), user_id: ME, kind: 'weight', day: addDays(-6 * (6 - i) * 2), data: { kg: w, fat: 17 - i * 0.3 } })),
       { id: uid(), user_id: ME, kind: 'blood', day: addDays(-40), data: { ferritine: 85, hb: 15.1, vitd: 24, crp: 1.2, ck: 260 } },
       ...[[412, '23:40', 4], [365, '00:35', 2], [448, '23:10', 4], [391, '23:55', 3], [470, '22:50', 5], [330, '01:10', 2], [425, '23:20', 3], [455, '23:05', 4], [402, '23:45', 3], [380, '00:20', 3]].map(([m, bed, q], i) => ({ id: uid(), user_id: ME, kind: 'sleep', day: addDays(-i), data: { asleep: m, bed, wake: (() => { const [h, mm] = bed.split(':').map(Number); const t = (h * 60 + mm + m + 15) % 1440; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') })(), quality: q } })),

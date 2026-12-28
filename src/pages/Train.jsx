@@ -32,6 +32,7 @@ export function TrainSheet({ onClose, tp }) {
     </List>
     <h2 className="sec">Autre</h2>
     <List>
+      <Row icon="heart" color="#ff375f" title="Depuis l’app Santé" sub="Entraînements de la montre ou d’autres apps, à choisir un par un" href="#/moi/import-sante" />
       <Row icon="plus" color="#ff9f0a" title="Ajouter une activité déjà faite" sub="Footing, vélo, rameur, renfo à la salle…" onClick={() => setQuick(true)} />
       <Row icon="flag" color="#0a84ff" title="Ajouter un Hyrox déjà fait" sub="Simulation ou course : temps des segments et ressenti" href="#/seance/nouvelle?apres=1" />
       <Row icon="cal" color="#8e8e93" title="Planifier pour un autre jour" sub="Pré-enregistrer une séance" href={'#/seance/specifique?date=' + tomorrow()} />

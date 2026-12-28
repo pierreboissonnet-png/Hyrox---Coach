@@ -596,6 +596,8 @@ export function Import() {
     } catch (e) { setErr(e.message); setBusy('') }
   }
   return <Page back="#/moi" title="Importer" subtitle="Sauvegarde « Chrono Hyrox Duo » (.json) ou export de l’app iPhone.">
+    <List><Row icon="heart" color="#ff375f" title="Entraînements de l’app Santé" sub="Faits avec la montre ou une autre app : choisir ceux à ajouter" href="#/moi/import-sante" /></List>
+    <div style={{ height: 12 }} />
     <List><label className="row"><span className="label"><span className="t">{file ? file.name : 'Choisir le fichier'}</span>{json && <span className="s">{detect(json) === 'chrono' ? Object.keys(json.collections.sessions || {}).length + ' séances' : '1 séance (app iPhone)'}</span>}</span><span className="btn tinted small">Parcourir</span><input type="file" accept=".json,application/json" hidden onChange={e => e.target.files[0] && read(e.target.files[0])} /></label></List>
     {json && <>
       <h2 className="sec">Correspondance</h2>
